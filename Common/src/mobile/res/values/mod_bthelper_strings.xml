@@ -77,7 +77,7 @@
     <string name="mod_bthelper_fail_no_bluetooth">the helper found no Bluetooth</string>
     <string name="mod_bthelper_frequent_channel">Frequent Bluetooth restarts</string>
     <string name="mod_bthelper_frequent_title">The phone restarts Bluetooth often</string>
-    <string name="mod_bthelper_frequent_text">The pump is at the edge of range and does not connect in time. So that Android does not erase the pairing, the phone turns Bluetooth off for 1-2 s, and headphones and the watch drop for a moment. Keep the phone closer to the pump. In the last hour: %1$d, the last at %2$s.</string>
+    <string name="mod_bthelper_frequent_text">The pump seems to be at the edge of range and does not connect in time. To keep Android from erasing the pairing, the phone turns Bluetooth off for 1–2 s, so headphones and the watch may drop for a moment. Keep the phone closer to the pump. Restarts in the last hour: %1$d, the last at %2$s.</string>
     <string name="mod_bthelper_daily_title">Pairing insurance does not answer</string>
     <string name="mod_bthelper_daily_text">Open the pump window, Pairing insurance.</string>
 </resources>

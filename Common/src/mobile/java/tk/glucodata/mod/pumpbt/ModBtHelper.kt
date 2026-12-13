@@ -269,10 +269,14 @@ internal object ModBtHelper {
     private fun clearRetired(app: Context, file: JSONObject) {
         if (retiredCleared) return
         retiredCleared = true
-        runCatching { app.getSystemService(NotificationManager::class.java)?.cancel(ID_RETIRED) }
-        if (file.has(ModBtHelperRules.GUARD_RETIRED)) {
-            runCatching { writeGuard(app, ModBtHelperRules.guardFrom(file)) }
-            journal(app, "helper: the hour's rest of an older build is gone - its time dropped, every held pump gets its restart")
+        // never in the way of the restart that loads first: nothing here may throw into [load]
+        runCatching {
+            app.getSystemService(NotificationManager::class.java)?.cancel(ID_RETIRED)
+            if (file.has(ModBtHelperRules.GUARD_RETIRED)) {
+                // only the retired key goes: the guard as it is in the file now stays (not this older snapshot)
+                writeFile(app) { it.remove(ModBtHelperRules.GUARD_RETIRED) }
+                journal(app, "helper: the hour's rest of an older build is gone - its time dropped, every held pump gets its restart")
+            }
         }
     }
 
@@ -1238,7 +1242,7 @@ internal object ModBtHelper {
                 val g = ModBtHelperRules.guardFrom(readFile(app))
                 if (g.inRow == 0) return@execute
                 writeGuard(app, ModBtHelperRules.afterEncryption(g))
-                journal(app, "helper: the pump encrypted - the automatic restart count (${g.inRow}) starts again")
+                journal(app, "helper: the pump encrypted - the count of restarts since the last encryption (${g.inRow}) starts again")
             } catch (t: Throwable) {
                 PumpBtLog.w("helper: count not reset (${t.javaClass.simpleName})")
             }

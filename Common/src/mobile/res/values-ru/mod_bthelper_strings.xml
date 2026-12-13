@@ -76,7 +76,7 @@
     <string name="mod_bthelper_fail_no_bluetooth">помощник не нашёл Bluetooth</string>
     <string name="mod_bthelper_frequent_channel">Частые перезапуски Bluetooth</string>
     <string name="mod_bthelper_frequent_title">Телефон часто перезапускает Bluetooth</string>
-    <string name="mod_bthelper_frequent_text">Помпа на краю связи и не успевает подключиться. Чтобы Android не стёр сопряжение, телефон на 1–2 с выключает Bluetooth, поэтому на миг отключаются наушники и часы. Держите телефон ближе к помпе. За последний час: %1$d, последний в %2$s.</string>
+    <string name="mod_bthelper_frequent_text">Помпа, похоже, на краю связи и не успевает подключиться. Чтобы Android не стёр сопряжение, телефон на 1–2 с выключает Bluetooth, поэтому на миг могут отключаться наушники и часы. Держите телефон ближе к помпе. Перезапусков за последний час: %1$d, последний в %2$s.</string>
     <string name="mod_bthelper_daily_title">Страховка сопряжения не отвечает</string>
     <string name="mod_bthelper_daily_text">Откройте окно «Помпа» → «Страховка сопряжения».</string>
 </resources>
