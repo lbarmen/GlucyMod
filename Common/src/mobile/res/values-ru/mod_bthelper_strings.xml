@@ -58,7 +58,7 @@
     <string name="mod_bthelper_battery_hint">Батарея → Без ограничений</string>
     <string name="mod_bthelper_auto_title">Перезапускать Bluetooth автоматически</string>
     <string name="mod_bthelper_auto_sub">Если помпа не успела за 25 с</string>
-    <string name="mod_bthelper_auto_resting">Пауза до %1$s: помпа трижды не подключилась после перезапуска</string>
+    <string name="mod_bthelper_auto_resting">Пауза до %1$s: перезапуски подряд не помогли, помпа не подключилась</string>
     <string name="mod_bthelper_auto_none">Автоматического перезапуска ещё не было.</string>
     <string name="mod_bthelper_auto_last">Последний автоматический: %1$s, %2$s.</string>
     <string name="mod_bthelper_auto_r_ok">Bluetooth перезапущен, сопряжение с помпой осталось</string>
@@ -68,7 +68,7 @@
     <string name="mod_bthelper_auto_r_busy">Bluetooth как раз включался или выключался</string>
     <string name="mod_bthelper_auto_r_was_off">Bluetooth был выключен</string>
     <string name="mod_bthelper_auto_r_failed">не сработал: %1$s</string>
-    <string name="mod_bthelper_auto_r_rest">остановлен на час: помпа трижды не подключилась после перезапуска</string>
+    <string name="mod_bthelper_auto_r_rest">остановлен на час: перезапуски подряд не помогли, помпа не подключилась</string>
     <string name="mod_bthelper_fail_title">Страховка сопряжения не сработала</string>
     <string name="mod_bthelper_fail_gone">помощник Bluetooth удалён, установите его снова в окне «Помпа»</string>
     <string name="mod_bthelper_fail_foreign">у помощника Bluetooth другая подпись, удалите его и установите снова</string>
@@ -77,7 +77,7 @@
     <string name="mod_bthelper_fail_not_off">Bluetooth не выключился</string>
     <string name="mod_bthelper_fail_no_bluetooth">помощник не нашёл Bluetooth</string>
     <string name="mod_bthelper_rest_title">Страховка остановлена на час</string>
-    <string name="mod_bthelper_rest_text">Помпа трижды не подключилась после перезапуска.</string>
+    <string name="mod_bthelper_rest_text">Перезапуски подряд не помогли: помпа не подключилась.</string>
     <string name="mod_bthelper_daily_title">Страховка сопряжения не отвечает</string>
     <string name="mod_bthelper_daily_text">Откройте окно «Помпа» → «Страховка сопряжения».</string>
 </resources>

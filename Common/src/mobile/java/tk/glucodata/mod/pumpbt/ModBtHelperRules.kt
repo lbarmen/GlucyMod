@@ -294,14 +294,23 @@ internal object ModBtHelperRules {
     const val PREBIND_LIMIT_MS = BOND_ERASE_MS - PREBIND_AT_MS + 5_000L
 
     /**
-     * Loop guard (Claude's decision 06.12, after the critic of step 2): automatic restarts not more often than this.
-     * 60 s, not 5 min: the pump comes back 3-56 s after a restart, and a second hang within 5 min left to run into
-     * Android's 30 s would erase the pairing for sure. Loops are still stopped by [AUTO_LOOP_LIMIT] in a row → [AUTO_PAUSE_MS].
+     * Loop guard: automatic restarts not more often than this - a guard against a fault in the code, not against a real
+     * cycle. 20 s since 13.12 (60 s from 06.12): a restart needs the pump to come back and hold [AUTO_RESTART_MS] without
+     * encrypting, so a real cycle is about 30 s at the least and the gap never stops one. With 60 s, on 13.12 the third
+     * restart of a weak-signal spell came 57 s after the second, was refused, and Android erased the pairing; in 4 of the
+     * week's 7 restarts the next connection's check would also have come within 60 s. Two at once are kept apart by
+     * `busy` anyway. Loops are stopped by [AUTO_LOOP_LIMIT] in a row → [AUTO_PAUSE_MS].
      */
-    const val AUTO_MIN_GAP_MS = 60_000L
+    const val AUTO_MIN_GAP_MS = 20_000L
 
-    /** This many restarts for a held pump, and it never encrypted between them: the automatic restart rests [AUTO_PAUSE_MS]. */
-    const val AUTO_LOOP_LIMIT = 3
+    /**
+     * This many restarts for a held pump, and it never encrypted between them: the automatic restart rests [AUTO_PAUSE_MS].
+     * 10 since 13.12 (the owner's decision; 3 until then): a cycle "restart → the pump back → 25 s" takes 40-80 s, so 10
+     * cover about 7-13 min of a weak signal (13.12 needed 4-5 in about 8 min). A restart costs about 1.5 s without
+     * Bluetooth, a miss costs the pairing. The worst case stays bounded: after 10 the rest, the next hung connection
+     * erases the pairing, and an unpaired pump gets no restart at all.
+     */
+    const val AUTO_LOOP_LIMIT = 10
     const val AUTO_PAUSE_MS = 60 * 60_000L
 
     /** "The insurance did not work" notice: not more often than this. */

@@ -69,8 +69,9 @@ import java.util.concurrent.Executors
  * Step 2 (decision of the owner 06.12):
  * - Automatic restart: the link ([tk.glucodata.mod.pumpbt.ble.PumpLink]) calls [autoRestart] when the paired pump is
  *   still held [ModBtHelperRules.AUTO_RESTART_MS] after its connection; the same cycle as "Check now", without a
- *   screen, kept from looping by [ModBtHelperRules.AutoGuard] (not more often than every 60 s; 3 in a row without the
- *   pump encrypting between them - a rest of 1 h; [pumpEncrypted] starts the count again). The hot path (critic of
+ *   screen, kept from looping by [ModBtHelperRules.AutoGuard] (not more often than [ModBtHelperRules.AUTO_MIN_GAP_MS];
+ *   [ModBtHelperRules.AUTO_LOOP_LIMIT] in a row without the pump encrypting between them - a rest of
+ *   [ModBtHelperRules.AUTO_PAUSE_MS]; [pumpEncrypted] starts the count again). The hot path (critic of
  *   step 2) decides on its own thread ([fast]) from the state read before - no [load], no APK hashes - and the helper is
  *   bound in advance from [ModBtHelperRules.PREBIND_AT_MS] after the pump's connection ([pumpWindowOpen]).
  * - Another app's server in front of ours ([frontJudged], from the link's own judgement): still there at the first
@@ -1256,7 +1257,8 @@ internal object ModBtHelper {
     /**
      * Trial command `helper-auto` with an argument (main thread, then [autoRestart]): `reset` - the loop guard starts
      * empty (no count, no rest, no last time); `skip` - the last automatic restart counts as [ModBtHelperRules.AUTO_MIN_GAP_MS]
-     * older, so three can follow at once and the rest be seen.
+     * older, so the next one can follow at once ([ModBtHelperRules.AUTO_LOOP_LIMIT] of them, a `skip` before each, bring
+     * the rest).
      */
     internal fun autoForTrial(context: Context, arg: String) {
         val app = context.applicationContext

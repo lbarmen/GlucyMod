@@ -43,7 +43,7 @@ class ModBtHelperAutoRulesTest {
     fun neverDuringAPairing() {
         assertEquals(Auto.PAIRING, decide(pairing = true))
         // a pairing wins over everything, also a loop
-        assertEquals(Auto.PAIRING, decide(pairing = true, guard = AutoGuard(inRow = 5)))
+        assertEquals(Auto.PAIRING, decide(pairing = true, guard = AutoGuard(inRow = ModBtHelperRules.AUTO_LOOP_LIMIT)))
     }
 
     @Test
@@ -64,11 +64,17 @@ class ModBtHelperAutoRulesTest {
     }
 
     @Test
-    fun notMoreOftenThanEverySixtySeconds() {
-        assertEquals(60_000L, ModBtHelperRules.AUTO_MIN_GAP_MS)
-        val g = AutoGuard(lastAtMs = now - 59_000L, inRow = 1)
+    fun notMoreOftenThanEveryTwentySeconds() {
+        assertEquals(20_000L, ModBtHelperRules.AUTO_MIN_GAP_MS)
+        assertTrue(
+            "a real cycle (the pump back, then held this long) is longer than the gap: the gap never stops one",
+            ModBtHelperRules.AUTO_MIN_GAP_MS < ModBtHelperRules.AUTO_RESTART_MS,
+        )
+        val g = AutoGuard(lastAtMs = now - 19_000L, inRow = 1)
         assertEquals(Auto.TOO_SOON, decide(guard = g))
-        assertEquals(Auto.GO, decide(guard = g.copy(lastAtMs = now - 60_000L)))
+        assertEquals(Auto.GO, decide(guard = g.copy(lastAtMs = now - 20_000L)))
+        // 13.12 10:15:25.768: the third restart of a spell, 57 s after the second - refused at 60 s, goes now
+        assertEquals(Auto.GO, decide(guard = g.copy(lastAtMs = now - 57_000L, inRow = 2)))
         // the pump came back 56 s after a restart (the slowest seen) and hung again within 5 min: restarted again
         assertEquals(Auto.GO, decide(guard = g.copy(lastAtMs = now - 56_000L - ModBtHelperRules.AUTO_RESTART_MS)))
         // the clock went back: counts as long ago
@@ -78,15 +84,33 @@ class ModBtHelperAutoRulesTest {
     }
 
     @Test
-    fun threeInARowAMinuteApartStillRest() {
+    fun tenInARowHalfAMinuteApartStillRest() {
+        assertEquals(10, ModBtHelperRules.AUTO_LOOP_LIMIT)
         var g = AutoGuard()
         var t = now
-        repeat(3) {
+        // the shortest real cycle, about 30 s: every one goes, and the loop guard still stops the eleventh
+        repeat(ModBtHelperRules.AUTO_LOOP_LIMIT) {
             assertEquals(Auto.GO, decide(guard = g, at = t))
             g = ModBtHelperRules.afterAuto(g, t, front = false)
-            t += min
+            t += 30_000L
         }
         assertEquals(Auto.LOOP_STOP, decide(guard = g, at = t))
+    }
+
+    @Test
+    fun theSpellOf13DecemberIsCarriedThrough() {
+        // restarts at 10:13:09 and 10:14:28, then hung connections at about 10:15:00, 10:15:54 and 10:19:17: each one's
+        // check at its 25th second gets its restart (with 60 s and 3 in a row the third was refused and the fourth rested)
+        val start = now
+        val at = listOf(0L, 79_000L, 136_500L, 190_000L, 393_000L).map { start + it }
+        var g = AutoGuard()
+        for (t in at) {
+            assertEquals(Auto.GO, decide(guard = g, at = t))
+            g = ModBtHelperRules.afterAuto(g, t, front = false)
+        }
+        assertEquals(5, g.inRow)
+        // the pump encrypted at last: the count starts again
+        assertEquals(0, ModBtHelperRules.afterEncryption(g).inRow)
     }
 
     @Test
@@ -131,16 +155,16 @@ class ModBtHelperAutoRulesTest {
     }
 
     @Test
-    fun threeInARowWithoutEncryptionRestsAnHour() {
+    fun tenInARowWithoutEncryptionRestAnHour() {
         var g = AutoGuard()
         var t = now
-        repeat(3) {
+        repeat(ModBtHelperRules.AUTO_LOOP_LIMIT) {
             assertEquals(Auto.GO, decide(guard = g, at = t))
             g = ModBtHelperRules.afterAuto(g, t, front = false)
             t += 6 * min
         }
-        assertEquals(3, g.inRow)
-        // the fourth: the pump failed after each of three restarts - the rest starts
+        assertEquals(ModBtHelperRules.AUTO_LOOP_LIMIT, g.inRow)
+        // the eleventh: the pump failed after each of ten restarts - the rest starts
         assertEquals(Auto.LOOP_STOP, decide(guard = g, at = t))
         g = ModBtHelperRules.pauseNow(g, t)
         assertEquals(0, g.inRow)
@@ -167,7 +191,7 @@ class ModBtHelperAutoRulesTest {
         val g = ModBtHelperRules.afterAuto(AutoGuard(inRow = 1), now - 10 * min, front = true)
         assertEquals(1, g.inRow)
         assertEquals(now - 10 * min, g.lastAtMs)
-        assertEquals(Auto.GO, decide(guard = AutoGuard(inRow = 3), front = true))
+        assertEquals(Auto.GO, decide(guard = AutoGuard(inRow = ModBtHelperRules.AUTO_LOOP_LIMIT), front = true))
         assertEquals(Auto.GO, decide(guard = AutoGuard(pausedUntilMs = now + 10 * min), front = true))
     }
 
@@ -264,8 +288,10 @@ class ModBtHelperAutoRulesTest {
                 "after connecting: the helper turns Bluetooth off and on",
             go,
         )
-        val soon = ModBtHelperRules.autoLine(Auto.TOO_SOON, Mode.AUTO, 25_000L, AutoGuard(lastAtMs = now - 40_000L), now) { "t" }
-        assertTrue(soon, soon.startsWith("helper: auto restart not done - ") && soon.contains("40 s ago") && soon.contains("every 60 s"))
+        val soon = ModBtHelperRules.autoLine(Auto.TOO_SOON, Mode.AUTO, 25_000L, AutoGuard(lastAtMs = now - 15_000L), now) { "t" }
+        assertTrue(soon, soon.startsWith("helper: auto restart not done - ") && soon.contains("15 s ago") && soon.contains("every 20 s"))
+        val loop = ModBtHelperRules.autoLine(Auto.LOOP_STOP, Mode.AUTO, 25_000L, AutoGuard(inRow = 10), now) { "t" }
+        assertTrue(loop, loop.contains("10 restarts in a row"))
         assertEquals(
             "helper: auto restart - from the pump's connection: the helper asked after 25040 ms, Bluetooth off after 26100 ms " +
                 "(Android erases the pairing at 30000 ms; helper bound in advance)",
