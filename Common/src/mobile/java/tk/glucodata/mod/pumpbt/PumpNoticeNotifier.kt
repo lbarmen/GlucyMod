@@ -11,7 +11,7 @@ import tk.glucodata.R
 /**
  * JugglucoNGmod, pump signals (09.12): the quiet notifications of what the pump announced ([PumpNoticeRules]) on their
  * own channel [CHANNEL] with low importance - no sound, no vibration, no pop-up, seen in the shade: the pump sounds by
- * itself. One id per [PumpNoticeKind] from [ID_BASE] (1 947 060-070; the others' ids: 1 947 000-003, 010-, 020, 040-044,
+ * itself. One id per [PumpNoticeKind] from [ID_BASE] (1 947 060-070; the others' ids: 1 947 000-003, 010-, 020, 040-045,
  * 101-102); a newer signal of the same kind replaces the shown one. The time of the notification is the signal's. A
  * tap opens the pump window (the `mod` build), else the app. No repeats. Nothing personal goes to the link journal; the
  * text shows units left and days since the set change as the pump gave them. Never throws.

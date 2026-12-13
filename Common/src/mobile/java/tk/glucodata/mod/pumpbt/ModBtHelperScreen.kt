@@ -225,8 +225,7 @@ internal fun ModBtHelperPage(onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             SettingsSwitchItem(
                 title = stringResource(R.string.mod_bthelper_auto_title),
-                subtitle = s.restingUntilMs?.let { stringResource(R.string.mod_bthelper_auto_resting, ModBtHelper.time(it)) }
-                    ?: stringResource(R.string.mod_bthelper_auto_sub),
+                subtitle = stringResource(R.string.mod_bthelper_auto_sub),
                 checked = s.autoOn,
                 onCheckedChange = { ModBtHelper.setAuto(context, it) },
                 icon = Symbols.AutorenewFilled,
@@ -254,7 +253,7 @@ private class StateRow(
 )
 
 private fun autoWorked(l: ModBtHelper.LastAuto): Boolean =
-    !l.loopStop && l.fail == null && (l.verdict == Verdict.OK || l.verdict == Verdict.OK_NO_PUMP)
+    l.fail == null && (l.verdict == Verdict.OK || l.verdict == Verdict.OK_NO_PUMP)
 
 /** "Last automatic: <time>, <result>" or "none yet". */
 @Composable
@@ -262,7 +261,6 @@ private fun autoText(l: ModBtHelper.LastAuto?): String {
     if (l == null) return stringResource(R.string.mod_bthelper_auto_none)
     val fail = l.fail
     val result = when {
-        l.loopStop -> stringResource(R.string.mod_bthelper_auto_r_rest)
         fail != null -> stringResource(R.string.mod_bthelper_auto_r_failed, failShort(fail))
         else -> when (l.verdict) {
             Verdict.OK -> stringResource(R.string.mod_bthelper_auto_r_ok)

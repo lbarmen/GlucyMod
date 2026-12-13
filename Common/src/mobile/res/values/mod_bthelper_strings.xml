@@ -59,7 +59,6 @@
     <string name="mod_bthelper_battery_hint">Battery → Unrestricted</string>
     <string name="mod_bthelper_auto_title">Restart Bluetooth automatically</string>
     <string name="mod_bthelper_auto_sub">If the pump did not make it within 25 s</string>
-    <string name="mod_bthelper_auto_resting">Resting until %1$s: restarts in a row did not help, the pump did not connect</string>
     <string name="mod_bthelper_auto_none">Last automatic restart: none yet.</string>
     <string name="mod_bthelper_auto_last">Last automatic: %1$s, %2$s.</string>
     <string name="mod_bthelper_auto_r_ok">Bluetooth restarted, the pairing with the pump stayed</string>
@@ -69,7 +68,6 @@
     <string name="mod_bthelper_auto_r_busy">Bluetooth was turning on or off</string>
     <string name="mod_bthelper_auto_r_was_off">Bluetooth was off</string>
     <string name="mod_bthelper_auto_r_failed">did not work: %1$s</string>
-    <string name="mod_bthelper_auto_r_rest">stopped for an hour: restarts in a row did not help, the pump did not connect</string>
     <string name="mod_bthelper_fail_title">Pairing insurance did not work</string>
     <string name="mod_bthelper_fail_gone">the Bluetooth helper was removed, install it again in the pump window</string>
     <string name="mod_bthelper_fail_foreign">the Bluetooth helper has another signature, remove it and install it again</string>
@@ -77,8 +75,9 @@
     <string name="mod_bthelper_fail_no_answer">the Bluetooth helper did not answer</string>
     <string name="mod_bthelper_fail_not_off">Bluetooth did not go off</string>
     <string name="mod_bthelper_fail_no_bluetooth">the helper found no Bluetooth</string>
-    <string name="mod_bthelper_rest_title">Pairing insurance stopped for an hour</string>
-    <string name="mod_bthelper_rest_text">Restarts in a row did not help: the pump did not connect.</string>
+    <string name="mod_bthelper_frequent_channel">Frequent Bluetooth restarts</string>
+    <string name="mod_bthelper_frequent_title">The phone restarts Bluetooth often</string>
+    <string name="mod_bthelper_frequent_text">The pump is at the edge of range and does not connect in time. So that Android does not erase the pairing, the phone turns Bluetooth off for 1-2 s, and headphones and the watch drop for a moment. Keep the phone closer to the pump. In the last hour: %1$d, the last at %2$s.</string>
     <string name="mod_bthelper_daily_title">Pairing insurance does not answer</string>
     <string name="mod_bthelper_daily_text">Open the pump window, Pairing insurance.</string>
 </resources>

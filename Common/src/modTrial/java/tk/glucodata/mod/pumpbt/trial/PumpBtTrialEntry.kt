@@ -77,7 +77,7 @@ import kotlin.math.roundToLong
  *   temp[:U/h[:min]], temp-pct[:%[:min]], temp-end, stop, resume, iob[:U], drift[:minutes], cycle, repeat,
  *   slow[:seconds], nodata, state, check <key=value,...> (CHECK-OK / CHECK-FAILED; README of the scenarios);
  *   pairing insurance (step 2): helper-auto[:reset|skip] (the automatic restart as at 25 s of a held pump, with the
- *   loop guard; reset - the guard emptied first, skip - the last restart moved 5 min back),
+ *   loop guard; reset - the guard emptied first, skip - the last restart moved by the minimum gap back),
  *   helper-daily (the daily "helper on line" check now), helper-update (the restart for another app's server in front,
  *   as after an app update) - their results are `helper:` lines in the link journal and logcat.
  * android.util.Log.println, not Log.i: upstream's R8 rules (Common/proguard-rules.log) strip Log.i/w/d/v in release

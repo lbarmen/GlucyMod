@@ -294,24 +294,28 @@ internal object ModBtHelperRules {
     const val PREBIND_LIMIT_MS = BOND_ERASE_MS - PREBIND_AT_MS + 5_000L
 
     /**
-     * Loop guard: automatic restarts not more often than this - a guard against a fault in the code, not against a real
-     * cycle. 20 s since 13.12 (60 s from 06.12): a restart needs the pump to come back and hold [AUTO_RESTART_MS] without
-     * encrypting, so a real cycle is about 30 s at the least and the gap never stops one. With 60 s, on 13.12 the third
-     * restart of a weak-signal spell came 57 s after the second, was refused, and Android erased the pairing; in 4 of the
-     * week's 7 restarts the next connection's check would also have come within 60 s. Two at once are kept apart by
-     * `busy` anyway. Loops are stopped by [AUTO_LOOP_LIMIT] in a row → [AUTO_PAUSE_MS].
+     * Automatic restarts not more often than this - a guard against a fault in the code, not against a real cycle: a
+     * restart needs the pump to come back and hold [AUTO_RESTART_MS] without encrypting, so a real cycle is longer than
+     * this gap and the gap never stops one (on 13.12 a longer gap refused a restart and Android erased the pairing). Two
+     * at once are kept apart by `busy` anyway.
+     *
+     * Every held connection of the paired pump gets its restart, however many come (the owner's decision 13.12: a
+     * restart costs a moment without Bluetooth, a miss costs the pairing) - no count stops them. Many of them only make
+     * the silent notice [FREQUENT_COUNT] within [FREQUENT_WINDOW_MS] say why headphones and the watch drop.
      */
     const val AUTO_MIN_GAP_MS = 20_000L
 
-    /**
-     * This many restarts for a held pump, and it never encrypted between them: the automatic restart rests [AUTO_PAUSE_MS].
-     * 10 since 13.12 (the owner's decision; 3 until then): a cycle "restart → the pump back → 25 s" takes 40-80 s, so 10
-     * cover about 7-13 min of a weak signal (13.12 needed 4-5 in about 8 min). A restart costs about 1.5 s without
-     * Bluetooth, a miss costs the pairing. The worst case stays bounded: after 10 the rest, the next hung connection
-     * erases the pairing, and an unpaired pump gets no restart at all.
-     */
-    const val AUTO_LOOP_LIMIT = 10
-    const val AUTO_PAUSE_MS = 60 * 60_000L
+    /** The silent "frequent restarts" notice: this many automatic restarts for a held pump... */
+    const val FREQUENT_COUNT = 3
+
+    /** ...within this long (this restart included). */
+    const val FREQUENT_WINDOW_MS = 10 * 60_000L
+
+    /** The times of the recent automatic restarts are kept this long (the notice's "in the last hour")... */
+    const val RECENT_KEEP_MS = 60 * 60_000L
+
+    /** ...and not more of them than this (a guard: [AUTO_MIN_GAP_MS] allows fewer within [RECENT_KEEP_MS]). */
+    const val RECENT_MAX = 200
 
     /** "The insurance did not work" notice: not more often than this. */
     const val FAIL_NOTICE_GAP_MS = 60 * 60_000L
@@ -353,14 +357,14 @@ internal object ModBtHelperRules {
 
     fun automatic(mode: Mode): Boolean = mode == Mode.AUTO || mode == Mode.FRONT
 
-    /** The loop guard, kept in the helper's state file. */
+    /** The loop guard, kept in the helper's state file ([guardFrom], [guardTo]). */
     data class AutoGuard(
         /** Wall clock of the last automatic restart (any cause); null - none. */
         val lastAtMs: Long? = null,
-        /** Restarts for a held pump since the pump last encrypted. */
+        /** Restarts for a held pump since the pump last encrypted - for the journal only, it decides nothing. */
         val inRow: Int = 0,
-        /** The automatic restart for a held pump rests until then (wall clock); null - not resting. */
-        val pausedUntilMs: Long? = null,
+        /** Wall clock of the recent restarts for a held pump ([Mode.AUTO]), oldest first, within [RECENT_KEEP_MS]. */
+        val recentMs: List<Long> = emptyList(),
     )
 
     /** Whether an automatic restart goes now, or why not. */
@@ -385,12 +389,6 @@ internal object ModBtHelperRules {
         /** A check or a restart runs or waits already. */
         BUSY,
 
-        /** Resting after [AUTO_LOOP_LIMIT] restarts in a row (until [AutoGuard.pausedUntilMs]). */
-        PAUSED,
-
-        /** [AUTO_LOOP_LIMIT] restarts in a row and the pump never encrypted between them: the rest starts now. */
-        LOOP_STOP,
-
         /** The last automatic restart was less than [AUTO_MIN_GAP_MS] ago. */
         TOO_SOON,
     }
@@ -398,17 +396,11 @@ internal object ModBtHelperRules {
     /** ms from [atMs] to [nowMs]; null - none, or the clock went back (counts as long ago). */
     fun since(nowMs: Long, atMs: Long?): Long? = atMs?.let { nowMs - it }?.takeIf { it >= 0 }
 
-    /** Resting now: until a time that is still ahead and not further than one rest (a clock moved forward ends it). */
-    fun resting(g: AutoGuard, nowMs: Long): Boolean {
-        val until = g.pausedUntilMs ?: return false
-        return until > nowMs && until - nowMs <= AUTO_PAUSE_MS
-    }
-
     /**
      * An automatic restart now? [pairing] - pairing mode or a pairing shown; [switchOn] - the page's switch;
      * [everInstalled] - a helper of ours was seen installed before; [busy] - a check or restart runs or waits; [front] -
-     * for another app's server in front ([Mode.FRONT]): not counted by the loop guard and not stopped by its rest (it
-     * has its own daily limit, [frontRestartDue]), but kept [AUTO_MIN_GAP_MS] from any other automatic restart.
+     * for another app's server in front ([Mode.FRONT]): it has its own daily limit ([frontRestartDue]) and is kept
+     * [AUTO_MIN_GAP_MS] from any other automatic restart like all of them.
      */
     fun autoDecide(
         pairing: Boolean, switchOn: Boolean, kind: Kind, everInstalled: Boolean, bluetoothOn: Boolean, busy: Boolean,
@@ -421,15 +413,71 @@ internal object ModBtHelperRules {
         kind == Kind.FOREIGN -> Auto.FOREIGN
         !bluetoothOn -> Auto.BLUETOOTH_OFF
         busy -> Auto.BUSY
-        !front && resting(guard, nowMs) -> Auto.PAUSED
-        !front && guard.inRow >= AUTO_LOOP_LIMIT -> Auto.LOOP_STOP
         since(nowMs, guard.lastAtMs)?.let { it < AUTO_MIN_GAP_MS } == true -> Auto.TOO_SOON
         else -> Auto.GO
     }
 
-    /** The guard after an automatic restart began now ([front] ones are not counted in a row). */
+    /**
+     * The guard after an automatic restart began now: [front] ones keep only the gap's time; one for a held pump is
+     * also counted since the last encryption and kept among the recent ones.
+     */
     fun afterAuto(g: AutoGuard, nowMs: Long, front: Boolean): AutoGuard =
-        g.copy(lastAtMs = nowMs, inRow = if (front) g.inRow else g.inRow + 1)
+        if (front) g.copy(lastAtMs = nowMs)
+        else g.copy(lastAtMs = nowMs, inRow = g.inRow + 1, recentMs = keepRecent(g.recentMs + nowMs, nowMs))
+
+    /**
+     * The recent restarts still kept at [nowMs]: within [RECENT_KEEP_MS] and not ahead of the clock (a clock that went
+     * back makes them long ago, as [since]), the last [RECENT_MAX] of them, oldest first.
+     */
+    fun keepRecent(times: List<Long>, nowMs: Long): List<Long> =
+        times.filter { t -> since(nowMs, t)?.let { it <= RECENT_KEEP_MS } == true }.sorted().takeLast(RECENT_MAX)
+
+    /** How many recent restarts of [g] lie within [windowMs] before [nowMs] (the one at [nowMs] included). */
+    fun recentWithin(g: AutoGuard, nowMs: Long, windowMs: Long): Int =
+        g.recentMs.count { t -> since(nowMs, t)?.let { it <= windowMs } == true }
+
+    /**
+     * After a restart for a held pump began at [nowMs] ([g] already [afterAuto]): the silent "frequent restarts" notice
+     * is due - [FREQUENT_COUNT] or more within [FREQUENT_WINDOW_MS]. Every such restart shows it again (the same id).
+     */
+    fun frequentDue(g: AutoGuard, nowMs: Long): Boolean = recentWithin(g, nowMs, FREQUENT_WINDOW_MS) >= FREQUENT_COUNT
+
+    /** The journal line of the "frequent restarts" notice ([result] - shown or why not). */
+    fun frequentLine(g: AutoGuard, nowMs: Long, result: PumpNoticeResult): String =
+        "helper: frequent restarts - ${recentWithin(g, nowMs, FREQUENT_WINDOW_MS)} in the last ${FREQUENT_WINDOW_MS / 60_000} min " +
+            "(${recentWithin(g, nowMs, RECENT_KEEP_MS)} in the last hour): silent notice" +
+            if (result == PumpNoticeResult.SHOWN) "" else " ${result.journal}"
+
+    // the loop guard's keys in the helper's state file
+    const val GUARD_LAST = "auto_last_at"
+    const val GUARD_ROW = "auto_in_row"
+    const val GUARD_RECENT = "auto_recent"
+
+    /** Build 44 and older: the end of the hour's rest (the rest is gone) - never read, removed by [guardTo]. */
+    const val GUARD_RETIRED = "auto_rest_until"
+
+    /**
+     * The guard as the state file keeps it; any unreadable part counts as none. Fields of older builds (the rest's end)
+     * are not read. Plain org.json (the JVM tests use the same library).
+     */
+    fun guardFrom(o: org.json.JSONObject): AutoGuard {
+        val recent = o.optJSONArray(GUARD_RECENT)?.let { a ->
+            (0 until a.length()).mapNotNull { i -> a.optLong(i, -1L).takeIf { it >= 0 } }
+        }.orEmpty()
+        return AutoGuard(
+            lastAtMs = o.optLong(GUARD_LAST, -1L).takeIf { it >= 0 },
+            inRow = o.optInt(GUARD_ROW, 0).coerceAtLeast(0),
+            recentMs = recent.sorted().takeLast(RECENT_MAX),
+        )
+    }
+
+    /** Writes [g] into the state file's object [o] (and drops the fields of older builds). */
+    fun guardTo(g: AutoGuard, o: org.json.JSONObject) {
+        if (g.lastAtMs == null) o.remove(GUARD_LAST) else o.put(GUARD_LAST, g.lastAtMs)
+        o.put(GUARD_ROW, g.inRow)
+        if (g.recentMs.isEmpty()) o.remove(GUARD_RECENT) else o.put(GUARD_RECENT, org.json.JSONArray(g.recentMs))
+        o.remove(GUARD_RETIRED)
+    }
 
     /**
      * The guard after a [Auto.GO]: counted only when the cycle really [started] (a check that runs already refuses
@@ -449,14 +497,11 @@ internal object ModBtHelperRules {
     fun prebindDelay(sinceConnectedMs: Long): Long? =
         if (sinceConnectedMs >= AUTO_RESTART_MS) null else (PREBIND_AT_MS - sinceConnectedMs).coerceAtLeast(0L)
 
-    /** Another app's server in front gets its restart with our helper installed and the switch on (resting or not). */
+    /** Another app's server in front gets its restart with our helper installed and the switch on. */
     fun frontReady(kind: Kind, switchOn: Boolean): Boolean = installedOurs(kind) && switchOn
 
-    /** [Auto.LOOP_STOP]: the rest starts now and the count starts again. */
-    fun pauseNow(g: AutoGuard, nowMs: Long): AutoGuard = g.copy(inRow = 0, pausedUntilMs = nowMs + AUTO_PAUSE_MS)
-
-    /** The pump encrypted: the count starts again and a rest ends (the pump comes through again). */
-    fun afterEncryption(g: AutoGuard): AutoGuard = g.copy(inRow = 0, pausedUntilMs = null)
+    /** The pump encrypted: the journal's count starts again (the gap's time and the recent restarts stay). */
+    fun afterEncryption(g: AutoGuard): AutoGuard = g.copy(inRow = 0)
 
     /** Why the insurance did not work, for the notice. */
     enum class Fail { HELPER_GONE, FOREIGN, REFUSED, NO_ANSWER, NOT_OFF, NO_BLUETOOTH }
@@ -521,15 +566,19 @@ internal object ModBtHelperRules {
 
     /**
      * The journal line of an automatic restart's decision: [sinceConnectedMs] - since the pump connected (null - not a
-     * held pump: the server in front or a trial command); [time] - wall clock to text.
+     * held pump: the server in front or a trial command).
      */
-    fun autoLine(auto: Auto, mode: Mode, sinceConnectedMs: Long?, guard: AutoGuard, nowMs: Long, time: (Long) -> String): String {
+    fun autoLine(auto: Auto, mode: Mode, sinceConnectedMs: Long?, guard: AutoGuard, nowMs: Long): String {
         val cause = when {
             mode == Mode.FRONT -> "another app's server still lies in front of ours"
             sinceConnectedMs != null -> "the pump has not secured the link (no encryption, no SAKE subscription) $sinceConnectedMs ms after connecting"
             else -> "asked by a trial command"
         }
-        if (auto == Auto.GO) return "helper: ${label(mode)} - $cause: the helper turns Bluetooth off and on"
+        if (auto == Auto.GO) {
+            // the count since the last encryption: for the journal only ([AutoGuard.inRow] decides nothing)
+            val row = if (mode == Mode.AUTO) " (restart ${guard.inRow + 1} since the pump last encrypted)" else ""
+            return "helper: ${label(mode)} - $cause: the helper turns Bluetooth off and on$row"
+        }
         val why = when (auto) {
             Auto.GO -> ""
             Auto.PAIRING -> "a pairing is under way"
@@ -539,8 +588,6 @@ internal object ModBtHelperRules {
             Auto.FOREIGN -> "the helper is signed with another key"
             Auto.BLUETOOTH_OFF -> "Bluetooth is off or turning off"
             Auto.BUSY -> "a check or a restart runs already"
-            Auto.PAUSED -> "resting until ${guard.pausedUntilMs?.let(time) ?: "?"} after $AUTO_LOOP_LIMIT restarts the pump did not come through"
-            Auto.LOOP_STOP -> "$AUTO_LOOP_LIMIT restarts in a row and the pump never encrypted between them - resting ${AUTO_PAUSE_MS / 60_000} min"
             Auto.TOO_SOON -> "the last one was ${(since(nowMs, guard.lastAtMs) ?: 0L) / 1000} s ago (not more often than every ${AUTO_MIN_GAP_MS / 1000} s)"
         }
         return "helper: ${label(mode)} not done - $cause, but $why"
