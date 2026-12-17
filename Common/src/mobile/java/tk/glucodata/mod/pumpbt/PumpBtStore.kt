@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import tk.glucodata.mod.pumpbt.ble.PumpServerLink
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
@@ -135,6 +136,37 @@ internal class PumpBtStore internal constructor(private val file: File, private 
         get() = synchronized(lock) { values.optString(K_ORIGINAL_NAME, "").takeIf { it.isNotEmpty() } }
         set(v) = synchronized(lock) {
             if (v.isNullOrEmpty()) values.remove(K_ORIGINAL_NAME) else values.put(K_ORIGINAL_NAME, v)
+            version++
+            writeNow(values.toString(), version)
+        }
+
+    /**
+     * Build 46: the paired pump's real connection to our GATT server ([PumpServerLink]); null - none (it left, or our
+     * server closed). On disk (synced) before the setter returns: the process may end seconds after the connection.
+     */
+    var serverLink: PumpServerLink?
+        get() = synchronized(lock) {
+            val o = values.optJSONObject(K_SERVER_LINK) ?: return@synchronized null
+            try {
+                PumpServerLink(o.getString("address"), o.getLong("at"), o.getInt("boot"), o.optBoolean("secured", false))
+            } catch (t: Throwable) {
+                null
+            }
+        }
+        set(v) = synchronized(lock) {
+            if (v == null) {
+                if (!values.has(K_SERVER_LINK)) return@synchronized
+                values.remove(K_SERVER_LINK)
+            } else {
+                val o = JSONObject().apply {
+                    put("address", v.address)
+                    put("at", v.connectedAtMs)
+                    put("boot", v.boot)
+                    put("secured", v.secured)
+                }
+                if (values.optJSONObject(K_SERVER_LINK)?.toString() == o.toString()) return@synchronized
+                values.put(K_SERVER_LINK, o)
+            }
             version++
             writeNow(values.toString(), version)
         }
@@ -321,6 +353,7 @@ internal class PumpBtStore internal constructor(private val file: File, private 
         const val K_PROBE_EARLY = "probe_early_client"
         const val K_NOTICE_MARK = "notice_mark"
         const val K_NOTICE_RECENT = "notice_recent"
+        const val K_SERVER_LINK = "server_link"
 
         /** In the old preferences: their values were moved to the file. */
         const val K_MOVED = "moved_to_file"

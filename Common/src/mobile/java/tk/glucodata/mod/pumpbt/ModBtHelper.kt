@@ -172,6 +172,12 @@ internal object ModBtHelper {
     /** Our helper installed and the switch on ([load]). */
     @Volatile private var readyBase = false
 
+    /**
+     * Build 46: the link's call on the main thread when [autoReady] turns true (after a process start [load] runs in the
+     * background, and a check the link armed before that still needs its wake hold and binding in advance); null - none.
+     */
+    @Volatile var onAutoReady: (() -> Unit)? = null
+
     /** The notice of build 44's rest was cancelled in this process ([clearRetired]). */
     @Volatile private var retiredCleared = false
 
@@ -238,7 +244,17 @@ internal object ModBtHelper {
         }
         val autoOn = file.optBoolean(K_AUTO, true)
         clearRetired(app, file)
+        val wasReady = readyBase
         readyBase = ModBtHelperRules.installedOurs(kind) && autoOn
+        if (readyBase && !wasReady) {
+            main.post {
+                try {
+                    onAutoReady?.invoke()
+                } catch (t: Throwable) {
+                    PumpBtLog.w("helper: ready hook failed (${t.javaClass.simpleName})")
+                }
+            }
+        }
         val batteryFree = if (info != null) batteryFree(app) else null
         _state.update {
             it.copy(
