@@ -21,7 +21,8 @@ import tk.glucodata.mod.carelink.PumpSourceSwitch
  * after Application.onCreate. Journal of 27.11: after an update the link did not come back for 19 min - so the link
  * starts at every process start, not when the window opens.
  *
- * Order (critic of B2a, C-3): the notifier first, so that what the source tells at its start (a lost bond, an unknown
+ * Order (critic of B2a, C-3): the journal's process line (build 46: version, pid, why the earlier processes ended -
+ * [ModProcessExits]) before everything else, then the notifier, so that what the source tells at its start (a lost bond, an unknown
  * record) is not lost; the made-up pump of test builds by class name (contract 3.5); then [PumpBtSource.init] - only
  * with the source on (the link waiting for the paired pump), a pump's address kept (critic B2c, N6) or the phone's
  * name still changed by variant B (critic G1, C3); then the
@@ -67,6 +68,7 @@ class ModPumpStarter : ContentProvider() {
         /** The start of the process (main thread, after Application.onCreate). Each step on its own; never throws. */
         internal fun start(app: Context) {
             val s = steps
+            step("process") { s.process(app) }
             step("notifier") { s.notifier() }
             step("trial") { s.trial(app) }
             step("source") { s.init(app) }
@@ -110,6 +112,9 @@ class ModPumpStarter : ContentProvider() {
 
 /** The steps of [ModPumpStarter.start], in their order. */
 internal interface StarterSteps {
+    /** Build 46: the pump journal's line of this process (version, pid) and why the earlier ones ended. */
+    fun process(app: Context) {}
+
     fun notifier()
     fun trial(app: Context)
     fun init(app: Context)
@@ -120,6 +125,22 @@ internal interface StarterSteps {
 }
 
 internal object RealStarterSteps : StarterSteps {
+    /**
+     * Only for someone who uses the pump source (the same condition as [init]): nobody else gets a pump journal.
+     * The earlier processes' exits are read in the background ([ModProcessExits.report]).
+     */
+    override fun process(app: Context) {
+        if (!inUse(app)) return
+        PumpBtJournal.init(app)
+        ModProcessExits.report(app)
+    }
+
+    private fun inUse(app: Context): Boolean = ModPumpStarter.needsInit(
+        PumpSourceSwitch.bluetoothOn(app),
+        { PumpBtSource.pumpAddressKnown(app) },
+        { PumpBtStore.adapterNameChanged(app) },
+    )
+
     override fun notifier() {
         PumpBtSource.alert = PumpBtNotifier::show
         PumpBtSource.cancelAlert = PumpBtNotifier::cancel
@@ -136,12 +157,7 @@ internal object RealStarterSteps : StarterSteps {
      * left the phone's Bluetooth name changed (read only too): init gives it back (critic G1, C3).
      */
     override fun init(app: Context) {
-        if (ModPumpStarter.needsInit(
-                PumpSourceSwitch.bluetoothOn(app),
-                { PumpBtSource.pumpAddressKnown(app) },
-                { PumpBtStore.adapterNameChanged(app) },
-            )
-        ) {
+        if (inUse(app)) {
             PumpBtSource.init(app)
             // the phone's own active insulin: shown at once after a process start, before the pump's next reading
             tk.glucodata.mod.iob.ModIob.start(app)
