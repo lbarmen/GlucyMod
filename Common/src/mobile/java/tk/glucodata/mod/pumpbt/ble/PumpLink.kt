@@ -148,6 +148,10 @@ internal class PumpLink(
      * Cleared when our services are ready (Android reports such links right after the server registers).
      */
     private val serverPreLinked = mutableSetOf<String>()
+    /** Build 46: elapsedRealtime of the last openGattServer; null - none since our server closed. */
+    private var serverOpenedAt: Long? = null
+    /** Build 46: our server is open and no onServiceAdded came yet ("connected" now reports an earlier link). */
+    private var serverOpening = false
     /** Build 46: Settings.Global.BOOT_COUNT once per link object; -1 - not known. */
     private val bootCount: Int by lazy {
         try {
@@ -540,11 +544,14 @@ internal class PumpLink(
     /**
      * Our GATT server closed without "disconnected" for its links: their connection times and checks are forgotten, so
      * a later connection of the pump is counted from its own moment (an old time would start the restart at once,
-     * critic of step 2). Build 46: the pump's connection record on disk goes too.
+     * critic of step 2). Build 46: the pump's connection record on disk stays (our server opened anew in this process
+     * finds the pump's link "connected" and counts from the record); it goes on "disconnected", a lost bond, Bluetooth
+     * off and the link's stop ([tearDown]).
      */
     private fun forgetServerLinks() {
-        linkKeeper.gone(null)
         serverPreLinked.clear()
+        serverOpening = false
+        serverOpenedAt = null
         serverConnectedAt.clear()
         heldChecks.values.forEach { main.removeCallbacks(it) }
         heldChecks.clear()
@@ -1005,6 +1012,8 @@ internal class PumpLink(
             val before = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1)
             val address = device.address ?: return
             journal(bondLine(mac(address), before, now, intent.getIntExtra(EXTRA_BOND_REASON, -1)))
+            // build 46: a lost bond ends what the pump's connection record could tell
+            if (now == BluetoothDevice.BOND_NONE) linkKeeper.gone(address)
             if (now == BluetoothDevice.BOND_NONE && (isPumpAddress(address) || address == pumpDevice?.address) &&
                 PumpLinkRules.heldBondLoss(heldAtMs, System.currentTimeMillis())
             ) {
@@ -1062,7 +1071,9 @@ internal class PumpLink(
         main.postDelayed(advertiseAgainLater, PumpLinkRules.ADVERTISE_AGAIN_DELAY_MS)
     }
 
+    /** Bluetooth off ([cancelPump] false) or the link stopped: the pump's connection record on disk goes too (build 46). */
     private fun tearDown(cancelPump: Boolean) {
+        linkKeeper.gone(null)
         endWalk("link stopped")
         stopAdvertising()
         if (cancelPump) {
@@ -1182,7 +1193,9 @@ internal class PumpLink(
         heldChecks.remove(address)?.let { main.removeCallbacks(it) }
         val check = Runnable { heldCheck(address) }
         heldChecks[address] = check
-        main.postDelayed(check, PumpLinkRules.STUCK_CHECK_MS)
+        // build 46: counted from the connection time (the record's after a restart), as the automatic restart's check
+        val since = sinceConnected(address) ?: 0L
+        main.postDelayed(check, (PumpLinkRules.STUCK_CHECK_MS - since).coerceAtLeast(0L))
         armAutoCheck(address)
     }
 
@@ -1450,6 +1463,8 @@ internal class PumpLink(
         // build 46: links there before our server opens are reported "connected" too - not new connections
         serverPreLinked.clear()
         serverPreLinked += connectedToServers()
+        serverOpenedAt = SystemClock.elapsedRealtime()
+        serverOpening = true
         val s = try {
             manager.openGattServer(context, serverCallback)
         } catch (e: SecurityException) {
@@ -2887,6 +2902,8 @@ internal class PumpLink(
                 0
             }
             main.post {
+                // build 46: from our first service on, a "connected" is a new connection (unless listed before the open)
+                serverOpening = false
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     fail("service ${PumpUuid.short(service.uuid)} not added to the GATT server (status $status)")
                     return@post
@@ -2919,33 +2936,19 @@ internal class PumpLink(
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     val newLink = address !in serverConnectedAt
                     // build 46: a link there before our server opened (listed by Android just before, or reported
-                    // before our SAKE service was added) - after a restart of the process, not a new connection
-                    val before = serverPreLinked.remove(address) || (server != null && sakeHandle == 0)
+                    // before our first service was added; within 2 s of the open) - after a restart of the process or
+                    // our server opened anew, not a new connection: counted from the pump's record, never written
+                    val now = SystemClock.elapsedRealtime()
+                    val earlier = PumpServerLinkRules.earlierLink(
+                        serverPreLinked.remove(address), serverOpening, serverOpenedAt?.let { now - it },
+                    )
                     val pumpBonded = bondState == BluetoothDevice.BOND_BONDED && isPumpAddress(address)
-                    var securedBefore = false
                     if (newLink) {
-                        val now = SystemClock.elapsedRealtime()
-                        serverConnectedAt[address] = when {
-                            !pumpBonded -> now
-                            before -> {
-                                // only read: a third process in a row must not overwrite the real moment
-                                val c = linkKeeper.alreadyConnected(address, now)
-                                journal(PumpServerLinkRules.line(mac(address), c))
-                                securedBefore = c.kind == PumpServerLinkRules.Kind.SECURED
-                                c.fromMs
-                            }
-                            else -> {
-                                linkKeeper.connected(address, now)
-                                now
-                            }
-                        }
+                        val c = linkKeeper.connected(earlier, pumpBonded, address, now)
+                        serverConnectedAt[address] = c.fromMs
+                        c.count?.let { journal(PumpServerLinkRules.line(mac(address), it)) }
                     }
                     encryptedOrAsked.remove(address)
-                    if (securedBefore) {
-                        // the link was secured while the last process watched it: no restart of Bluetooth for it
-                        markAsked(address)
-                        markSecured(address)
-                    }
                     if (pumpBonded) {
                         armHeldCheck(address)
                         // link probe: a new link of the paired pump (a repeated "connected" of the same link resets nothing)

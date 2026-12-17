@@ -1,5 +1,6 @@
 package mod.pumpbt
 
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,8 +17,8 @@ import java.nio.file.Files
 
 /**
  * JugglucoNGmod, pump over Bluetooth (build 46): the paired pump's connection time kept across a restart of the
- * process - what a link found connected when our server opens counts from, and when the record is written, read and
- * dropped. Made-up addresses and clock values only.
+ * process - whether a "connected" reports an earlier link, what it counts from, when the record is written, read and
+ * dropped - as chains of processes on one link state file. Made-up addresses and clock values only.
  */
 class PumpServerLinkTest {
 
@@ -25,179 +26,243 @@ class PumpServerLinkTest {
     private val other = "AA:BB:CC:DD:EE:02"
     private val boot = 7
 
-    /** A made-up elapsedRealtime of the real connection (the case of 17.12: 20:32:47.303). */
+    /** A made-up elapsedRealtime of the real connection (17.12: 20:32:47.303). */
     private val realAt = 3_600_000L
 
-    /** "Connected" for the link already there, in the third process (20:32:51.768). */
+    /** The second process opened its server (20:32:41.954). */
+    private val open2 = realAt - 5_349L
+
+    /** "Connected" for the link already there, in the third process (20:32:51.768; its server opened 10 ms before). */
     private val seenAt = realAt + 4_465L
 
-    @Test
-    fun theCaseOf17DecemberCountsFromTheRealConnection() {
-        val rec = PumpServerLink(pump, realAt, boot, secured = false)
-        val c = PumpServerLinkRules.alreadyConnected(rec, pump, seenAt, boot)
-        assertEquals(Kind.KEPT, c.kind)
-        assertEquals(realAt, c.fromMs)
-        assertEquals(4_465L, c.ageMs)
-        // the automatic restart is asked 25.0 s after the real connection, not 29.5 s
-        val delay = ModBtHelperRules.autoCheckDelay(seenAt - c.fromMs)!!
-        assertEquals(25_000L, seenAt + delay - realAt)
-        // as before build 46 (counted from the "connected" of the third process): 29.465 s
-        val old = ModBtHelperRules.autoCheckDelay(0L)!!
-        assertEquals(29_465L, seenAt + old - realAt)
+    private val dir: File = Files.createTempDirectory("pumplink").toFile()
+    private val file = File(dir, PumpBtStore.FILE)
+
+    @After
+    fun cleanUp() {
+        dir.deleteRecursively()
+    }
+
+    /** One process of the app on the link state file: its server's open, its first service, the "connected" reports. */
+    private inner class Proc(val bootNow: Int = boot) {
+        val store = PumpBtStore(file, null)
+        val keeper = PumpServerLinkKeeper({ store.serverLink }, { store.serverLink = it }, { bootNow })
+        private var openedAt: Long? = null
+        private var opening = false
+        private val preListed = mutableSetOf<String>()
+
+        fun open(at: Long, listed: Set<String> = emptySet()) {
+            openedAt = at
+            opening = true
+            preListed.clear()
+            preListed += listed
+        }
+
+        fun serviceAdded() {
+            opening = false
+        }
+
+        /** A first "connected" at [at], as PumpLink does it: when the automatic restart is asked, null - not armed. */
+        fun connected(address: String, at: Long, bonded: Boolean = true): Long? {
+            val earlier = PumpServerLinkRules.earlierLink(preListed.remove(address), opening, openedAt?.let { at - it })
+            val c = keeper.connected(earlier, bonded && address == pump, address, at)
+            lastLine = c.count?.let { PumpServerLinkRules.line("device-ee01", it) }
+            return ModBtHelperRules.autoCheckDelay(at - c.fromMs)?.let { at + it }
+        }
+
+        var lastLine: String? = null
+    }
+
+    private fun record(): PumpServerLink? = PumpBtStore(file, null).serverLink
+
+    /** Process 2 of 17.12: the pump connects anew - the record is on disk before the call returns. */
+    private fun process2(): Proc = Proc().apply {
+        open(open2)
+        serviceAdded()
+        assertEquals(realAt + 25_000L, connected(pump, realAt))
+        assertEquals(PumpServerLink(pump, realAt, boot, false), record())
     }
 
     @Test
-    fun anotherBootDeviceOrAnOldRecordCountsFromNow() {
-        val rec = PumpServerLink(pump, realAt, boot, secured = false)
-        PumpServerLinkRules.alreadyConnected(rec, pump, seenAt, boot + 1).let {
-            assertEquals(Kind.NOW, it.kind)
-            assertEquals(seenAt, it.fromMs)
-            assertEquals("the record is of another boot", it.why)
+    fun the17DecemberChainAsksTheRestartAt25SecondsOfTheRealConnection() {
+        process2()
+        // process 3: "connected" 10 ms after its server opened, before its first service
+        Proc().apply {
+            open(seenAt - 10)
+            assertEquals(realAt + 25_000L, connected(pump, seenAt))
+            assertEquals(
+                "GATT server: device-ee01 was connected before our server opened - counted from its connection 4465 ms ago (record)",
+                lastLine,
+            )
+            serviceAdded()
         }
-        PumpServerLinkRules.alreadyConnected(rec, other, seenAt, boot).let {
-            assertEquals(Kind.NOW, it.kind)
-            assertEquals(seenAt, it.fromMs)
+        // read only: the record still holds the real moment
+        assertEquals(PumpServerLink(pump, realAt, boot, false), record())
+        // process 4, 3 s later: the same moment (as before build 46 it would be its own "connected" + 25 s)
+        Proc().apply {
+            open(seenAt + 3_000)
+            assertEquals(realAt + 25_000L, connected(pump, seenAt + 3_005))
         }
-        // the address as Android may spell it
-        assertEquals(Kind.KEPT, PumpServerLinkRules.alreadyConnected(rec, pump.lowercase(), seenAt, boot).kind)
+        assertEquals(PumpServerLink(pump, realAt, boot, false), record())
+    }
+
+    @Test
+    fun theEarlierLinkSign() {
+        process2()
+        // listed connected just before the open: earlier even after the first service
+        Proc().apply {
+            open(seenAt - 500, listed = setOf(pump))
+            serviceAdded()
+            assertEquals(realAt + 25_000L, connected(pump, seenAt))
+        }
+        // neither listed nor before the first service: a new connection, written anew
+        Proc().apply {
+            open(seenAt - 500)
+            serviceAdded()
+            assertEquals(seenAt + 25_000L, connected(pump, seenAt))
+        }
+        assertEquals(PumpServerLink(pump, seenAt, boot, false), record())
+        // the sign holds 2 s after the open at most (services that never got added)
+        assertTrue(PumpServerLinkRules.earlierLink(preListed = false, opening = true, sinceOpenMs = 2_000L))
+        assertFalse(PumpServerLinkRules.earlierLink(preListed = false, opening = true, sinceOpenMs = 2_001L))
+        assertFalse(PumpServerLinkRules.earlierLink(preListed = true, opening = false, sinceOpenMs = 2_001L))
+        assertFalse(PumpServerLinkRules.earlierLink(preListed = true, opening = true, sinceOpenMs = null))
+        assertFalse(PumpServerLinkRules.earlierLink(preListed = false, opening = false, sinceOpenMs = 10L))
+        assertTrue(PumpServerLinkRules.earlierLink(preListed = true, opening = false, sinceOpenMs = 10L))
+    }
+
+    @Test
+    fun aGhostThatLeavesThenANewLinkWritesAnew() {
+        process2()
+        Proc().apply {
+            open(seenAt - 10)
+            assertEquals(realAt + 25_000L, connected(pump, seenAt))
+            serviceAdded()
+            // the earlier link left
+            keeper.gone(pump)
+            assertNull(record())
+            // the pump comes back on our advertisement: a new link, its own moment
+            assertEquals(seenAt + 10_000L + 25_000L, connected(pump, seenAt + 10_000L))
+        }
+        assertEquals(PumpServerLink(pump, seenAt + 10_000L, boot, false), record())
+    }
+
+    @Test
+    fun aLinkSecuredEarlierCountsFromNowAsBefore() {
+        process2().apply { keeper.secured(pump, realAt) }
+        assertEquals(PumpServerLink(pump, realAt, boot, true), record())
+        Proc().apply {
+            open(seenAt - 10)
+            // its SAKE session lived in the dead process: the restart at 25 s may be what helps
+            assertEquals(seenAt + 25_000L, connected(pump, seenAt))
+            assertEquals(
+                "GATT server: device-ee01 was connected before our server opened - secured earlier (connected 4465 ms ago) - counted from now, as before",
+                lastLine,
+            )
+        }
+        // read only
+        assertEquals(PumpServerLink(pump, realAt, boot, true), record())
+    }
+
+    @Test
+    fun anotherBootAnOldRecordOrAnotherDeviceCountsFromNow() {
+        process2()
+        Proc(bootNow = boot + 1).apply {
+            open(seenAt - 10)
+            assertEquals(seenAt + 25_000L, connected(pump, seenAt))
+            assertEquals("GATT server: device-ee01 was connected before our server opened - a record of another boot, counted from now", lastLine)
+        }
         // Android erases the pairing at 30 s: a record that old is no help
         val edge = realAt + ModBtHelperRules.BOND_ERASE_MS
-        assertEquals(Kind.KEPT, PumpServerLinkRules.alreadyConnected(rec, pump, edge - 1, boot).kind)
-        PumpServerLinkRules.alreadyConnected(rec, pump, edge, boot).let {
-            assertEquals(Kind.NOW, it.kind)
-            assertEquals(edge, it.fromMs)
-            assertEquals("the record is 30000 ms old", it.why)
+        Proc().apply {
+            open(edge - 11)
+            // 29.999 s: kept - the check goes at once
+            assertEquals(edge - 1, connected(pump, edge - 1))
         }
-        // a time ahead of the clock (another boot without BOOT_COUNT)
-        PumpServerLinkRules.alreadyConnected(rec, pump, realAt - 1, boot).let {
-            assertEquals(Kind.NOW, it.kind)
-            assertEquals(realAt - 1, it.fromMs)
+        Proc().apply {
+            open(edge - 10)
+            assertEquals(edge + 25_000L, connected(pump, edge))
+            assertEquals("GATT server: device-ee01 was connected before our server opened - a record 30000 ms old, counted from now", lastLine)
         }
-        // no record
-        PumpServerLinkRules.alreadyConnected(null, pump, seenAt, boot).let {
-            assertEquals(Kind.NOW, it.kind)
-            assertEquals(seenAt, it.fromMs)
-            assertNull(it.ageMs)
-            assertEquals("no record", it.why)
+        // another device: nothing read or written, counted from now
+        Proc().apply {
+            open(seenAt - 10)
+            assertEquals(seenAt + 25_000L, connected(other, seenAt))
+            assertNull(lastLine)
         }
+        assertEquals(PumpServerLink(pump, realAt, boot, false), record())
+        // no record at all
+        keeperOf().gone(null)
+        Proc().apply {
+            open(seenAt - 10)
+            assertEquals(seenAt + 25_000L, connected(pump, seenAt))
+            assertEquals("GATT server: device-ee01 was connected before our server opened - no record, counted from now", lastLine)
+        }
+        // a record ahead of the phone's clock (another boot without BOOT_COUNT)
+        val ahead = PumpServerLinkRules.earlierConnection(PumpServerLink(pump, realAt, -1, false), pump, realAt - 1, -1)
+        assertEquals(Kind.NOW, ahead.kind)
+        assertEquals(realAt - 1, ahead.fromMs)
+        // the address as Android may spell it
+        assertEquals(Kind.KEPT, PumpServerLinkRules.earlierConnection(PumpServerLink(pump, realAt, boot, false), pump.lowercase(), seenAt, boot).kind)
     }
 
     @Test
-    fun aSecuredLinkNeedsNoRestartWhateverItsAge() {
-        val rec = PumpServerLink(pump, realAt, boot, secured = true)
-        PumpServerLinkRules.alreadyConnected(rec, pump, seenAt, boot).let {
-            assertEquals(Kind.SECURED, it.kind)
-            assertEquals(realAt, it.fromMs)
+    fun aDeviceThatIsNotTheBondedPumpWritesNothing() {
+        Proc().apply {
+            open(open2)
+            serviceAdded()
+            assertEquals(realAt + 25_000L, connected(pump, realAt, bonded = false))
         }
-        val later = realAt + 3_600_000L
-        PumpServerLinkRules.alreadyConnected(rec, pump, later, boot).let {
-            assertEquals(Kind.SECURED, it.kind)
-            assertEquals(realAt, it.fromMs)
-            assertEquals(3_600_000L, it.ageMs)
-        }
-        // another boot: the mark counts no more
-        assertEquals(Kind.NOW, PumpServerLinkRules.alreadyConnected(rec, pump, seenAt, boot + 1).kind)
+        assertNull(record())
+    }
+
+    private fun keeperOf(): PumpServerLinkKeeper {
+        val s = PumpBtStore(file, null)
+        return PumpServerLinkKeeper({ s.serverLink }, { s.serverLink = it }, { boot })
     }
 
     @Test
-    fun journalLines() {
-        val rec = PumpServerLink(pump, realAt, boot, secured = false)
-        assertEquals(
-            "GATT server: device-ee01 was connected before our server opened - counted from its connection 4465 ms ago (kept across the app restart)",
-            PumpServerLinkRules.line("device-ee01", PumpServerLinkRules.alreadyConnected(rec, pump, seenAt, boot)),
-        )
-        assertEquals(
-            "GATT server: device-ee01 was connected before our server opened - secured before the app restart (connected 4465 ms ago): no automatic restart needed",
-            PumpServerLinkRules.line("device-ee01", PumpServerLinkRules.alreadyConnected(rec.copy(secured = true), pump, seenAt, boot)),
-        )
-        assertEquals(
-            "GATT server: device-ee01 was connected before our server opened - no usable record (no record), counted from now",
-            PumpServerLinkRules.line("device-ee01", PumpServerLinkRules.alreadyConnected(null, pump, seenAt, boot)),
-        )
-    }
-
-    @Test
-    fun theSecuredMarkAndTheDrop() {
-        val rec = PumpServerLink(pump, realAt, boot, secured = false)
-        assertEquals(rec.copy(secured = true), PumpServerLinkRules.securedRecord(rec, pump, seenAt, boot))
-        // already marked: nothing to write
-        assertNull(PumpServerLinkRules.securedRecord(rec.copy(secured = true), pump, seenAt, boot))
-        // no record of this link (it was found connected without one): a secured record with the time known
+    fun theSecuredMarkIsWrittenForTheCurrentLink() {
+        val old = PumpServerLink(pump, realAt - 600_000L, boot, false)
+        // an older record of the same address: replaced by this link's own record
+        assertEquals(PumpServerLink(pump, seenAt, boot, true), PumpServerLinkRules.securedRecord(old, pump, seenAt, boot))
+        assertEquals(PumpServerLink(pump, seenAt, boot, true), PumpServerLinkRules.securedRecord(old.copy(secured = true), pump, seenAt, boot))
         assertEquals(PumpServerLink(pump, seenAt, boot, true), PumpServerLinkRules.securedRecord(null, pump, seenAt, boot))
-        assertEquals(PumpServerLink(pump, seenAt, boot, true), PumpServerLinkRules.securedRecord(rec.copy(address = other), pump, seenAt, boot))
-        assertTrue(PumpServerLinkRules.dropsRecord(rec, pump))
-        assertTrue(PumpServerLinkRules.dropsRecord(rec, pump.lowercase()))
-        assertTrue(PumpServerLinkRules.dropsRecord(rec, null))
-        assertFalse(PumpServerLinkRules.dropsRecord(rec, other))
+        // the same record already: nothing to write
+        assertNull(PumpServerLinkRules.securedRecord(PumpServerLink(pump, seenAt, boot, true), pump, seenAt, boot))
+        val k = keeperOf()
+        k.secured(pump, seenAt)
+        assertEquals(PumpServerLink(pump, seenAt, boot, true), record())
+    }
+
+    @Test
+    fun theRecordGoesWhenThePumpLeavesOrEverythingStops() {
+        process2()
+        val k = keeperOf()
+        k.gone(other)
+        assertEquals(PumpServerLink(pump, realAt, boot, false), record())
+        k.gone(pump.lowercase())
+        assertNull(record())
+        process2()
+        keeperOf().gone(null)
+        assertNull(record())
+        // nothing to drop: no write, no failure
+        keeperOf().gone(null)
+        assertNull(record())
         assertFalse(PumpServerLinkRules.dropsRecord(null, null))
     }
 
     @Test
-    fun theKeeperWritesANewLinkReadsAnOldOneAndDropsItOnLeaving() {
-        val dir = Files.createTempDirectory("pumplink").toFile()
-        try {
-            val file = File(dir, PumpBtStore.FILE)
-            val store = PumpBtStore(file, null)
-            val keeper = PumpServerLinkKeeper({ store.serverLink }, { store.serverLink = it }, { boot })
-
-            // second process: the pump connects anew - the record is on disk before the call returns
-            keeper.connected(pump, realAt)
-            assertEquals(PumpServerLink(pump, realAt, boot, false), PumpBtStore(file, null).serverLink)
-
-            // third process (a new store on the same file): the link found connected - read, never written
-            val store3 = PumpBtStore(file, null)
-            val keeper3 = PumpServerLinkKeeper({ store3.serverLink }, { store3.serverLink = it }, { boot })
-            assertEquals(Kind.KEPT, keeper3.alreadyConnected(pump, seenAt).kind)
-            // a fourth process a little later still counts from the real moment
-            val store4 = PumpBtStore(file, null)
-            val keeper4 = PumpServerLinkKeeper({ store4.serverLink }, { store4.serverLink = it }, { boot })
-            keeper4.alreadyConnected(pump, seenAt + 2_000L).let {
-                assertEquals(Kind.KEPT, it.kind)
-                assertEquals(realAt, it.fromMs)
-            }
-            assertEquals(PumpServerLink(pump, realAt, boot, false), PumpBtStore(file, null).serverLink)
-
-            // the link got secured: kept on disk at once
-            keeper4.secured(pump, seenAt)
-            assertEquals(PumpServerLink(pump, realAt, boot, true), PumpBtStore(file, null).serverLink)
-
-            // another device leaving drops nothing; the pump leaving drops the record
-            keeper4.gone(other)
-            assertEquals(PumpServerLink(pump, realAt, boot, true), PumpBtStore(file, null).serverLink)
-            keeper4.gone(pump)
-            assertNull(PumpBtStore(file, null).serverLink)
-
-            // a new link of the pump overwrites; our server closing (Bluetooth off, link stopped) drops it
-            keeper4.connected(pump, realAt + 60_000L)
-            keeper4.connected(pump, realAt + 90_000L)
-            assertEquals(PumpServerLink(pump, realAt + 90_000L, boot, false), PumpBtStore(file, null).serverLink)
-            keeper4.gone(null)
-            assertNull(PumpBtStore(file, null).serverLink)
-            // nothing to drop: no write, no failure
-            keeper4.gone(null)
-            assertNull(PumpBtStore(file, null).serverLink)
-        } finally {
-            dir.deleteRecursively()
-        }
-    }
-
-    @Test
     fun theRecordLeavesTheRestOfTheLinkStateAlone() {
-        val dir = Files.createTempDirectory("pumplink").toFile()
-        try {
-            val file = File(dir, PumpBtStore.FILE)
-            val store = PumpBtStore(file, null)
-            store.pumpAddress = pump
-            store.paired = true
-            store.awaitWrites()
-            store.serverLink = PumpServerLink(pump, realAt, -1, false)
-            store.serverLink = null
-            val again = PumpBtStore(file, null)
-            assertEquals(pump, again.pumpAddress)
-            assertTrue(again.paired)
-            assertNull(again.serverLink)
-        } finally {
-            dir.deleteRecursively()
-        }
+        val store = PumpBtStore(file, null)
+        store.pumpAddress = pump
+        store.paired = true
+        store.awaitWrites()
+        store.serverLink = PumpServerLink(pump, realAt, -1, false)
+        store.serverLink = null
+        val again = PumpBtStore(file, null)
+        assertEquals(pump, again.pumpAddress)
+        assertTrue(again.paired)
+        assertNull(again.serverLink)
     }
 }
