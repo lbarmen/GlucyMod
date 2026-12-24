@@ -89,6 +89,17 @@ class TreatmentRetryRulesTest {
     }
 
     @Test
+    fun anAnswerLostAfterTheReturnIsAskedAgainInAMinute() {
+        rules.glucoseAnswered(-1, t0)
+        repeat(4) { rules.writeFailed(-1, t0 + it * 5 * min) }
+        rules.glucoseAnswered(201, t0 + 17 * min)
+        assertTrue(rules.due(t0 + 17 * min))
+        assertEquals(min, rules.writeFailed(-1, t0 + 17 * min + 1))
+        assertFalse(rules.due(t0 + 17 * min + 2))
+        assertTrue(rules.due(t0 + 18 * min + 1))
+    }
+
+    @Test
     fun aRetryIsUsedUpByTheQuestionAndWaitsForALateOne() {
         rules.writeFailed(503, t0)
         // the phone slept for hours: the first question still gets it

@@ -76,6 +76,7 @@ internal class TreatmentRetryRules {
                 if (glucoseMissed) {
                     glucoseMissed = false
                     backAt = now
+                    unanswered = 0 // an answer lost now is a new trouble: again in 1 min, not in 5
                 }
             }
         }
