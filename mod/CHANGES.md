@@ -27,6 +27,14 @@ For the user:
   silent too; an alarm of the group that sounds when it is pressed stops at once, on the watch too.
   While a pause lasts a quiet notification says what is paused and until when, with "Turn on"; its end is noted for
   10 minutes. The row shows the pause too. One hook (`snooze-settings`).
+- 2026-12-24 — Nightscout: after an outage (no internet, the server down) boluses, meals, the pump's basal and notes go
+  out right after the readings. Nothing was lost before either, but after a failed try the app waited 15 min, then up to
+  four hours before the next one, while glucose was tried every minute: the readings of the outage came at once, the
+  doses hours later. Now they follow as soon as the server takes the readings again (after a long outage the readings
+  need some minutes first); without a sensor they are tried every 5 minutes. An outage no longer uses up the tries of a
+  deletion, and an entry whose record is gone from the server (deleted on the site, the server put back from a backup)
+  is created there again when it changes, instead of holding up everything after it. When a server that works refuses
+  an entry, the waits stay as they were. Six hooks (`ns-retry-*`) in three of the author's files.
 
 Build and checks:
 - 2026-12-04 — the front page for the release mod-1.3.3-33: the download buttons lead to the latest release

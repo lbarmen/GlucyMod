@@ -69,7 +69,7 @@ release text and in [`mod/mod-cert.sha256`](/mod/mod-cert.sha256).
 - Not checked yet: SmartGuard auto mode and filling the reservoir. Their records may not reach the journal, or may
   come in as boluses.
 - For now do not delete pump records by hand, neither in the app's journal nor in Nightscout: the basal may come back
-  as a second record, or sending treatments to Nightscout may stop.
+  as a second record.
 - The pump's key database is downloaded from OpenMinimed's public page when the pairing starts, or loaded from a file.
 - Without a paired pump nothing changes except the "Pump" row in the settings.
 
