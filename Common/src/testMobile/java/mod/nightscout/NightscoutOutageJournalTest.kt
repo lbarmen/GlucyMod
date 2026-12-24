@@ -2,6 +2,7 @@ package mod.nightscout
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import mod.carelink.CareLinkJournalTestApp
@@ -20,6 +21,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowSystemClock
 import tk.glucodata.Natives
 import tk.glucodata.data.journal.JournalEntryEntity
 import tk.glucodata.data.journal.JournalEntryInput
@@ -137,6 +139,8 @@ class NightscoutOutageJournalTest {
         assertTrue(CareLinkJournalTestEnv.rows().all { it.nsUploadedAt == null })
 
         startServer()
+        // Robolectric's clock stands still: without this the return falls into the very millisecond of the last failure
+        ShadowSystemClock.advanceBy(Duration.ofMillis(min))
         ModTreatmentRetry.glucoseAnswered(201)
         assertTrue("upstream's hold ends with the first reading that got through", ModTreatmentRetry.due())
         assertTrue("and no entry is held for the outage", JournalTreatmentUploader.uploadAll(true))
