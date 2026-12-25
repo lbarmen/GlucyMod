@@ -43,10 +43,19 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
 
     /**
      * What the block shows above the chart: the number [text] (null - none), the trend [rate] (upstream's mg/dL a
-     * minute; NaN - no arrow) and a small [sub] line under it ("+0,2 · 2 мин"); [stale] in place of all three when
-     * there is no fresh value ("No new value since 14:32").
+     * minute; NaN - no arrow) and a small [sub] line under it ("+0,2 · 17:01 · IOB 2,4"); [stale] in place of the number
+     * and the arrow when there is no fresh value ("No new value since 14:32"). The marks (build 48, [ModAodMarks]):
+     * [pumpAlert] - a red "!" right after the small line, which then ends with the pump's part; [drop] - a white drop
+     * left of a fresh number.
      */
-    data class Value(val text: String?, val rate: Float, val sub: String?, val stale: String? = null)
+    data class Value(
+        val text: String?,
+        val rate: Float,
+        val sub: String?,
+        val stale: String? = null,
+        val pumpAlert: Boolean = false,
+        val drop: Boolean = false,
+    )
 
     /** One dash and one gap of the target lines, px. */
     private fun rangeDashPeriod(): Float = 2f * dp(ModAodStyle.RANGE_DASH_DP)
@@ -110,12 +119,17 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
         // the centre, moved sideways by the drift ([shiftX]); every text stays inside the side margins
         val cx = width / 2f + shiftX
         val numberText = value.text
+        val baseline = topPad + digitsHeight
+        val subBaseline = baseline + subGap + subHeight
         if (value.stale != null || numberText.isNullOrEmpty()) {
             // no fresh value: the text in the number's place, smaller, grey; no arrow, change or age
-            val s = value.stale ?: return
-            setFitted(s, subSize * STALE_SHARE, palette.secondary, width, SUB_FACE)
-            text.getTextBounds(s, 0, s.length, bounds)
-            canvas.drawText(s, centredLeft(text.measureText(s), cx, width), topPad + digitsHeight / 2f - bounds.exactCenterY(), text)
+            value.stale?.let { s ->
+                setFitted(s, subSize * STALE_SHARE, palette.secondary, width, SUB_FACE)
+                text.getTextBounds(s, 0, s.length, bounds)
+                canvas.drawText(s, centredLeft(text.measureText(s), cx, width), topPad + digitsHeight / 2f - bounds.exactCenterY(), text)
+            }
+            // the small line stands here only for the pump's mark ("Pump !")
+            if (value.pumpAlert) drawSub(canvas, value.sub, cx, width, subBaseline, subSize, palette, alert = true, drop = false)
             return
         }
         setText(numberSizePx, palette.value, NUMBER_FACE)
@@ -123,22 +137,81 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
         val arrowSize = numberSizePx * ARROW_SHARE
         val arrowGap = numberSizePx * ARROW_GAP_SHARE
         val hasArrow = value.rate.isFinite()
-        // the digits centred; the arrow hangs right of them; all pushed left only when the arrow would reach the margin
-        var numberLeft = (cx - numberWidth / 2f).coerceAtLeast(dp(ModAodStyle.SIDE_DP))
-        val groupRight = numberLeft + numberWidth + if (hasArrow) arrowGap + arrowSize else 0f
         val maxRight = width - dp(ModAodStyle.SIDE_DP)
-        if (groupRight > maxRight) numberLeft -= groupRight - maxRight
-        val baseline = topPad + digitsHeight
+        // the digits centred; the arrow hangs right of them; all pushed left only when the arrow would reach the margin
+        fun numberLeft(centre: Float): Float {
+            val l = (centre - numberWidth / 2f).coerceAtLeast(dp(ModAodStyle.SIDE_DP))
+            val groupRight = l + numberWidth + if (hasArrow) arrowGap + arrowSize else 0f
+            return if (groupRight > maxRight) l - (groupRight - maxRight) else l
+        }
+        val numberLeft = numberLeft(cx)
         canvas.drawText(numberText, numberLeft, baseline, text)
+        val middle = baseline - digitsHeight / 2f
         if (hasArrow) {
-            val arrowLeft = numberLeft + numberWidth + arrowGap
-            drawArrow(canvas, arrowLeft, baseline - digitsHeight / 2f - arrowSize / 2f, arrowSize, value.rate, palette.value)
+            drawArrow(canvas, numberLeft + numberWidth + arrowGap, middle - arrowSize / 2f, arrowSize, value.rate, palette.value)
         }
-        value.sub?.takeIf { it.isNotEmpty() }?.let { s ->
-            // a large AOD text size makes "+0,9 · 17:01 · IOB 2,4 (16:40)" wider than the screen: shrunk, not cut
-            setFitted(s, subSize, palette.secondary, width, SUB_FACE)
-            canvas.drawText(s, centredLeft(text.measureText(s), cx, width), baseline + subGap + subHeight, text)
-        }
+        // the drop hangs left of the digits as the arrow hangs right; a large text size leaves no room there, then it is
+        // small in the line below. Room is judged with the drift at its left end, or the drop would jump there and back
+        val dropHeight = numberSizePx * DROP_SHARE
+        val dropWidth = dropHeight * DROP_WIDTH
+        val beside = numberLeft(width / 2f - dp(ModAodDrift.NUMBER_DRIFT_DP)) - arrowGap - dropWidth >= dp(ModAodStyle.SIDE_DP)
+        if (value.drop && beside) drawDrop(canvas, numberLeft - arrowGap - dropWidth, middle - dropHeight / 2f, dropHeight, palette.value)
+        drawSub(canvas, value.sub, cx, width, subBaseline, subSize, palette, value.pumpAlert, value.drop && !beside)
+    }
+
+    /**
+     * The small line [s] on [baseline]; the [drop] before it and the red "!" ([alert]) after it belong to the line: the
+     * whole is centred on [cx] and, wider than the screen (a large AOD text size makes "+0,9 · 17:01 · IOB 2,4 (16:40)"
+     * so), shrunk together, not cut.
+     */
+    private fun drawSub(
+        canvas: Canvas, s: String?, cx: Float, width: Int, baseline: Float, size: Float, palette: ModAodPalette, alert: Boolean, drop: Boolean,
+    ) {
+        val line = s.orEmpty()
+        if (line.isEmpty() && !alert && !drop) return
+        val gap = if (line.isEmpty()) 0f else MARK_GAP
+        // in shares of the line's size, so they shrink with it
+        val dropShare = if (drop) SUB_DROP_SHARE * DROP_WIDTH + gap else 0f
+        val alertShare = if (alert) ALERT_SHARE + gap else 0f
+        setText(size, palette.secondary, SUB_FACE)
+        val full = text.measureText(line) + size * (dropShare + alertShare)
+        val maxWidth = width - 2 * dp(ModAodStyle.SIDE_DP)
+        val fitted = if (full > maxWidth && maxWidth > 0f) size * maxWidth / full else size
+        setText(fitted, palette.secondary, SUB_FACE)
+        text.getTextBounds("0", 0, 1, bounds)
+        val middle = baseline - bounds.height() / 2f
+        val lineWidth = text.measureText(line)
+        val left = centredLeft(lineWidth + fitted * (dropShare + alertShare), cx, width)
+        if (drop) drawDrop(canvas, left, middle - fitted * SUB_DROP_SHARE / 2f, fitted * SUB_DROP_SHARE, palette.value)
+        val textLeft = left + fitted * dropShare
+        canvas.drawText(line, textLeft, baseline, text)
+        if (alert) drawAlert(canvas, textLeft + lineWidth + fitted * gap, middle, fitted * ALERT_SHARE, palette)
+    }
+
+    /** The red "!": the sign on a filled disc [size] across - a bare thin sign is easy to miss on the dim screen. */
+    private fun drawAlert(canvas: Canvas, left: Float, middle: Float, size: Float, palette: ModAodPalette) {
+        val cx = left + size / 2f
+        fill.color = palette.alert
+        canvas.drawCircle(cx, middle, size / 2f, fill)
+        fill.color = palette.alertSign
+        val half = size * 0.085f
+        canvas.drawRoundRect(RectF(cx - half, middle - size * 0.31f, cx + half, middle + size * 0.09f), half, half, fill)
+        canvas.drawCircle(cx, middle + size * 0.25f, size * 0.1f, fill)
+    }
+
+    /** A drop [height] high: a round bottom drawn out to a point at the top. */
+    private fun drawDrop(canvas: Canvas, left: Float, top: Float, height: Float, color: Int) {
+        val r = height * DROP_WIDTH / 2f
+        val cx = left + r
+        val cy = top + height - r
+        path.reset()
+        path.moveTo(cx, top)
+        path.cubicTo(cx + r * 0.25f, top + (cy - top) * 0.4f, cx + r, cy - r * 0.6f, cx + r, cy)
+        path.arcTo(RectF(cx - r, cy - r, cx + r, cy + r), 0f, 180f)
+        path.cubicTo(cx - r, cy - r * 0.6f, cx - r * 0.25f, top + (cy - top) * 0.4f, cx, top)
+        path.close()
+        fill.color = color
+        canvas.drawPath(path, fill)
     }
 
     /** The left of a text [w] wide centred on [cx], kept inside the block's [width] less the side margins when it fits. */
@@ -346,6 +419,13 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
         const val STALE_SHARE = 1.4f
         /** The arrow's stroke, a share of its size (the watch face's dim mode: 0.07; 0.08 before 29.11): next to the bold digits. */
         const val ARROW_STROKE = 0.14f
+        /** The drop: its height beside the number, a share of the number's size, and its width, a share of its height. */
+        const val DROP_SHARE = 0.5f
+        const val DROP_WIDTH = 0.68f
+        /** The marks in the small line, shares of its size: the red "!", the small drop, the space to the text. */
+        const val ALERT_SHARE = 1.2f
+        const val SUB_DROP_SHARE = 1.1f
+        const val MARK_GAP = 0.4f
         const val BLOCK_TOP_DP = 16f
         const val CHART_GAP_DP = 20f
 

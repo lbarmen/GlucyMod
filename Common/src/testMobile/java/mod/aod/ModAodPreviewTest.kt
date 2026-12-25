@@ -73,6 +73,9 @@ class ModAodPreviewTest {
         val palette: ModAodPalette = ModAodStyle.ON_BLACK,
         /** The pump's part of the small line (ModPumpIobLine), 03.12: with the reservoir. */
         val pump: String? = null,
+        /** The marks (ModAodMarks), 25.12: the pump needs the person, a calibration is due. */
+        val alert: Boolean = false,
+        val drop: Boolean = false,
     )
 
     /** 3 h of one made-up reading a minute ending a minute before now, shaped by [shape] over 0..1 of the time. */
@@ -102,6 +105,7 @@ class ModAodPreviewTest {
         val staleText = ctx.getString(R.string.nonewvalue) +
             DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(staleEnd).atZone(zone))
         val mg = main.map { it.copy(value = it.value * 18f) }
+        val steady = curve({ t -> 6.6 + 1.6 * exp(-((t - 0.3) / 0.12).let { it * it }) + 0.08 * sin(t * 40) })
         listOf(
             Case("1 in range, rising", main, 0.65f, forecastFrom(main.last(), 0.22f, 0.015f), mmol),
             Case("2 high, fast rise, forecast", high, 2.6f, forecastFrom(high.last(), 0.6f, 0.02f), mmol),
@@ -115,6 +119,17 @@ class ModAodPreviewTest {
                 pump = "АИ 2,4 · Рез 85"),
             Case("9 the pump's last reading 40 min ago", main, 0.65f, forecastFrom(main.last(), 0.22f, 0.015f), mmol,
                 pump = "АИ 2,4 · Рез 85 (16:40)"),
+            Case("10 the pump needs the person", main, 0.65f, forecastFrom(main.last(), 0.22f, 0.015f), mmol,
+                pump = "АИ 2,4 · Рез 85", alert = true),
+            Case("11 a calibration is due", steady, 0.05f, forecastFrom(steady.last(), 0.02f, 0f), mmol,
+                pump = "АИ 2,4 · Рез 85", drop = true),
+            Case("12 both marks", steady, 0.05f, forecastFrom(steady.last(), 0.02f, 0f), mmol,
+                pump = "АИ 2,4 · Рез 85 (16:40)", alert = true, drop = true),
+            Case("13 the pump needs the person, no pump data", main, 0.65f, forecastFrom(main.last(), 0.22f, 0.015f), mmol,
+                alert = true),
+            Case("14 the same with no new value", stale, Float.NaN, emptyList(), mmol, stale = staleText, alert = true),
+            Case("15 both marks over a light wallpaper", steady, 0.05f, forecastFrom(steady.last(), 0.02f, 0f), mmol,
+                palette = ModAodStyle.ON_LIGHT, pump = "АИ 2,4 · Рез 85", alert = true, drop = true),
         )
     }
 
@@ -129,15 +144,17 @@ class ModAodPreviewTest {
 
     private fun valueText(case: Case) = String.format(ru, if (case.range.isMmol) "%.1f" else "%.0f", case.readings.last().value)
 
+    private fun pumpPart(case: Case) = ModAodBlock.pumpPart(case.pump, case.alert, ctx.getString(R.string.mod_aod_pump))
+
     private fun block(case: Case, minute: Long? = null): Bitmap {
         val last = case.readings.last()
         val sub = if (case.stale == null) {
             val before = case.readings.last { it.timeMs <= last.timeMs - 5 * min }
             // upstream's text for a change, as their DisplayDeltaSource gives it to the block
             val delta = tk.glucodata.GlucoseDelta.format(last.value - before.value, case.range.isMmol)
-            ModAodBlock.subLine(delta, ModAodBlock.readingTime(last.timeMs, zone, "HH:mm", ru), case.pump)
-        } else null
-        val value = ModAodPainter.Value(valueText(case).takeIf { case.stale == null }, case.rate, sub, case.stale)
+            ModAodBlock.subLine(delta, ModAodBlock.readingTime(last.timeMs, zone, "HH:mm", ru), pumpPart(case))
+        } else pumpPart(case)
+        val value = ModAodPainter.Value(valueText(case).takeIf { case.stale == null }, case.rate, sub, case.stale, case.alert, case.drop)
         val plot = ModAodPlot.plot(case.readings, now, case.range.low, case.range.high, case.range.isMmol, case.forecast)
         return ModAodPainter(dm.density, dm.scaledDensity).blockBitmap(
             dm.widthPixels, numberSize(), (200 * dm.density * chartScale).toInt(), value, plot, case.range.isMmol,
@@ -320,7 +337,9 @@ class ModAodPreviewTest {
                 }
             }
             val text = valueText(case)
-            val expectedLeft = dm.widthPixels / 2f - paint.measureText(text) / 2f
+            // the drop hangs left of the digits by the arrow's gap and leaves them where they were
+            val drop = if (case.drop) numberSize() * (ModAodPainter.ARROW_GAP_SHARE + ModAodPainter.DROP_SHARE * ModAodPainter.DROP_WIDTH) else 0f
+            val expectedLeft = dm.widthPixels / 2f - paint.measureText(text) / 2f - drop
             assertTrue("${case.name}: digits not centred (left $leftmost, expected about $expectedLeft)",
                 abs(leftmost - expectedLeft) < 8 * dm.density)
         }
@@ -363,6 +382,66 @@ class ModAodPreviewTest {
         }
         // the whole line is drawn, shrunk to about the block's width (not cut, not tiny)
         assertTrue("small line spans $left..$right of ${bmp.width}", right - left > bmp.width * 0.6)
+    }
+
+    /** The smallest box round the pixels of rows [rows] that [lit] accepts; null - none. */
+    private fun box(bmp: Bitmap, rows: IntRange, lit: (Int) -> Boolean): android.graphics.Rect? {
+        var found: android.graphics.Rect? = null
+        val row = IntArray(bmp.width)
+        for (y in rows.first.coerceAtLeast(0)..rows.last.coerceAtMost(bmp.height - 1)) {
+            bmp.getPixels(row, 0, bmp.width, 0, y, bmp.width, 1)
+            for (x in row.indices) if (lit(row[x])) {
+                found = (found ?: android.graphics.Rect(x, y, x + 1, y + 1)).also { it.union(x, y, x + 1, y + 1) }
+            }
+        }
+        return found
+    }
+
+    @Test
+    fun theMarksAtEveryTextSizeCutNothingAndLeaveTheNumberWhereItWas() {
+        val plot = ModAodPlot.plot(emptyList(), now, mmol.low, mmol.high, true, emptyList())
+        val margin = (ModAodStyle.SIDE_DP * dm.density).toInt()
+        val any = { c: Int -> Color.alpha(c) > 128 }
+        val red = { c: Int -> Color.alpha(c) > 200 && Color.red(c) > 200 && Color.green(c) < 120 && Color.blue(c) < 120 }
+        // their slider goes from 50 to 600 %
+        for (scale in listOf(0.5f, 1f, 1.5f, 2f, 3f, 6f)) for (rate in listOf(0f, Float.NaN)) {
+            val size = 22f * 2f * dm.density * scale
+            fun draw(alert: Boolean, drop: Boolean) = ModAodPainter(dm.density, dm.scaledDensity).blockBitmap(
+                dm.widthPixels, size, 0,
+                ModAodPainter.Value("8,4", rate, "+0,9 · 17:01 · АИ 2,4 · Рез 85", null, alert, drop),
+                plot, true, ModAodStyle.ON_BLACK, zoneColor(mmol, ModAodStyle.ON_BLACK), zone, true, ru,
+            )
+            val name = "text $scale, rate $rate"
+            val digits = android.graphics.Rect().also {
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size; typeface = ModAodPainter.NUMBER_FACE }.getTextBounds("0", 0, 1, it)
+            }
+            val top = (ModAodPainter.BLOCK_TOP_DP * dm.density).toInt()
+            val number = 0 until top + digits.height()
+            // the comma's tail and the drop's own rows end above this one
+            val line = (top + digits.height() + size * ModAodPainter.SUB_GAP_SHARE * 0.6f).toInt() until 10_000
+            val plain = draw(alert = false, drop = false)
+            val marked = draw(alert = true, drop = true)
+            assertEquals("$name: height", plain.height, marked.height)
+            assertEquals("$name: red without the mark", null, box(plain, 0 until plain.height, red))
+            val sign = box(marked, 0 until marked.height, red) ?: throw AssertionError("$name: no red mark")
+            val text = box(marked, line, any)!!
+            assertTrue("$name: the mark ends the line ($sign in $text)", text.right - sign.right in 0..2) // its soft edge
+            assertTrue("$name: the line in the margins ($text)", text.left >= margin - 1 && text.right <= marked.width - margin + 1)
+            assertTrue("$name: the mark cut at the bottom ($sign of ${marked.height})", sign.bottom < marked.height)
+            assertTrue("$name: the mark is round ($sign)", abs(sign.width() - sign.height()) <= 2)
+            val was = box(plain, number, any)!!
+            val now = box(marked, number, any)!!
+            assertEquals("$name: right end of the number and its arrow", was.right, now.right)
+            assertTrue("$name: the number's row in the margins ($now)", now.left >= margin - 1)
+            // beside the digits when there is room, else the drop is the line's first sign
+            if (now.left == was.left) {
+                val first = box(marked, line) { any(it) && !red(it) }!!
+                assertTrue("$name: no drop at all", first.left < box(draw(alert = true, drop = false), line, any)!!.left || first.left <= margin + 1)
+            } else {
+                assertTrue("$name: the drop too near the digits", was.left - now.left > size * ModAodPainter.DROP_SHARE * ModAodPainter.DROP_WIDTH)
+            }
+            if (scale <= 1.5f) assertTrue("$name: the drop belongs beside the number", now.left < was.left)
+        }
     }
 
     @Test

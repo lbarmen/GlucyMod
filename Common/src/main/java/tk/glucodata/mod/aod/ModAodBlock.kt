@@ -97,13 +97,15 @@ object ModAodBlock {
             val zone = ZoneId.systemDefault()
             val deltaInterval = prefs.getInt(DisplayDeltaSource.INTERVAL, GlucoseDelta.DEFAULT_INTERVAL_MINUTES)
             val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, if (hour24) "Hm" else "hm")
-            val iob = if (fresh) ModPumpIobLine.current(context, nowMs) else null
+            val pumpAlert = ModAodMarks.pump()
+            val drop = fresh && ModAodMarks.calibration(nowMs)
+            val iob = pumpPart(if (fresh) ModPumpIobLine.current(context, nowMs) else null, pumpAlert, context.getString(R.string.mod_aod_pump))
             val key = DrawKey(
                 light, dm.widthPixels, dm.density, dm.scaledDensity, textScale, chartScale, showChart, showArrow, isMmol,
                 range, deltaInterval, viewMode, hasCalibration, sensorId, valueText, if (fresh) rate else Float.NaN, stale,
                 shown?.timeMillis ?: 0L, history.size, history.lastOrNull()?.timestamp ?: 0L,
                 history.lastOrNull()?.value ?: Float.NaN, deltaHistory.lastOrNull()?.timestamp ?: 0L,
-                UiRefreshBus.revision.value, nowMs / 60_000L, hour24, locale, zone, iob,
+                UiRefreshBus.revision.value, nowMs / 60_000L, hour24, locale, zone, iob, pumpAlert, drop,
             )
             val onScreen = (chartView.drawable as? BitmapDrawable)?.bitmap
             if (sameDrawing(lastKey, key, onScreen != null && onScreen === lastBitmap?.get())) {
@@ -119,12 +121,14 @@ object ModAodBlock {
                     true, deltaHistory, sensorId, shown.timeMillis, viewMode, isMmol, deltaInterval, nowMs, Notify.glucosetimeout,
                 )
                 subLine(delta, readingTime(shown.timeMillis, zone, pattern, locale), iob)
-            } else null
+            } else iob
             val value = ModAodPainter.Value(
                 text = numberText(valueText),
                 rate = if (fresh && showArrow) rate else Float.NaN,
                 sub = sub,
                 stale = stale,
+                pumpAlert = pumpAlert,
+                drop = drop,
             )
             val palette = if (light) ModAodStyle.ON_BLACK else ModAodStyle.ON_LIGHT
             val zoneColor = { v: Float ->
@@ -163,7 +167,7 @@ object ModAodBlock {
      * Upstream's refresh-bus revision ([dataRevision]) catches data changes inside the history (backfill,
      * calibration) at once; anything else not in here (a journal entry moving the forecast) shows at the next minute.
      * [iob] is the pump's part of the small line as drawn: a new number, the 10-minute step and the 30-minute end
-     * each change it.
+     * each change it. [pumpAlert] and [drop] are the marks ([ModAodMarks]): they come and go between readings too.
      */
     internal data class DrawKey(
         val light: Boolean,
@@ -194,6 +198,8 @@ object ModAodBlock {
         val locale: Locale,
         val zone: ZoneId,
         val iob: String?,
+        val pumpAlert: Boolean,
+        val drop: Boolean,
     )
 
     /** The refresh would draw what upstream's view already shows: the same inputs and that view still holds our block. */
@@ -217,6 +223,9 @@ object ModAodBlock {
      */
     internal fun subLine(delta: String, time: String, iob: String? = null): String? =
         listOf(delta, time, iob.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotEmpty() }
+
+    /** The pump's part of the small line: its data [line], or - with none and the red "!" on - the word [pump] for the "!" to stand by. */
+    internal fun pumpPart(line: String?, alert: Boolean, pump: String): String? = line ?: pump.takeIf { alert }
 
     internal data class Range(val low: Float, val high: Float, val veryLow: Float, val veryHigh: Float)
 
