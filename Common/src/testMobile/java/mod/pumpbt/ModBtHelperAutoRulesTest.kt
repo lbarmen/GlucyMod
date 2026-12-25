@@ -237,9 +237,6 @@ class ModBtHelperAutoRulesTest {
         // a long count since the last encryption stops nothing, the server in front neither
         assertEquals(Auto.GO, decide(guard = AutoGuard(inRow = 100), front = true))
         assertEquals(Auto.GO, decide(guard = AutoGuard(inRow = 100)))
-        // its own daily limit as before
-        assertFalse(ModBtHelperRules.frontRestartDue(false, now - 60 * min, now))
-        assertTrue(ModBtHelperRules.frontRestartDue(false, now - ModBtHelperRules.FRONT_GAP_MS, now))
     }
 
     @Test
@@ -339,16 +336,35 @@ class ModBtHelperAutoRulesTest {
     }
 
     @Test
-    fun theServerInFrontOncePerUpdateOtherwiseOnceADay() {
-        val day = ModBtHelperRules.FRONT_GAP_MS
-        assertTrue(ModBtHelperRules.updatedRecently(now - 9 * min, now))
-        assertFalse(ModBtHelperRules.updatedRecently(now - 10 * min, now))
-        assertFalse(ModBtHelperRules.updatedRecently(null, now))
-        assertTrue(ModBtHelperRules.frontRestartDue(false, null, now))
-        assertFalse(ModBtHelperRules.frontRestartDue(false, now - day + min, now))
-        assertTrue(ModBtHelperRules.frontRestartDue(false, now - day, now))
-        // just updated: even within the day
-        assertTrue(ModBtHelperRules.frontRestartDue(true, now - min, now))
+    fun theServerInFrontTwicePerCaseThenOnceAnHour() {
+        // build 48: once a day left the second case of a day to nobody
+        assertEquals(2, ModBtHelperRules.HELPER_TRIES)
+        assertTrue(ModBtHelperRules.frontRestartDue(0, null, now))
+        // the second one right after the first did not help: at the next judgement
+        assertTrue(ModBtHelperRules.frontRestartDue(1, now - min, now))
+        // both done: an hour from the last one, for as long as the case lasts
+        assertFalse(ModBtHelperRules.frontRestartDue(2, now - min, now))
+        assertFalse(ModBtHelperRules.frontRestartDue(2, now - 59 * min, now))
+        assertTrue(ModBtHelperRules.frontRestartDue(2, now - 60 * min, now))
+        assertFalse(ModBtHelperRules.frontRestartDue(9, now - 59 * min, now))
+        assertTrue(ModBtHelperRules.frontRestartDue(9, now - 60 * min, now))
+        assertTrue("clock went back", ModBtHelperRules.frontRestartDue(2, now + min, now))
+        assertEquals(
+            "helper: after the restart for the server in front - another app's server is in front of ours again (restart 2 of this case did not help)",
+            ModBtHelperRules.frontAfterLine(foreign = true, tries = 2),
+        )
+        assertEquals(
+            "helper: after the restart for the server in front - our services are the first now",
+            ModBtHelperRules.frontAfterLine(foreign = false, tries = 1),
+        )
+    }
+
+    @Test
+    fun thePersonsRestartCountsInTheCaseButIsNotAutomatic() {
+        assertTrue(ModBtHelperRules.forFront(Mode.FRONT) && ModBtHelperRules.forFront(Mode.ASKED))
+        assertFalse(ModBtHelperRules.forFront(Mode.MANUAL) || ModBtHelperRules.forFront(Mode.DELAYED) || ModBtHelperRules.forFront(Mode.AUTO))
+        assertFalse(ModBtHelperRules.automatic(Mode.ASKED))
+        assertEquals("every kind has its own name in the journal", Mode.values().size, Mode.values().map { ModBtHelperRules.label(it) }.toSet().size)
     }
 
     @Test

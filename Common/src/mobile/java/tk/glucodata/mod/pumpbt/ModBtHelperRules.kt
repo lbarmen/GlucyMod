@@ -326,11 +326,15 @@ internal object ModBtHelperRules {
     /** The daily check gives up waiting for the helper's answer after this long. */
     const val DAILY_TIMEOUT_MS = 15_000L
 
-    /** Another app's server still in front of ours after its first re-check: one restart a day at most... */
-    const val FRONT_GAP_MS = DAILY_MS
+    /**
+     * Another app's server still in front of ours after its first re-check: this many restarts per case, one after the
+     * other (build 48: once a day left the person alone with the second case of a day). The count starts again when our
+     * services are the first and with an app update. After them the person is called ([PumpFrontRules])...
+     */
+    const val HELPER_TRIES = 2
 
-    /** ...and one more within this long after an app update (once per update). */
-    const val UPDATE_PENDING_MS = 10 * 60_000L
+    /** ...and one more restart goes this often while the case lasts: the person may have paused the call for the night. */
+    const val FRONT_GAP_MS = 60 * 60_000L
 
     /** What started a restart cycle of the helper. */
     enum class Mode {
@@ -343,8 +347,11 @@ internal object ModBtHelperRules {
         /** The pump held [AUTO_RESTART_MS] without encrypting. */
         AUTO,
 
-        /** Another app's server in front of ours (after an app update, or once a day). */
+        /** Another app's server in front of ours ([HELPER_TRIES] per case, then once an hour). */
         FRONT,
+
+        /** The person's "Restart Bluetooth" for the same reason (the notification or the pump window, build 48). */
+        ASKED,
     }
 
     /** The journal's name of a cycle of [mode]. */
@@ -353,7 +360,11 @@ internal object ModBtHelperRules {
         Mode.DELAYED -> "check after 60 s"
         Mode.AUTO -> "auto restart"
         Mode.FRONT -> "auto restart for the server in front"
+        Mode.ASKED -> "restart for the server in front, asked by the person"
     }
+
+    /** A cycle of [mode] is a try to get our server to the first place ([HELPER_TRIES] counts it). */
+    fun forFront(mode: Mode): Boolean = mode == Mode.FRONT || mode == Mode.ASKED
 
     fun automatic(mode: Mode): Boolean = mode == Mode.AUTO || mode == Mode.FRONT
 
@@ -399,7 +410,7 @@ internal object ModBtHelperRules {
     /**
      * An automatic restart now? [pairing] - pairing mode or a pairing shown; [switchOn] - the page's switch;
      * [everInstalled] - a helper of ours was seen installed before; [busy] - a check or restart runs or waits; [front] -
-     * for another app's server in front ([Mode.FRONT]): it has its own daily limit ([frontRestartDue]) and is kept
+     * for another app's server in front ([Mode.FRONT]): it has its own limit ([frontRestartDue]) and is kept
      * [AUTO_MIN_GAP_MS] from any other automatic restart like all of them.
      */
     fun autoDecide(
@@ -557,12 +568,18 @@ internal object ModBtHelperRules {
         }
     }
 
-    /** "Just updated" for the front restart: an app update less than [UPDATE_PENDING_MS] ago. */
-    fun updatedRecently(updatedAtMs: Long?, nowMs: Long): Boolean = since(nowMs, updatedAtMs)?.let { it < UPDATE_PENDING_MS } == true
+    /**
+     * Another app's server still in front: a restart for it is due - [tries] of this case below [HELPER_TRIES], then an
+     * hour ([FRONT_GAP_MS]) after the last one ([lastFrontAtMs]).
+     */
+    fun frontRestartDue(tries: Int, lastFrontAtMs: Long?, nowMs: Long): Boolean =
+        tries < HELPER_TRIES || noticeDue(lastFrontAtMs, nowMs, FRONT_GAP_MS)
 
-    /** Another app's server still in front: a restart for it is due - once per app update, otherwise once a day. */
-    fun frontRestartDue(updatedRecently: Boolean, lastFrontAtMs: Long?, nowMs: Long): Boolean =
-        updatedRecently || noticeDue(lastFrontAtMs, nowMs, FRONT_GAP_MS)
+    /** The journal line of the judgement after a restart for the server in front; [tries] - of this case so far. */
+    fun frontAfterLine(foreign: Boolean, tries: Int): String =
+        "helper: after the restart for the server in front - " +
+            if (foreign) "another app's server is in front of ours again (restart $tries of this case did not help)"
+            else "our services are the first now"
 
     /**
      * The journal line of an automatic restart's decision: [sinceConnectedMs] - since the pump connected (null - not a

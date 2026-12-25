@@ -37,6 +37,7 @@ import tk.glucodata.mod.carelink.BtOffRound
 import tk.glucodata.mod.carelink.CareLinkNotifier
 import tk.glucodata.mod.carelink.CareLinkSettings
 import tk.glucodata.mod.carelink.NotifyRepeatRules
+import tk.glucodata.mod.notify.ModTopNotify
 import tk.glucodata.mod.pumpbt.ModBtHelperRules.Auto
 import tk.glucodata.mod.pumpbt.ModBtHelperRules.Kind
 import tk.glucodata.mod.pumpbt.ModBtHelperRules.Mode
@@ -77,7 +78,9 @@ import java.util.concurrent.Executors
  *   (critic of step 2) decides on its own thread ([fast]) from the state read before - no [load], no APK hashes - and
  *   the helper is bound in advance from [ModBtHelperRules.PREBIND_AT_MS] after the pump's connection ([pumpWindowOpen]).
  * - Another app's server in front of ours ([frontJudged], from the link's own judgement): still there at the first
- *   re-check - one restart, once per app update ([appUpdated]) and otherwise once a day; the next judgement is written.
+ *   re-check - a restart, [ModBtHelperRules.HELPER_TRIES] per case and then once an hour while it lasts (build 48); the
+ *   next judgement is written. The count is in the state file; [PumpFrontCall] asks it ([frontHelper]) and calls the
+ *   person when the restarts did not help, whose "Restart Bluetooth" comes back here ([restartAsked]).
  * - "Did not work" notice (once an hour), the "frequent restarts" notice, the daily "helper on line" check
  *   ([dailyCheck], STATUS only, from the watchdog's alarm), the switch "Restart Bluetooth automatically" and the
  *   helper's battery state. A notice's tap opens the pump window at the page "Pairing insurance" ([openInsurance]).
@@ -151,9 +154,16 @@ internal object ModBtHelper {
     private const val K_DAILY_NOTICE_AT = "daily_notice_at"
     private const val K_FRONT_AT = "front_restart_at"
     private const val K_FRONT_AWAIT = "front_await"
-    private const val K_UPDATED_AT = "app_updated_at"
+    /** Restarts of the present case of a server in front (build 48); absent - none. */
+    private const val K_FRONT_TRIES = "front_tries"
+    /** The last such restart did not work at all ([ModBtHelperRules.failOf]): the person is called at once. */
+    private const val K_FRONT_FAILED = "front_failed"
+    /** Build 47 and older: the app update that allowed one more restart within the day - never read, dropped. */
+    private const val K_UPDATED_RETIRED = "app_updated_at"
     /** The open "Bluetooth is off" case: when its notice was last shown (07.12); absent - no case open. */
     private const val K_BT_OFF_AT = "bt_off_notice_at"
+    /** When that case began (build 48, "since ..." in its notice). */
+    private const val K_BT_OFF_SINCE = "bt_off_since"
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -572,22 +582,26 @@ internal object ModBtHelper {
         }
     }
 
-    /** The update notice on the ordinary pump channel; false - not shown (notifications or the channel off). */
+    /** The update notice: a service message, on the pump's other channel; false - not shown (notifications or it off). */
     private fun notice(app: Context): Boolean = plainNotice(
         app, NOTIFY_ID, app.getString(R.string.mod_bthelper_notify_title), app.getString(R.string.mod_bthelper_notify_text),
+        important = false,
     )
 
     /**
-     * An ordinary notification of the pump channel whose tap opens the pump window at "Pairing insurance" (the app's
-     * start screen when the window is not declared); false - not shown (notifications or the channel off).
+     * A notification whose tap opens the pump window at "Pairing insurance" (the app's start screen when the window is
+     * not declared): [important] - on the pump's top channel ([ModTopNotify.onTop], build 48), else on
+     * [CareLinkNotifier.OTHER_CHANNEL]. false - not shown (notifications or the channel off).
      */
-    private fun plainNotice(app: Context, id: Int, title: String, text: String): Boolean {
+    private fun plainNotice(app: Context, id: Int, title: String, text: String, important: Boolean): Boolean {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.areNotificationsEnabled()) return false
-        CareLinkNotifier.ensureChannel(app)
-        if (CareLinkNotifier.channelOff(app)) return false
+        if (important) CareLinkNotifier.ensureChannel(app) else CareLinkNotifier.ensureOtherChannel(app)
+        val off = if (important) CareLinkNotifier.channelOff(app) else CareLinkNotifier.otherChannelOff(app)
+        if (off) return false
         val tap = insuranceTap(app, id)
-        val n = NotificationCompat.Builder(app, CareLinkNotifier.CHANNEL)
+        val now = System.currentTimeMillis()
+        val n = NotificationCompat.Builder(app, if (important) CareLinkNotifier.CHANNEL else CareLinkNotifier.OTHER_CHANNEL)
             .setSmallIcon(R.drawable.novalue)
             .setContentTitle(title)
             .setContentText(text)
@@ -596,6 +610,7 @@ internal object ModBtHelper {
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .apply { if (tap != null) setContentIntent(tap) }
+            .apply { if (important) ModTopNotify.onTop(app, this, CareLinkNotifier.CHANNEL, id, now, sinceMs = now) }
             .build()
         return try {
             nm.notify(id, n)
@@ -693,7 +708,7 @@ internal object ModBtHelper {
             journal(app, "helper: \"did not work\" notice not repeated (one an hour)")
             return
         }
-        if (plainNotice(app, ID_FAIL, app.getString(R.string.mod_bthelper_fail_title), failText(app, fail))) {
+        if (plainNotice(app, ID_FAIL, app.getString(R.string.mod_bthelper_fail_title), failText(app, fail), important = true)) {
             writeFile(app) { it.put(K_FAIL_AT, nowMs) }
             journal(app, "helper: \"did not work\" notice shown (${fail.name.lowercase()})")
         } else {
@@ -707,16 +722,30 @@ internal object ModBtHelper {
      * time of its last notice is kept ([K_BT_OFF_AT]); [onSeen] - Bluetooth was on when this cycle began.
      */
     private fun bluetoothOffAfterCheck(app: Context, onSeen: Boolean, nowMs: Long, what: String) {
-        val caseAt = readFile(app).optLong(K_BT_OFF_AT, -1L).takeIf { it >= 0 }
+        val f = readFile(app)
+        val caseAt = f.optLong(K_BT_OFF_AT, -1L).takeIf { it >= 0 }
         if (!NotifyRepeatRules.bluetoothOffAfterCheck(caseAt, onSeen, nowMs, repeatMin(app))) {
             journal(app, "helper: Bluetooth is still off after the $what - notice already shown, not repeated yet")
             return
         }
         journal(app, "helper: Bluetooth is still off after the $what - notice to turn it on")
         if (caseAt != null && !onSeen) cancelBluetoothOff(app)
-        if (bluetoothOffNotice(app)) writeFile(app) { it.put(K_BT_OFF_AT, nowMs) }
-        else if (onSeen && caseAt != null) writeFile(app) { it.remove(K_BT_OFF_AT) }
+        val since = if (caseAt == null || onSeen) nowMs else btOffSince(f, caseAt)
+        if (bluetoothOffNotice(app, since)) {
+            writeFile(app) {
+                it.put(K_BT_OFF_AT, nowMs)
+                it.put(K_BT_OFF_SINCE, since)
+            }
+        } else if (onSeen && caseAt != null) {
+            writeFile(app) {
+                it.remove(K_BT_OFF_AT)
+                it.remove(K_BT_OFF_SINCE)
+            }
+        }
     }
+
+    /** When the open "Bluetooth is off" case began; one opened by an older build - its last notice ([caseAt]). */
+    private fun btOffSince(f: JSONObject, caseAt: Long): Long = f.optLong(K_BT_OFF_SINCE, -1L).takeIf { it >= 0 } ?: caseAt
 
     /**
      * The watchdog's round (every 5 min with the pump source on; also a change of "Repeat notification"): an open
@@ -727,14 +756,15 @@ internal object ModBtHelper {
         val app = context.applicationContext
         io.execute {
             try {
-                val caseAt = readFile(app).optLong(K_BT_OFF_AT, -1L).takeIf { it >= 0 } ?: return@execute
+                val f = readFile(app)
+                val caseAt = f.optLong(K_BT_OFF_AT, -1L).takeIf { it >= 0 } ?: return@execute
                 val now = System.currentTimeMillis()
                 when (NotifyRepeatRules.bluetoothOffRound(caseAt, bluetoothOn(app), now, repeatMin(app))) {
                     BtOffRound.NONE -> {}
                     BtOffRound.CLOSE -> closeBluetoothOffCase(app, cancel = true)
                     BtOffRound.REPEAT -> {
                         cancelBluetoothOff(app)
-                        val shown = bluetoothOffNotice(app)
+                        val shown = bluetoothOffNotice(app, btOffSince(f, caseAt))
                         // not shown: the time stays, so the first round after the notifications are on again tells it;
                         // the journal line only when that changes, not every 5 min (critic 07.12)
                         if (shown) {
@@ -759,7 +789,10 @@ internal object ModBtHelper {
     /** Bluetooth seen on: the "Bluetooth is off" case is over ([cancel] - its notice goes too). [io]. */
     private fun closeBluetoothOffCase(app: Context, cancel: Boolean) {
         if (!readFile(app).has(K_BT_OFF_AT)) return
-        writeFile(app) { it.remove(K_BT_OFF_AT) }
+        writeFile(app) {
+            it.remove(K_BT_OFF_AT)
+            it.remove(K_BT_OFF_SINCE)
+        }
         if (cancel) cancelBluetoothOff(app)
         journal(app, "helper: Bluetooth is on again - the \"Bluetooth is off\" case is over")
     }
@@ -776,10 +809,10 @@ internal object ModBtHelper {
     }
 
     /**
-     * Bluetooth stayed off after a check: a notification whose tap opens Android's "turn Bluetooth on?" window. false -
-     * not shown (the app's notifications or our channel off, refused).
+     * Bluetooth stayed off after a check: a notification whose tap opens Android's "turn Bluetooth on?" window, at the
+     * top with "since [sinceMs]". false - not shown (the app's notifications or our channel off, refused).
      */
-    private fun bluetoothOffNotice(app: Context): Boolean {
+    private fun bluetoothOffNotice(app: Context, sinceMs: Long): Boolean {
         try {
             val nm = app.getSystemService(NotificationManager::class.java) ?: return false
             if (!nm.areNotificationsEnabled()) return false
@@ -797,9 +830,9 @@ internal object ModBtHelper {
                 .setContentTitle(app.getString(R.string.mod_bthelper_bt_still_off_title))
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(tap)
+                .apply { ModTopNotify.onTop(app, this, CareLinkNotifier.CHANNEL, ID_BT_OFF, System.currentTimeMillis(), sinceMs) }
                 .build()
             nm.notify(ID_BT_OFF, n)
             return true
@@ -817,6 +850,18 @@ internal object ModBtHelper {
 
     /** "Check now". Main thread. */
     fun checkNow(context: Context) = startCheck(context.applicationContext, Mode.MANUAL, wake = null)
+
+    /**
+     * "Restart Bluetooth" with another app's server in front of ours ([PumpFrontCall.restartPressed]): the same cycle,
+     * counted as a restart of the case. false - one runs already. Main thread.
+     */
+    fun restartAsked(context: Context): Boolean {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        // counted before the start: a cycle that ends at once must find itself counted
+        if (check == null) io.execute { runCatching { frontCounted(app, now) } }
+        return startCheck(app, Mode.ASKED, wake = null)
+    }
 
     /** "Insurance check in 60 s": the same check 60 s later, under this app's partial wake lock. Main thread. */
     fun checkIn60s(context: Context) {
@@ -862,6 +907,8 @@ internal object ModBtHelper {
         val c = Check(app, mode, wake ?: wakeLock(app, ModBtHelperRules.CHECK_TIMEOUT_MS + 20_000L), connectedAt, verified)
         check = c
         _state.update { it.copy(checking = true) }
+        // a call to the person that is up says "Restarting..." now
+        PumpFrontCall.check(app)
         c.start()
         // the cycle holds its own binding now (or failed): the one in advance is no longer needed
         pumpWindowClosed()
@@ -1061,11 +1108,14 @@ internal object ModBtHelper {
                     runCatching { closeBluetoothOffCase(app, cancel = true) }
                 }
                 if (ModBtHelperRules.automatic(mode)) runCatching { autoFinished(app, mode, verdict, now) }
+                if (ModBtHelperRules.forFront(mode)) runCatching { frontFinished(app, verdict) }
                 main.post {
                     if (bound) runCatching { app.unbindService(this) }
                     release(wake)
                     if (check === this) check = null
                     _state.update { it.copy(checking = false, lastCheck = last ?: it.lastCheck, bluetoothOn = bluetoothOn(app)) }
+                    // whether it helped is judged by the link; one that did not work at all calls the person now
+                    PumpFrontCall.check(app)
                 }
             }
         }
@@ -1113,8 +1163,10 @@ internal object ModBtHelper {
             if (go) {
                 main.post {
                     val now = System.currentTimeMillis()
+                    // counted before the start: a cycle that ends at once must find itself counted (its end is on [io] too)
+                    if (front && check == null) io.execute { runCatching { autoStarted(app, now, true) } }
                     val started = startCheck(app, mode, wake, connectedAt, verified = true)
-                    if (started) io.execute { runCatching { autoStarted(app, now, front) } }
+                    if (started && !front) io.execute { runCatching { autoStarted(app, now, false) } }
                 }
             } else {
                 release(wake)
@@ -1125,20 +1177,63 @@ internal object ModBtHelper {
 
     /**
      * An automatic restart began: the loop guard keeps its time; one for a held pump is counted among the recent ones
-     * and, when they are frequent, brings the silent notice; the one for the server in front keeps its day. [io].
+     * and, when they are frequent, brings the silent notice; the one for the server in front counts in its case. [io].
      */
     private fun autoStarted(app: Context, nowMs: Long, front: Boolean) {
         val g = ModBtHelperRules.afterAttempt(ModBtHelperRules.guardFrom(readFile(app)), nowMs, front, started = true)
         writeGuard(app, g)
         if (front) {
-            writeFile(app) {
-                it.put(K_FRONT_AT, nowMs)
-                it.remove(K_UPDATED_AT)
-            }
+            frontCounted(app, nowMs)
         } else if (ModBtHelperRules.frequentDue(g, nowMs)) {
             val result = frequentNotice(app, ModBtHelperRules.recentWithin(g, nowMs, ModBtHelperRules.RECENT_KEEP_MS), nowMs)
             journal(app, ModBtHelperRules.frequentLine(g, nowMs, result))
         }
+    }
+
+    /**
+     * A restart for the server in front began ([Mode.FRONT] or [Mode.ASKED]): counted at its start, so that a process
+     * that dies in the middle does not begin the count again. Our next judgement tells whether it helped - it may come
+     * before the cycle's own end, hence the mark now. [io].
+     */
+    private fun frontCounted(app: Context, nowMs: Long) {
+        var tries = 0
+        writeFile(app) {
+            tries = it.optInt(K_FRONT_TRIES, 0) + 1
+            it.put(K_FRONT_TRIES, tries)
+            it.put(K_FRONT_AT, nowMs)
+            it.put(K_FRONT_AWAIT, true)
+        }
+        journal(app, "helper: restart $tries of this case of a server in front")
+    }
+
+    /** A restart for the server in front ended with [verdict]: whether it worked at all is kept for [frontHelper]. [io]. */
+    private fun frontFinished(app: Context, verdict: Verdict) {
+        val failed = ModBtHelperRules.failOf(verdict) != null
+        writeFile(app) {
+            if (failed) {
+                it.put(K_FRONT_FAILED, true)
+                // Bluetooth was not restarted: the next judgement tells nothing of it
+                it.remove(K_FRONT_AWAIT)
+            } else {
+                it.remove(K_FRONT_FAILED)
+            }
+        }
+    }
+
+    /**
+     * The helper as [PumpFrontCall] needs it to decide whom to call: looked up again as for an automatic restart (one
+     * removed a moment ago must not leave the person waiting for it). Background thread, not [io] or [fast]: the first
+     * [load] of a process runs on [io] and is waited for.
+     */
+    fun frontHelper(context: Context): FrontHelper {
+        val app = context.applicationContext
+        val s = if (loaded) _state.value else io.submit<State> { if (loaded) _state.value else load(app) }.get()
+        val ours = ModBtHelperRules.installedOurs(liveKind(app, s.kind))
+        val f = readFile(app)
+        return FrontHelper(
+            installed = ours, on = s.autoOn, restarting = _state.value.checking,
+            tries = f.optInt(K_FRONT_TRIES, 0), failed = f.optBoolean(K_FRONT_FAILED, false),
+        )
     }
 
     /** An automatic restart did not go ([auto]): the notice says why when it is worth telling. [io]. */
@@ -1238,8 +1333,6 @@ internal object ModBtHelper {
         val fail = ModBtHelperRules.failOf(verdict)
         lastAuto(app, LastAuto(nowMs, mode, verdict, fail))
         if (fail != null) failNotice(app, fail, nowMs)
-        // the next judgement of our services' place is written (after the restart for the server in front)
-        if (mode == Mode.FRONT) writeFile(app) { it.put(K_FRONT_AWAIT, true) }
     }
 
     private fun lastAuto(app: Context, l: LastAuto) {
@@ -1265,21 +1358,24 @@ internal object ModBtHelper {
         }
     }
 
-    /** [PumpBtUpdateReceiver]: the app was just updated - a server in front gets its restart even within the day. */
+    /** [PumpBtUpdateReceiver]: the app was just updated - the restarts of a server in front are counted anew. */
     fun appUpdated(context: Context) {
         val app = context.applicationContext
-        io.execute {
-            runCatching { writeFile(app) { it.put(K_UPDATED_AT, System.currentTimeMillis()) } }
-        }
+        io.execute { runCatching { writeFile(app) { frontForgotten(it) } } }
+    }
+
+    /** The count of restarts for a server in front, and what goes with it, out of the state file's object [o]. */
+    private fun frontForgotten(o: JSONObject) {
+        listOf(K_FRONT_TRIES, K_FRONT_FAILED, K_FRONT_AT, K_FRONT_AWAIT, K_UPDATED_RETIRED).forEach { o.remove(it) }
     }
 
     /**
      * The link judged where our services stand (main thread, after every set-up of our GATT server): [foreign] - another
      * app's services lie in front of ours; [still] - they were in front at the judgement before too (the first re-check,
      * ≈ 30 s later: right after an update our own old process may still lie in front and go by itself). Still in front,
-     * no pump and no pairing, our helper installed and the switch on - one restart, once per app update, else once a
-     * day. The
-     * judgement after that restart is written to the journal.
+     * no pump and no pairing, our helper installed and the switch on - a restart when one is due
+     * ([ModBtHelperRules.frontRestartDue]); refused as too soon or busy - at the next judgement. The judgement after a
+     * restart is written to the journal; our services the first - the case's count is forgotten.
      */
     fun frontJudged(context: Context, foreign: Boolean, still: Boolean, pairing: Boolean, pumpPresent: Boolean) {
         val app = context.applicationContext
@@ -1287,28 +1383,20 @@ internal object ModBtHelper {
             try {
                 val f = readFile(app)
                 val now = System.currentTimeMillis()
-                val updated = ModBtHelperRules.updatedRecently(f.optLong(K_UPDATED_AT, -1L).takeIf { it >= 0 }, now)
+                val tries = f.optInt(K_FRONT_TRIES, 0)
                 if (f.optBoolean(K_FRONT_AWAIT, false)) {
                     writeFile(app) { it.remove(K_FRONT_AWAIT) }
-                    journal(
-                        app,
-                        "helper: after the restart for the server in front - " +
-                            if (foreign) "another app's server is in front of ours again (not repeated today)" else "our services are the first now",
-                    )
-                    return@execute
+                    journal(app, ModBtHelperRules.frontAfterLine(foreign, tries))
                 }
                 if (!foreign) {
-                    if (updated) {
-                        writeFile(app) { it.remove(K_UPDATED_AT) }
-                        journal(app, "helper: after the app update our services are the first - no restart needed")
-                    }
+                    if (tries > 0 || f.has(K_FRONT_FAILED) || f.has(K_FRONT_AT)) writeFile(app) { frontForgotten(it) }
                     return@execute
                 }
                 if (!still || pumpPresent || pairing) return@execute
                 // our helper and the switch on, as read now (not the link's cached [autoReady])
                 val s = if (loaded) _state.value else load(app)
                 if (!ModBtHelperRules.frontReady(s.kind, s.autoOn)) return@execute
-                if (!ModBtHelperRules.frontRestartDue(updated, f.optLong(K_FRONT_AT, -1L).takeIf { it >= 0 }, now)) return@execute
+                if (!ModBtHelperRules.frontRestartDue(tries, f.optLong(K_FRONT_AT, -1L).takeIf { it >= 0 }, now)) return@execute
                 main.post { automaticRestart(app, Mode.FRONT, null, pairing) }
             } catch (t: Throwable) {
                 PumpBtLog.w("helper: server in front not handled (${t.javaClass.simpleName})")
@@ -1324,12 +1412,7 @@ internal object ModBtHelper {
     internal fun frontRestartForTrial(context: Context) {
         val app = context.applicationContext
         io.execute {
-            runCatching {
-                writeFile(app) {
-                    it.put(K_UPDATED_AT, System.currentTimeMillis())
-                    it.remove(K_FRONT_AWAIT)
-                }
-            }
+            runCatching { writeFile(app) { frontForgotten(it) } }
             journal(app, "helper: trial - as after an app update with another app's server still in front of ours")
             main.post { automaticRestart(app, Mode.FRONT, null, pairing = false) }
         }
@@ -1474,7 +1557,7 @@ internal object ModBtHelper {
         val now = System.currentTimeMillis()
         val last = readFile(app).optLong(K_DAILY_NOTICE_AT, -1L).takeIf { it >= 0 }
         if (!ModBtHelperRules.noticeDue(last, now, ModBtHelperRules.DAILY_MS)) return
-        val shown = plainNotice(app, ID_DAILY, app.getString(R.string.mod_bthelper_daily_title), app.getString(R.string.mod_bthelper_daily_text))
+        val shown = plainNotice(app, ID_DAILY, app.getString(R.string.mod_bthelper_daily_title), app.getString(R.string.mod_bthelper_daily_text), important = true)
         if (shown) writeFile(app) { it.put(K_DAILY_NOTICE_AT, now) }
         journal(app, "helper: \"does not answer\" notice " + if (shown) "shown" else "not shown (notifications or the pump channel off)")
     }

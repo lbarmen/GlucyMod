@@ -70,6 +70,7 @@ import tk.glucodata.mod.pumpbt.PumpBtReturn
 import tk.glucodata.mod.pumpbt.PumpBtStage
 import tk.glucodata.mod.pumpbt.PumpBtStore
 import tk.glucodata.mod.pumpbt.PumpBtValues
+import tk.glucodata.mod.pumpbt.PumpFrontCall
 import tk.glucodata.mod.pumpbt.ble.PumpLinkRules.HistoryEnding
 import tk.glucodata.mod.pumpbt.ble.PumpLinkRules.LinkOp
 import tk.glucodata.mod.pumpbt.core.ActiveBasalRate
@@ -217,6 +218,11 @@ internal class PumpLink(
     /** Another app's services lie in front of ours: no reconnect advertisement; null - nothing in front. */
     private var front: PumpBtFront? = null
     private val frontRecheck = Runnable { recheckFront() }
+    /**
+     * Build 48: when [frontRecheck] is due (elapsedRealtime); null - not posted. The Handler's clock stands still while
+     * the phone sleeps, so [frontTick] - called by an alarm - does an overdue one.
+     */
+    private var frontRecheckDueAt: Long? = null
     /**
      * Build 19: our server is being opened anew by [recheckFront] (every minute during a pause) - its routine lines
      * stay out of the journal, so that a long pause does not push the trial lines out (critic of build 19, N5).
@@ -1132,8 +1138,10 @@ internal class PumpLink(
         }
         rechecking = false
         setFront(if (f == PumpLinkRules.Front.FOREIGN) PumpBtFront(front?.sinceMs ?: System.currentTimeMillis(), handle, first) else null)
-        // pairing insurance, step 2: still in front at the first re-check - one Bluetooth restart (after an update, or a day)
+        // pairing insurance, step 2: still in front at the first re-check - the helper restarts Bluetooth; build 48: whom
+        // to call when that does not help, and the end of it
         ModBtHelper.frontJudged(context, f == PumpLinkRules.Front.FOREIGN, still, pairMode, pumpDevice != null)
+        PumpFrontCall.judged(context, f == PumpLinkRules.Front.FOREIGN)
         // the window shows the wait, not "not started"
         if (f == PumpLinkRules.Front.FOREIGN && state.stage in ADVERTISE_STAGES) {
             setStage(if (pairMode) PumpBtStage.ADVERTISING_PAIR else PumpBtStage.WAITING)
@@ -1142,10 +1150,10 @@ internal class PumpLink(
 
     private fun setFront(f: PumpBtFront?) {
         main.removeCallbacks(frontRecheck)
+        frontRecheckDueAt = null
         if (f != null && running) {
             // the first check soon: right after an update our own old process may still lie in front
-            val delay = if (front == null) PumpLinkRules.FRONT_FIRST_RECHECK_MS else PumpLinkRules.FRONT_RECHECK_MS
-            main.postDelayed(frontRecheck, delay)
+            recheckFrontIn(if (front == null) PumpLinkRules.FRONT_FIRST_RECHECK_MS else PumpLinkRules.FRONT_RECHECK_MS)
         }
         if (f != front) {
             front = f
@@ -1153,11 +1161,35 @@ internal class PumpLink(
         }
     }
 
+    /** The next [recheckFront] in [delayMs]; one posted before goes. */
+    private fun recheckFrontIn(delayMs: Long) {
+        main.removeCallbacks(frontRecheck)
+        frontRecheckDueAt = SystemClock.elapsedRealtime() + delayMs
+        main.postDelayed(frontRecheck, delayMs)
+    }
+
+    /**
+     * Build 48: the pump left (or a device that may be it) with another app's server in front: checked again now, not
+     * within the minute - the helper waits for this moment to restart Bluetooth without breaking a working link.
+     */
+    private fun pumpLeftFront() {
+        if (running && front != null) recheckFrontIn(PumpLinkRules.FRONT_PUMP_LEFT_MS)
+    }
+
+    /** Build 48, the alarm of [PumpFrontCall]: a re-check that is overdue because the phone slept. Main thread. */
+    fun frontTick() {
+        val due = frontRecheckDueAt ?: return
+        if (!running || front == null || SystemClock.elapsedRealtime() < due) return
+        main.removeCallbacks(frontRecheck)
+        recheckFront()
+    }
+
     /**
      * [PumpLinkRules.FRONT_FIRST_RECHECK_MS] after the pause appeared, then every [PumpLinkRules.FRONT_RECHECK_MS]
      * with another app's server in front: our server opened anew shows whether it is still there.
      */
     private fun recheckFront() {
+        frontRecheckDueAt = null
         if (!running || front == null) return
         val a = adapter
         if (a == null || !isEnabled(a)) return
@@ -1166,7 +1198,7 @@ internal class PumpLink(
         ) {
             // not in the middle of a pairing or of the pump's session (or its connection to our server), and not while
             // our services are being added (a late onServiceAdded of the closed server would fail the new one): later
-            main.postDelayed(frontRecheck, PumpLinkRules.FRONT_RECHECK_MS)
+            recheckFrontIn(PumpLinkRules.FRONT_RECHECK_MS)
             return
         }
         if (stillChecks % PumpLinkRules.FRONT_STILL_WRITTEN_EVERY == 0) journal("checking again whether another app's server still lies in front: our GATT server opened anew")
@@ -1185,6 +1217,7 @@ internal class PumpLink(
         journal("the person lets the pump come although another app's server lies in front (SAKE at handle ${f.ourHandle})")
         acceptedHandle = f.ourHandle
         setFront(null)
+        PumpFrontCall.ended(context, "the person lets the pump come anyway")
         if (!recoverScheduled) updateAdvertising()
     }
 
@@ -3009,6 +3042,8 @@ internal class PumpLink(
                     }
                     PumpLinkRules.Drop.NOTHING -> {}
                 }
+                // build 48: also one that left before it was identified, or that we dropped ourselves
+                if (isPumpAddress(address)) pumpLeftFront()
             }
         }
 
@@ -3191,6 +3226,7 @@ internal class PumpLink(
         update { it.copy(lostAtMs = it.lostAtMs ?: now) }
         setStage(PumpBtStage.LOST)
         if (!recoverScheduled) updateAdvertising()
+        pumpLeftFront()
     }
 
     // MARK: - GATT client callback (binder threads → main)

@@ -79,7 +79,10 @@ import kotlin.math.roundToLong
  *   pairing insurance (step 2): helper-auto[:reset|skip] (the automatic restart as at 25 s of a held pump, with the
  *   loop guard; reset - the guard emptied first, skip - the last restart moved by the minimum gap back),
  *   helper-daily (the daily "helper on line" check now), helper-update (the restart for another app's server in front,
- *   as after an app update) - their results are `helper:` lines in the link journal and logcat.
+ *   as after an app update) - their results are `helper:` lines in the link journal and logcat;
+ *   front:on|off (build 48, the source on first): as if another app's server lay in front of ours - the case begins, the
+ *   person is called or the helper goes first; `on` again - the next judgement "still in front" (the helper restarts
+ *   Bluetooth, twice, then the person is called); off - our services the first again. Lines `front:` and `helper:`.
  * android.util.Log.println, not Log.i: upstream's R8 rules (Common/proguard-rules.log) strip Log.i/w/d/v in release
  * builds, `mod` included.
  */
@@ -228,6 +231,11 @@ object PumpBtTrialEntry {
             "helper-update" -> withContext(Dispatchers.Main) {
                 ModBtHelper.frontRestartForTrial(app)
                 "helper-update: as after an app update with another app's server in front, result in the journal and logcat (tag ModPumpBt)"
+            }
+            "front" -> {
+                if (arg != "on" && arg != "off") throw IllegalArgumentException("front: arg on or off")
+                PumpBtSource.frontForTrial(app, arg == "on")
+                "front $arg: as judged by the link just now, result in the notification, the journal and logcat (tag ModPumpBt)"
             }
             else -> throw IllegalArgumentException("unknown command '$cmd'")
         }

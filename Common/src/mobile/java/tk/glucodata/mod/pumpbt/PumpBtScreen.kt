@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -725,14 +726,29 @@ private fun UrgentButton(text: String, onClick: () -> Unit, enabled: Boolean = t
  * the paired pump is not called - but it may still connect any minute (the phone's own connectable advertisement, 28.11)
  * and the phone would erase the pairing, so the card says that honestly. Bluetooth settings (off and on clears it), or -
  * after a warning - call the pump anyway. At the top of the window: it is the first thing to do.
+ * Build 48: the same words and button as the notification ([PumpFrontCall.look]) - the Bluetooth helper restarts it when
+ * it is there, and after restarts that did not help the other app has to be stopped first.
  */
 @Composable
 private fun ForeignServerCard(actions: PumpBtScreenActions) {
     var ask by rememberSaveable { mutableStateOf(false) }
-    UrgentCard(stringResource(R.string.mod_pumpbt_front_title)) {
-        Text(firstSentenceBold(stringResource(R.string.mod_pumpbt_front_text)), style = MaterialTheme.typography.bodyMedium)
+    val look by PumpFrontCall.look.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    UrgentCard(stringResource(if (look.notHelped) R.string.mod_pumpbt_front_failed_title else R.string.mod_pumpbt_front_title)) {
+        Text(
+            firstSentenceBold(stringResource(if (look.notHelped) PumpBtNotifier.frontFailedText(look) else R.string.mod_pumpbt_front_text)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Spacer(Modifier.height(4.dp))
-        UrgentButton(stringResource(R.string.mod_pumpbt_front_settings), actions.onBluetoothSettings)
+        if (look.canRestart) {
+            UrgentButton(
+                stringResource(if (look.restarting) R.string.mod_pumpbt_front_restarting else R.string.mod_pumpbt_notify_front_restart),
+                { PumpFrontCall.restartPressed(context) },
+                enabled = !look.restarting,
+            )
+        } else {
+            UrgentButton(stringResource(R.string.mod_pumpbt_front_settings), actions.onBluetoothSettings)
+        }
         TextButton(
             onClick = { ask = true },
             modifier = Modifier.align(Alignment.CenterHorizontally),

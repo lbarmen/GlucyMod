@@ -15,6 +15,14 @@
     <string name="mod_pumpbt_notify_bond_lost_text">Помпы больше нет среди сопряжённых устройств Bluetooth телефона, данные с неё не придут. Откройте окно помпы и сопрягите её заново.</string>
     <string name="mod_pumpbt_notify_front_title">Помпа: выключите и включите Bluetooth сейчас</string>
     <string name="mod_pumpbt_notify_front_text">Иначе телефон может стереть сопряжение с помпой. Другое приложение заняло Bluetooth раньше JugglucoNGmod. Помпа может подключиться в любую минуту, даже если приложение её не зовёт; тогда она может зависнуть на этом приложении, и через 30 секунд телефон сотрёт сопряжение. Датчик и часы ненадолго отключатся.</string>
+    <string name="mod_pumpbt_notify_front_failed_title">Помпа: перезапуск Bluetooth не помог</string>
+    <string name="mod_pumpbt_notify_front_failed_text">Другое приложение снова заняло Bluetooth раньше JugglucoNGmod, и помпа не подключится. Остановите это приложение (Настройки → Приложения → его название → Остановить) и нажмите «Перезапустить Bluetooth».</string>
+    <string name="mod_pumpbt_notify_front_failed_omron_text">Другое приложение снова заняло Bluetooth раньше JugglucoNGmod, и помпа не подключится. Скорее всего, это OMRON connect: остановите его (Настройки → Приложения → OMRON connect → Остановить) и нажмите «Перезапустить Bluetooth».</string>
+    <string name="mod_pumpbt_notify_front_restarting_title">Помпа: перезапускаю Bluetooth…</string>
+    <string name="mod_pumpbt_notify_front_restarting_text">Датчик и часы ненадолго отключатся.</string>
+    <string name="mod_pumpbt_notify_front_restart">Перезапустить Bluetooth</string>
+    <string name="mod_pumpbt_notify_front_pause">Пауза 1 ч</string>
+    <string name="mod_pumpbt_notify_front_paused">Звук снова в %1$s.</string>
     <string name="mod_pumpbt_notify_foreign_app_title">OMRON connect может мешать помпе</string>
     <string name="mod_pumpbt_notify_foreign_app_text">Если Bluetooth-сервер OMRON connect встанет раньше нашего, помпа может зависнуть на нём, и телефон сотрёт сопряжение с ней. Добавьте OMRON connect в список «Приложения в глубоком сне» в настройках батареи.</string>
     <!-- build 19: the urgent channel (high importance) -->

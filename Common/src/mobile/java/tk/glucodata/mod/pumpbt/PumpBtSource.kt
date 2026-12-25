@@ -72,7 +72,10 @@ internal enum class PumpBtAlertKind {
 }
 
 /** [recordType] - the record type of [PumpBtAlertKind.UNKNOWN_RECORD] and [PumpBtAlertKind.UNPARSED_BOLUS]. */
-internal data class PumpBtAlert(val kind: PumpBtAlertKind, val recordType: Int? = null)
+internal data class PumpBtAlert(val kind: PumpBtAlertKind, val recordType: Int? = null) {
+    /** When it happened, for "since ..." in the notification (build 48); null - not known. Not part of what is told. */
+    var atMs: Long? = null
+}
 
 /** Everything the window (part B2b) shows of the source. */
 internal data class PumpBtSourceState(
@@ -173,15 +176,25 @@ internal object PumpBtSource {
     @Volatile
     internal var installedPackage: (Context, String) -> Boolean = { c, pkg -> packageInstalled(c, pkg) }
 
-    /** The link's last published [PumpBtLinkState.front]: a notification when it appears, taken away when it goes. */
-    @Volatile private var lastFront: PumpBtFront? = null
-
     /**
-     * Build 19 (critic, N2): the first state published in this process without a server in front takes away a pause
-     * notification a previous process left (Android keeps notifications when the process dies). Main thread.
+     * What [PumpFrontCall] decides by, as the link published it last: a change is told to it. null - nothing published
+     * in this process yet: the first state asks it too, so that a call a previous process left goes when nothing lies in
+     * front (Android keeps notifications when the process dies; critic of build 19, N2). Main thread.
      */
-    private var staleFrontCleared = false
+    private var lastFront: FrontSeen? = null
 
+    private data class FrontSeen(val front: Boolean, val pairing: Boolean, val pumpPresent: Boolean)
+
+    /** The pump counts as connected to our server, as of the link's last published state. */
+    @Volatile
+    internal var pumpPresent = false
+        private set
+
+    /** Trial command `front`: another app's server is made up in front of ours whatever the link publishes; null - not. */
+    private var trialFront: PumpBtFront? = null
+
+    /** When the loss of the bond was seen (phone clock); null - no loss. Under [cycleLock]. */
+    private var bondLostSince: Long? = null
 
     /** Upstream's sensor Bluetooth switch; tests put their own (the native library is not there). */
     @Volatile
@@ -268,6 +281,7 @@ internal object PumpBtSource {
             )
         }
         watchBonds(c)
+        PumpHands.start(c)
         checkForeignApps(c)
         return scope.launch {
             // each step on its own: a card that failed must not skip the bond check, and the journal names what failed
@@ -382,6 +396,8 @@ internal object PumpBtSource {
                 _state.update { it.copy(enabled = PumpSourceSwitch.bluetoothOn(c), card = null, warnings = emptySet()) }
                 // a quick "on" in between keeps its link (critic B2a, N-4)
                 onMain { if (!PumpSourceSwitch.bluetoothOn(c)) link?.stop() }
+                // the call to the person goes with the source, also when the link was not running
+                PumpFrontCall.check(c)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 journal("source: not turned off fully (${t.javaClass.simpleName})")
@@ -714,6 +730,26 @@ internal object PumpBtSource {
         onMain { link?.acceptFront() }
     }
 
+    /** The round of [PumpFrontCall]: the link's re-check of our server's place when it is overdue (the phone slept). */
+    fun frontTick() = onMain { link?.frontTick() }
+
+    /**
+     * Trial command `front` ([on]): as if the link had judged another app's server in front of ours, or our services the
+     * first again. "On" once more is the next judgement a minute later ("still in front"): the helper then restarts
+     * Bluetooth as after a real one. The source must be on; the link need not run (an emulator has no pump key) - the
+     * window is told it does, or it would not show its card.
+     */
+    internal fun frontForTrial(context: Context, on: Boolean) {
+        val c = attach(context)
+        onMain {
+            val still = trialFront != null
+            trialFront = if (on) trialFront ?: PumpBtFront(CareLinkClock.now(), ourHandle = 161, firstAppHandle = 134) else null
+            linkPublished(c, _state.value.link.copy(front = null, running = on || link?.isRunning == true))
+            ModBtHelper.frontJudged(c, foreign = on, still = on && still, pairing = false, pumpPresent = pumpPresent)
+            PumpFrontCall.judged(c, foreign = on)
+        }
+    }
+
     /**
      * Installed apps whose GATT server held the pump ([PumpLinkRules.KNOWN_HOLDERS], build 17): the window's hint, and
      * one notification while the source is on (told again only after the app was gone).
@@ -750,15 +786,12 @@ internal object PumpBtSource {
     }
 
     /** A state the link published (main thread). */
-    private fun linkPublished(c: Context, ls: PumpBtLinkState) {
+    private fun linkPublished(c: Context, published: PumpBtLinkState) {
+        val ls = trialFront?.let { published.copy(front = it) } ?: published
         _state.update { it.copy(link = ls, waitingSinceMs = PumpBtWindow.waitingSince(it.waitingSinceMs, ls, System.currentTimeMillis())) }
         onLinkState?.invoke(ls)
-        if (ls.front != lastFront) {
-            frontChanged(c, ls.front)
-        } else if (ls.front == null && !staleFrontCleared) {
-            staleFrontCleared = true
-            takeFrontAlertAway(c)
-        }
+        pumpPresent = link?.health?.connected == true
+        frontSeen(c, FrontSeen(ls.front != null, PumpBtWindow.pairing(ls), pumpPresent))
         val before = lastStage
         lastStage = ls.stage
         if (PumpBtAlertRules.handshakeDone(before, ls.stage)) handshakeDone(c)
@@ -768,36 +801,18 @@ internal object PumpBtSource {
     internal fun linkPublishedForTest(context: Context, ls: PumpBtLinkState) = linkPublished(attach(context), ls)
 
     /**
-     * The link's front changed: an urgent notification at once when another app's server appears in front (only if the
-     * source is on and the bond is not lost - then the lost-bond notification says it), taken away when it goes.
-     * Build 19: at once, not after a minute - the phone test of 28.11 18:00 showed that the pump may connect through
-     * Samsung's own connectable advertisement although we do not advertise, and Android erases the pairing 30 s later;
-     * turning Bluetooth off and on right away is the remedy.
+     * Another app's server appeared in front or went; with it there, a pairing began or ended, the pump came or left -
+     * whether the person is called is [PumpFrontCall]'s to decide. Build 19 told the person at once: the phone test of
+     * 28.11 18:00 showed that the pump may connect through Samsung's own connectable advertisement although we do not
+     * advertise, and Android erases the pairing 30 s later. Since build 48 the Bluetooth helper goes first when it is
+     * there; without it the person is still called at once.
      */
-    private fun frontChanged(c: Context, front: PumpBtFront?) {
+    private fun frontSeen(c: Context, now: FrontSeen) {
         val before = lastFront
-        lastFront = front
-        if (before == null && front != null) {
-            journal("source: another app's server lies in front - no advertising for the pump, the person is told to turn Bluetooth off and on")
-            staleFrontCleared = true
-            val s = _state.value
-            if (s.enabled && !s.bondLost && PumpSourceSwitch.bluetoothOn(c)) {
-                scope.launch {
-                    // the pause went before this ran (critic of build 19, N3): nothing to tell
-                    if (lastFront?.sinceMs == front.sinceMs) sendAlert(c, PumpBtAlert(PumpBtAlertKind.FOREIGN_SERVER))
-                }
-            }
-        } else if (before != null && front == null) {
-            takeFrontAlertAway(c)
-        }
-    }
-
-    private fun takeFrontAlertAway(c: Context) {
-        try {
-            cancelAlert?.invoke(c, PumpBtAlertKind.FOREIGN_SERVER)
-        } catch (t: Throwable) {
-            PumpBtLog.w("pump alert not taken away (${t.javaClass.simpleName})")
-        }
+        lastFront = now
+        if (before == now) return
+        if (now.front && before?.front != true) journal("source: another app's server lies in front - no advertising for the pump")
+        if (before == null || now.front || before.front) PumpFrontCall.check(c)
     }
 
     /**
@@ -1083,7 +1098,10 @@ internal object PumpBtSource {
             if (!seenBefore) journal("the phone no longer has the paired pump among its bonded devices - pairing needed")
             // a repeat: the shown one goes first, so that the new one sounds (it alerts only once)
             if (repeat && PumpSourceSwitch.bluetoothOn(c)) runCatching { cancelAlert?.invoke(c, PumpBtAlertKind.BOND_LOST) }
-            if (!PumpSourceSwitch.bluetoothOn(c) || !sendAlert(c, PumpBtAlert(PumpBtAlertKind.BOND_LOST))) {
+            // seen by a process before this one: when it was told last is the earliest moment known
+            val since = bondLostSince ?: before.bondLostToldAtMs ?: now
+            bondLostSince = since
+            if (!PumpSourceSwitch.bluetoothOn(c) || !sendAlert(c, PumpBtAlert(PumpBtAlertKind.BOND_LOST).apply { atMs = since })) {
                 told = before.bondLostTold
             } else {
                 toldAt = now
@@ -1098,7 +1116,11 @@ internal object PumpBtSource {
         if (told != before.bondLostTold || toldAt != before.bondLostToldAtMs) {
             s.alerts = before.copy(bondLostTold = told, bondLostToldAtMs = toldAt)
         }
+        if (check.lost == false) bondLostSince = null
+        val lostBefore = _state.value.bondLost
         _state.update { it.copy(pumpBonded = bonded, bondLost = check.lost ?: it.bondLost) }
+        // with the pairing lost the call to restart Bluetooth goes: the notification above says what to do
+        if (_state.value.bondLost != lostBefore) PumpFrontCall.check(c)
     }
 
     /** "Repeat notification" of the pump window (minutes, 0 - off); the default when it cannot be read. */
@@ -1219,6 +1241,8 @@ internal object PumpBtSource {
     /** Back to the start (tests): the memory is read from its file again, as after the death of the process. */
     internal fun resetForTest() {
         ModIob.resetForTest()
+        PumpFrontCall.resetForTest()
+        PumpHands.resetForTest()
         val l = link
         main.post { l?.stop() }
         link = null
@@ -1241,7 +1265,9 @@ internal object PumpBtSource {
         notice = null
         installedPackage = { c, pkg -> packageInstalled(c, pkg) }
         lastFront = null
-        staleFrontCleared = false
+        pumpPresent = false
+        trialFront = null
+        bondLostSince = null
         intake ={ c, e, p, n -> CareLinkIntake.accept(c, IntakeSource.BLUETOOTH, e, p, n) }
         saveMemory = { st, m -> st.save(m) }
         lastStage = null

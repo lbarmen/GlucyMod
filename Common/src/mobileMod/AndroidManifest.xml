@@ -46,6 +46,11 @@
         <receiver
             android:name="tk.glucodata.mod.pumpbt.PumpBtWatchdogReceiver"
             android:exported="false" />
+        <!-- Pump over Bluetooth, another app's Bluetooth server in front of ours: the alarm of its rounds (every minute while
+             it lasts) and the notification's buttons "Restart Bluetooth" and "Pause 1 h" - only our own PendingIntents -->
+        <receiver
+            android:name="tk.glucodata.mod.pumpbt.PumpFrontCallReceiver"
+            android:exported="false" />
         <!-- Pump over Bluetooth: after an app update the link, upstream's service (by the person's setting) and the
              watchdog at once. With an intent filter Android 12+ wants exported stated; MY_PACKAGE_REPLACED is a
              protected broadcast only the system sends. After a reboot upstream's own boot receiver starts the process,

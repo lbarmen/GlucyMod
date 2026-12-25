@@ -56,8 +56,10 @@ import tk.glucodata.mod.pumpbt.PumpBtLinkState
 import tk.glucodata.mod.pumpbt.PumpBtStage
 import tk.glucodata.mod.pumpbt.PumpBtJournal
 import tk.glucodata.mod.pumpbt.PumpBtNameVariant
+import tk.glucodata.mod.pumpbt.PumpBtNotifier
 import tk.glucodata.mod.pumpbt.PumpBtSource
 import tk.glucodata.mod.pumpbt.PumpBtStore
+import tk.glucodata.mod.pumpbt.PumpFrontCall
 import tk.glucodata.mod.pumpbt.PumpHistoryMemory
 import tk.glucodata.mod.pumpbt.PumpNotice
 import tk.glucodata.mod.pumpbt.PumpNoticeKind
@@ -527,49 +529,47 @@ class PumpBtSourceTest {
     }
 
     @Test
-    fun thePauseIsToldAtOnceOncePerPauseAndNotWhenTheBondIsLost() {
-        // build 19: at once - the pump may connect through Samsung's own advertisement although we do not advertise
-        val cancelled = Collections.synchronizedList(mutableListOf<PumpBtAlertKind>())
-        PumpBtSource.cancelAlert = { _, k -> cancelled += k }
+    fun theServerInFrontCallsThePersonAtOnceWithoutAHelperAndNotWhenTheBondIsLost() {
+        // build 19: at once - the pump may connect through Samsung's own advertisement although we do not advertise;
+        // build 48: this is the source's side, the call itself - PumpFrontCallTest. No helper in this test's APK
         enable()
-        fun foreign() = alerts.toList().count { it.kind == PumpBtAlertKind.FOREIGN_SERVER }
-        fun taken() = cancelled.toList().count { it == PumpBtAlertKind.FOREIGN_SERVER }
-
-        // the first state without a server in front takes away what a previous process left - once per process
-        PumpBtSource.linkPublishedForTest(app, PumpBtLinkState(running = true, stage = PumpBtStage.WAITING))
-        PumpBtSource.linkPublishedForTest(app, PumpBtLinkState(running = true, stage = PumpBtStage.WAITING))
-        assertEquals(1, taken())
+        fun called(): Boolean {
+            PumpFrontCall.awaitForTest()
+            return PumpBtNotifier.shown(app, PumpBtAlertKind.FOREIGN_SERVER)
+        }
         fun publish(front: PumpBtFront?) =
             PumpBtSource.linkPublishedForTest(app, PumpBtLinkState(running = true, stage = PumpBtStage.WAITING, front = front))
-        fun waitFor(n: Int) {
-            val until = System.currentTimeMillis() + 3_000
-            while (foreign() < n && System.currentTimeMillis() < until) Thread.sleep(20)
-        }
+
+        // the first state without a server in front takes away what a previous process left
+        PumpBtNotifier.show(app, PumpBtAlert(PumpBtAlertKind.FOREIGN_SERVER))
+        assertTrue(called())
+        publish(null)
+        assertFalse(called())
 
         // at once, without waiting for the main looper's clock
         publish(PumpBtFront(sinceMs = 1_000, ourHandle = 161, firstAppHandle = 134))
-        waitFor(1)
-        assertEquals(1, foreign())
-
-        // the same pause published again: not told a second time
-        publish(PumpBtFront(sinceMs = 1_000, ourHandle = 161, firstAppHandle = 134))
-        Thread.sleep(300)
-        assertEquals(1, foreign())
-
-        // the pause goes: taken away; a new one comes: told again
+        assertTrue(called())
+        // it goes: taken away; a new one comes: called again
         publish(null)
-        assertEquals(2, taken())
+        assertFalse(called())
         publish(PumpBtFront(sinceMs = 2_000, ourHandle = 185, firstAppHandle = 134))
-        waitFor(2)
-        assertEquals(2, foreign())
+        assertTrue(called())
 
-        // the bond is lost: the lost-bond notification says it, not this one
-        publish(null)
+        // the bond is lost: the lost-bond notification says it, not this one - at once, and while it stays lost
         runBlocking { PumpBtSource.applyBondForTest(app, paired = true, bonded = false) }
         assertTrue(PumpBtSource.state.value.bondLost)
+        assertFalse(called())
+        publish(null)
         publish(PumpBtFront(sinceMs = 3_000, ourHandle = 161, firstAppHandle = 134))
-        Thread.sleep(300)
-        assertEquals(2, foreign())
+        assertFalse(called())
+        // bonded again with the server still there: called
+        runBlocking { PumpBtSource.applyBondForTest(app, paired = true, bonded = true) }
+        assertTrue(called())
+        // nothing of it goes through the source's own alerts
+        assertTrue(alerts.toList().none { it.kind == PumpBtAlertKind.FOREIGN_SERVER })
+        // the source off: the call goes, whatever lies in front
+        runBlocking { PumpBtSource.disable(app).join() }
+        assertFalse(called())
     }
 
     @Test

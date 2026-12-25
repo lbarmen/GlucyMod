@@ -201,6 +201,9 @@
     <!-- build 17, texts of build 19: another app's Bluetooth server sits in front of ours; the pump may still connect and the phone erase the pairing -->
     <string name="mod_pumpbt_front_title">Turn Bluetooth off and on now</string>
     <string name="mod_pumpbt_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before JugglucoNGmod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. Then the pump has to be paired again. The sensor and the watch drop off for a moment. After that the warning usually goes away by itself (the app checks every minute); if it comes back, do it again. To keep it from happening, add the other app to the deep sleeping apps in the phone\'s battery settings.</string>
+    <!-- build 48: after the helper's restarts; the text is the notification's (mod_pumpbt_notify_front_failed_text) -->
+    <string name="mod_pumpbt_front_failed_title">Restarting Bluetooth did not help</string>
+    <string name="mod_pumpbt_front_restarting">Restarting…</string>
     <string name="mod_pumpbt_front_settings">Bluetooth settings</string>
     <string name="mod_pumpbt_front_anyway">Call the pump anyway</string>
     <string name="mod_pumpbt_front_anyway_ask">While the other app is in the way, the pump may get stuck on it when it connects, after 30 seconds the phone erases the pairing, and the pump has to be paired again. Calling the pump makes it connect more often, so the risk is higher. Turning Bluetooth off and on is safer. Call the pump anyway?</string>
