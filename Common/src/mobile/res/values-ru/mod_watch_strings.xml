@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mod_watch_screen_title">Часы JugglucoNGmod</string>
+    <string name="mod_watch_screen_title">Часы GlucyMod</string>
     <string name="mod_watch_screen_short">Часы</string>
     <string name="mod_watch_screen_no_data">нет данных</string>
-    <string name="mod_watch_screen_hint">Сюда приходят пульс и шаги с JugglucoNGmod на часах.</string>
+    <string name="mod_watch_screen_hint">Сюда приходят пульс и шаги с GlucyMod на часах.</string>
     <string name="mod_watch_screen_no_database">Данные часов не открылись.</string>
     <string name="mod_watch_screen_heart_rate">Пульс: %1$s</string>
     <string name="mod_watch_screen_bpm_at">%1$d уд/мин в %2$s</string>

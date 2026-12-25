@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod, pump over Bluetooth (series part 2, part B2c): Russian notifications of the Bluetooth pump source. -->
+<!-- GlucyMod, pump over Bluetooth (series part 2, part B2c): Russian notifications of the Bluetooth pump source. -->
 <resources>
     <string name="mod_pumpbt_notify_unknown_title">Помпа: неизвестная запись</string>
     <string name="mod_pumpbt_notify_unknown_text">В истории помпы есть записи, которые приложение не знает (вид %1$s). В журнале могут не хватать доз: проверьте историю на помпе и поделитесь журналом связи с помпой.</string>
@@ -14,10 +14,10 @@
     <string name="mod_pumpbt_notify_bond_lost_title">Телефон забыл помпу</string>
     <string name="mod_pumpbt_notify_bond_lost_text">Помпы больше нет среди сопряжённых устройств Bluetooth телефона, данные с неё не придут. Откройте окно помпы и сопрягите её заново.</string>
     <string name="mod_pumpbt_notify_front_title">Помпа: выключите и включите Bluetooth сейчас</string>
-    <string name="mod_pumpbt_notify_front_text">Иначе телефон может стереть сопряжение с помпой. Другое приложение заняло Bluetooth раньше JugglucoNGmod. Помпа может подключиться в любую минуту, даже если приложение её не зовёт; тогда она может зависнуть на этом приложении, и через 30 секунд телефон сотрёт сопряжение. Датчик и часы ненадолго отключатся.</string>
+    <string name="mod_pumpbt_notify_front_text">Иначе телефон может стереть сопряжение с помпой. Другое приложение заняло Bluetooth раньше GlucyMod. Помпа может подключиться в любую минуту, даже если приложение её не зовёт; тогда она может зависнуть на этом приложении, и через 30 секунд телефон сотрёт сопряжение. Датчик и часы ненадолго отключатся.</string>
     <string name="mod_pumpbt_notify_front_press">Нажмите «Перезапустить Bluetooth».</string>
     <string name="mod_pumpbt_notify_front_by_hand">Выключите и включите Bluetooth.</string>
-    <string name="mod_pumpbt_notify_front_pairing_text">Нажмите «Перезапустить Bluetooth», потом продолжайте сопряжение на помпе: другое приложение заняло Bluetooth раньше JugglucoNGmod, и сопряжение может сорваться.</string>
+    <string name="mod_pumpbt_notify_front_pairing_text">Нажмите «Перезапустить Bluetooth», потом продолжайте сопряжение на помпе: другое приложение заняло Bluetooth раньше GlucyMod, и сопряжение может сорваться.</string>
     <string name="mod_pumpbt_notify_front_failed_title">Помпа: перезапуск Bluetooth не помог</string>
     <string name="mod_pumpbt_notify_front_failed_text">Остановите приложения других Bluetooth-приборов (тонометр, весы и подобные), потом нажмите «Перезапустить Bluetooth». Где: Настройки → Приложения → название → Остановить. Пока одно из них мешает, телефон может стереть сопряжение с помпой.</string>
     <string name="mod_pumpbt_notify_front_failed_omron_text">Остановите OMRON connect, потом нажмите «Перезапустить Bluetooth». Где: Настройки → Приложения → OMRON connect → Остановить. Скорее всего, мешает он; пока мешает, телефон может стереть сопряжение с помпой.</string>

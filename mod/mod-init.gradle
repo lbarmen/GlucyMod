@@ -1,4 +1,4 @@
-// JugglucoNGmod: build type `mod`, added from outside the upstream build files.
+// GlucyMod: build type `mod`, added from outside the upstream build files.
 //
 // Run every build through mod/gradlew-mod.sh, which passes `-I mod/mod-init.gradle`.
 // Upstream Common/build.gradle stays untouched (rule: easy upstream merges, see mod/HOOKS.md).
@@ -14,6 +14,8 @@
 //  - fails the build if any of the four signing properties is missing or empty,
 //    so a `mod` APK can never silently fall back to upstream's public everyone.keystore;
 //  - adds Health Services to the watch `mod` build (watch block, part 4b);
+//  - says GlucyMod wherever upstream's texts say Glucy, in all their languages, and puts our "M" on their icon and
+//    "Mod" after their lettering (ModBrandResTask below, templates in mod/brand/);
 //  - includes the Bluetooth helper (pump pairing insurance, mod/bthelper) as project :modBtHelper and puts its signed
 //    APK into the assets of the phone `mod` build only, as mod_bthelper.apk (see MOD_HELPER_* below).
 //
@@ -24,7 +26,15 @@
 
 final String MOD_TYPE = 'mod'
 final String MOD_SUFFIX = '.mod'
-final String MOD_REPO = 'lbarmen/JugglucoNGmod'
+final String MOD_REPO = 'lbarmen/GlucyMod'
+
+// Our name in upstream's texts and pictures (ModBrandResTask)
+final String MOD_THEIR_NAME = 'Glucy'
+final String MOD_OUR_NAME = 'GlucyMod'
+final String MOD_BRAND_DIR = 'mod/brand'
+// Texts of theirs that mean the official app: their notice "JugglucoNG is now Glucy" (our builds never show it - its
+// version code is theirs - but it would be untrue with our name in it)
+final List<String> MOD_BRAND_KEEP = ['glucy_rename_title', 'glucy_rename_body']
 
 // Bluetooth helper: an app of its own under mod/bthelper (targetSdk 30: it may still turn Bluetooth off and on), signed
 // with the same key as the `mod` APK (its build.gradle reads the same four signing properties).
@@ -152,12 +162,28 @@ gradle.beforeProject { Project p ->
             boolean isWear = variant.productFlavors.any { it.second == 'wear' }
             int code = upstreamCode * 100 + modRelease + (isWear ? 1000000 : 0)
             variant.outputs.each { out -> out.versionCode.set(code) }
+            String cap = variant.name.substring(0, 1).toUpperCase() + variant.name.substring(1)
+
+            // GlucyMod instead of Glucy: a generated resource folder of this variant only; it is the strongest layer,
+            // above upstream's folders and ours. The watch has no lettering of theirs, only the icon.
+            def brand = p.tasks.register("modBrandRes${cap}", ModBrandResTask) { ModBrandResTask t ->
+                t.theirName.set(MOD_THEIR_NAME)
+                t.ourName.set(MOD_OUR_NAME)
+                t.keepTexts.set(MOD_BRAND_KEEP)
+                t.ownSourceSets.set([MOD_TYPE, isWear ? 'wearMod' : 'mobileMod'])
+                t.templates.from(p.rootProject.fileTree(MOD_BRAND_DIR).matching { it.include(isWear ? 'ic_launcher_*.xml' : '*.xml') })
+                def folders = variant.sources.res.getStatic()
+                t.resLayers.set(folders.map { layers -> layers.collect { layer -> layer.collect { it.asFile.absolutePath } } })
+                t.resFiles.from(folders.map { layers ->
+                    layers.collectMany { layer -> layer.collect { dir -> dir.asFileTree.matching { it.include('values*/*.xml', 'drawable*/*') } } }
+                })
+            }
+            variant.sources.res.addGeneratedSourceDirectory(brand, { ModBrandResTask t -> t.outputDir })
 
             // Bluetooth helper: the phone `mod` APK carries it in its assets (generated assets dir of this variant
             // only - upstream's release/debug and the watch never get it). Built and signed here (:modBtHelper, same
             // key), or the ready file of -PmodHelperApk.
             if (!isWear) {
-                String cap = variant.name.substring(0, 1).toUpperCase() + variant.name.substring(1)
                 String given = p.findProperty('modHelperApk')?.toString()?.trim()
                 def helper = p.rootProject.findProject(MOD_HELPER_PROJECT)
                 if (!given && helper == null) {
@@ -208,6 +234,187 @@ gradle.beforeProject { Project p ->
         if (keyFile.canonicalFile == p.file('everyone.keystore').canonicalFile) {
             throw new GradleException("MOD: thekeyfile points to upstream's everyone.keystore")
         }
+    }
+}
+
+/**
+ * GlucyMod on the screens without touching upstream's files (since their 1.3.4, "Glucy"): the resources this task writes
+ * are the strongest layer of a `mod` variant.
+ *
+ * Texts: every text of theirs with the word [theirName] (about 30 per language) is written once more with [ourName], in
+ * each of their languages, so a new text of theirs needs nothing from us. Left alone: [keepTexts], our own texts (the
+ * mod_ prefix) and whatever our folders ([ownSourceSets]) say themselves; where they lack a language of upstream's, that
+ * language gets our default (English) text instead of upstream's.
+ *
+ * Pictures: a template in mod/brand/ is a whole vector of ours with a line "theirs WxH" in it. The inside of upstream's
+ * drawable of the same name goes there, so a new picture of theirs comes through as well. If theirs is gone, is no
+ * longer a vector or has another size, the build fails: better than a wrong icon.
+ */
+abstract class ModBrandResTask extends DefaultTask {
+    /** The variant's own resource folders (upstream's and ours) by layers, the strongest first. */
+    @Input
+    abstract ListProperty<List<String>> getResLayers()
+
+    /** What is read from them, so that a changed text or picture runs the task again. */
+    @InputFiles
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getResFiles()
+
+    @InputFiles
+    @PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract ConfigurableFileCollection getTemplates()
+
+    @Input
+    abstract Property<String> getTheirName()
+
+    @Input
+    abstract Property<String> getOurName()
+
+    @Input
+    abstract ListProperty<String> getKeepTexts()
+
+    /** Source sets with our own resource folders (src/<name>/res); every other folder is upstream's. */
+    @Input
+    abstract ListProperty<String> getOwnSourceSets()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void generate() {
+        File out = outputDir.get().asFile
+        out.deleteDir()
+        out.mkdirs()
+        // the weakest layer first: a text of a stronger one (the flavor) then replaces the same text of a weaker one
+        List<File> folders = resLayers.get().reverse().collectMany { layer -> layer.collect { new File(it) } }.findAll { it.isDirectory() }
+        List<File> ours = folders.findAll { f -> f.name == 'res' && f.parentFile.name in ownSourceSets.get() }
+        List<File> theirs = folders.findAll { !(it in ours) }
+        if (!ours || !theirs) {
+            throw new GradleException("MOD: brand: resource folders not recognised (ours ${ours}, upstream's ${theirs})")
+        }
+        writeTexts(theirs, ours, out)
+        writePictures(theirs, out)
+    }
+
+    protected void writeTexts(List<File> theirs, List<File> ours, File out) {
+        Map<String, Map<String, String>> spaces = [:]
+        Map<String, Map<String, String>> upstream = texts(theirs, spaces)
+        Map<String, Map<String, String>> own = texts(ours, [:])
+        Map<String, String> ownDefaults = own['values'] ?: [:]
+        String word = java.util.regex.Pattern.quote(theirName.get())
+        String rest = java.util.regex.Pattern.quote(ourName.get().substring(theirName.get().length()))
+        // the word itself: not a part of an address (ctqvva/Glucy) and not our name already
+        def rx = java.util.regex.Pattern.compile("(?<![\\w/])${word}(?!${rest})")
+        int renamed = 0
+        int filled = 0
+        upstream.each { String dir, Map<String, String> byName ->
+            List<String> lines = []
+            byName.each { String key, String element ->
+                String name = key.substring(key.indexOf('/') + 1)
+                if (own[dir]?.containsKey(key) || name.startsWith('mod_') || name in keepTexts.get()) return
+                if (ownDefaults.containsKey(key)) {
+                    lines << ownDefaults[key]
+                    filled++
+                    return
+                }
+                String text = rx.matcher(element).replaceAll(java.util.regex.Matcher.quoteReplacement(ourName.get()))
+                if (text == element) return
+                if (text.contains('\uFFFD')) {
+                    throw new GradleException("MOD: brand: ${dir}/${name} is not valid UTF-8 in upstream's file")
+                }
+                lines << text
+                renamed++
+            }
+            if (!lines) return
+            File target = new File(out, "${dir}/mod_brand_texts.xml")
+            target.parentFile.mkdirs()
+            String root = (spaces[dir] ?: [:]).collect { k, v -> " ${k}=\"${v}\"" }.join('')
+            target.setText('<?xml version="1.0" encoding="utf-8"?>\n' +
+                    "<!-- Written by ModBrandResTask (mod/mod-init.gradle) from upstream's texts: ${ourName.get()} instead of ${theirName.get()}. -->\n" +
+                    "<resources${root}>\n    " + lines.join('\n    ') + '\n</resources>\n', 'UTF-8')
+        }
+        if (renamed == 0) {
+            throw new GradleException("MOD: brand: no text of upstream's says ${theirName.get()} any more: another name? Review ModBrandResTask")
+        }
+        logger.lifecycle("MOD: brand: ${ourName.get()} in ${renamed} texts of upstream's" +
+                (filled ? ", ${filled} of ours in languages we have no translation for" : ''))
+    }
+
+    /** values folder -> "tag/name" -> the whole element, without comments; a later folder of [folders] wins. */
+    protected Map<String, Map<String, String>> texts(List<File> folders, Map<String, Map<String, String>> spaces) {
+        Map<String, Map<String, String>> found = new TreeMap<>()
+        folders.each { File res ->
+            (res.listFiles() ?: new File[0]).findAll { it.isDirectory() && it.name.startsWith('values') }.sort { it.name }.each { File dir ->
+                (dir.listFiles() ?: new File[0]).findAll { it.name.endsWith('.xml') }.sort { it.name }.each { File f ->
+                    // a stray byte in a file of theirs (values-pl/html.xml has one) is no reason to stop: see above
+                    String xml = f.getText('UTF-8').replaceAll(/(?s)<!--.*?-->/, '')
+                    def root = (xml =~ /<resources\b([^>]*)>/)
+                    if (!root.find()) return
+                    attributes(root.group(1)).findAll { k, v -> k.startsWith('xmlns:') }.each { k, v ->
+                        spaces.computeIfAbsent(dir.name) { [:] }.put(k, v)
+                    }
+                    def element = (xml =~ /(?s)<(string-array|string|array|plurals)(\s[^>]*?)(?:\/>|>(.*?)<\/\1>)/)
+                    while (element.find()) {
+                        String name = attributes(element.group(2))['name']
+                        if (name) found.computeIfAbsent(dir.name) { new LinkedHashMap<String, String>() }.put("${element.group(1)}/${name}".toString(), element.group(0))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    protected void writePictures(List<File> theirs, File out) {
+        List<File> list = templates.files.findAll { it.isFile() }.sort { it.name }
+        if (!list) throw new GradleException('MOD: brand: no picture templates in mod/brand/')
+        list.each { File template ->
+            String name = template.name.replaceFirst(/\..*$/, '')
+            def fail = { String why ->
+                throw new GradleException("MOD: brand: picture ${name}: ${why}. Look at upstream's new picture and fix mod/brand/${template.name}")
+            }
+            List<File> found = theirs.collectMany { File res ->
+                (res.listFiles() ?: new File[0]).findAll { it.isDirectory() && it.name.startsWith('drawable') }.collectMany { File dir ->
+                    (dir.listFiles() ?: new File[0]).findAll { it.name.replaceFirst(/\..*$/, '') == name }.toList()
+                }
+            }
+            if (found.size() != 1 || found[0].parentFile.name != 'drawable' || !found[0].name.endsWith('.xml')) {
+                fail("expected the one file drawable/${name}.xml of upstream's, found ${found.collect { it.parentFile.name + '/' + it.name }}")
+            }
+            def picture = (found[0].getText('UTF-8').replaceAll(/(?s)<!--.*?-->/, '') =~ /(?s)<vector\b([^>]*)>(.*)<\/vector>/)
+            if (!picture.find()) fail("upstream's is not a <vector>")
+            Map<String, String> attrs = attributes(picture.group(1))
+            String inside = picture.group(2).trim()
+            String ours = template.getText('UTF-8')
+            def slot = (ours =~ /<!-- theirs ([\d.]+)x([\d.]+) -->/)
+            if (!slot.find()) fail('the template has no line "theirs WxH"')
+            String size = "${attrs['android:viewportWidth']}x${attrs['android:viewportHeight']}"
+            boolean same = [[attrs['android:viewportWidth'], slot.group(1)], [attrs['android:viewportHeight'], slot.group(2)]].every { a, b ->
+                a != null && a.isNumber() && a.toBigDecimal().compareTo(b.toBigDecimal()) == 0
+            }
+            if (!same) fail("upstream's is ${size}, the template is made for ${slot.group(1)}x${slot.group(2)}")
+            def unknown = attrs.keySet().findAll { k ->
+                !k.startsWith('xmlns:') && !(k in ['android:width', 'android:height', 'android:viewportWidth', 'android:viewportHeight', 'android:name'])
+            }
+            if (unknown) fail("upstream's <vector> has ${unknown}, which would be lost")
+            String merged = ours.substring(0, slot.start()) + inside + ours.substring(slot.end())
+            String missing = attrs.findAll { k, v -> k.startsWith('xmlns:') && !ours.contains("${k}=") }.collect { k, v -> " ${k}=\"${v}\"" }.join('')
+            if (missing) {
+                int at = merged.indexOf('<vector') + '<vector'.length()
+                merged = merged.substring(0, at) + missing + merged.substring(at)
+            }
+            File target = new File(out, "drawable/${name}.xml")
+            target.parentFile.mkdirs()
+            target.setText(merged, 'UTF-8')
+        }
+        logger.lifecycle("MOD: brand: our mark on ${list.size()} pictures of upstream's: ${list.collect { it.name.replaceFirst(/\..*$/, '') }.join(', ')}")
+    }
+
+    // not private: closures of a Gradle task do not see its private methods
+    protected static Map<String, String> attributes(String tag) {
+        Map<String, String> found = [:]
+        def rx = (tag =~ /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/)
+        while (rx.find()) found[rx.group(1)] = rx.group(2) != null ? rx.group(2) : rx.group(3)
+        return found
     }
 }
 

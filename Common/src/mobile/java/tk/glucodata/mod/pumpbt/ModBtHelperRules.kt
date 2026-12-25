@@ -248,7 +248,7 @@ internal object ModBtHelperRules {
     /** The journal line of the helper's STATUS: its version and its own record of the last cycle. */
     fun statusLine(parsed: Parsed, time: (Long) -> String): String = when (parsed) {
         is Parsed.Broken -> "helper: status not readable"
-        is Parsed.Newer -> "helper: status format ${parsed.format} is newer than this JugglucoNGmod - update JugglucoNGmod"
+        is Parsed.Newer -> "helper: status format ${parsed.format} is newer than this GlucyMod - update GlucyMod"
         is Parsed.Ok -> {
             val s = parsed.status
             val last = s.restarts.firstOrNull()
@@ -575,7 +575,7 @@ internal object ModBtHelperRules {
         }
         return when (parsed) {
             is Parsed.Ok -> "helper: daily check - answered, version ${parsed.status.version}, $battery"
-            is Parsed.Newer -> "helper: daily check - answered with a newer status format ${parsed.format} (update JugglucoNGmod), $battery"
+            is Parsed.Newer -> "helper: daily check - answered with a newer status format ${parsed.format} (update GlucyMod), $battery"
             else -> "helper: daily check - answered, $battery"
         }
     }

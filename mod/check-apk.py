@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: checks on built `mod` APKs. Every check prints OK or FAIL; any FAIL -> exit 1.
+"""GlucyMod: checks on built `mod` APKs. Every check prints OK or FAIL; any FAIL -> exit 1.
 
 Run from the repository root after `bash mod/gradlew-mod.sh ... assembleMobileMod assembleWearMod`:
   python3 mod/check-apk.py --phone PATH --wear PATH --release N --mode test|release [--no-vendor]
@@ -14,8 +14,8 @@ Run from the repository root after `bash mod/gradlew-mod.sh ... assembleMobileMo
                 strings, the pump's class descriptor)
 
   python3 mod/check-apk.py --self-test
-                only: the manifest and dex checks of the removed CareLink cloud on made-up input (no APK, no
-                build tools) - each must fail on what the cloud left and pass without it
+                only: the manifest and dex checks of the removed CareLink cloud and the check of our name in the
+                texts on made-up input (no APK, no build tools) - each must fail on what was left and pass without it
 """
 import argparse
 import fnmatch
@@ -29,9 +29,14 @@ import sys
 import zipfile
 
 PACKAGE = 'tk.glucodata.ng.mod'
-APP_NAME = 'JugglucoNGmod'
+APP_NAME = 'GlucyMod'
 # Our own watch face (watch block, part 3b) carries this name; upstream's face keeps theirs as a spare.
-MOD_WATCHFACE_NAME = 'JugglucoNGmod'
+MOD_WATCHFACE_NAME = 'GlucyMod'
+# Upstream's name in the texts of an APK of ours: only their notice about their own new name (our builds never show it;
+# the same two as MOD_BRAND_KEEP in mod/mod-init.gradle) and our line under the name in Settings, "Based on Glucy (...)".
+THEIR_NAME = re.compile(r'Glucy(?!Mod)')
+THEIR_NAME_KEPT = {'glucy_rename_title', 'glucy_rename_body', 'glucy_former_name'}
+BASED_ON = 'Glucy (JugglucoNG)'
 # Our components that must be in the wear APK (declared in Common/src/wearMod/AndroidManifest.xml).
 MOD_WEAR_COMPONENTS = ['tk.glucodata.mod.watch.SnoozeButtonActivity', 'tk.glucodata.mod.watch.ModWearListener',
                        'tk.glucodata.mod.watch.face.ModWatchFaceService',
@@ -148,34 +153,65 @@ def buildconfig_version_code(variant_dir):
     return None
 
 
-def check_names():
-    """For every upstream values* dir that defines one of our overridden names, our source set defines it too
-    (a new upstream locale with its own app_name or watch_face_name would show the upstream name there)."""
-    # watch_face_name: upstream's face, renamed by our wearMod strings (our own face is mod_watch_face_name)
-    names = (('app_name', 'mod', APP_NAME), ('watch_face_name', 'wearMod', upstream_watchface_name()))
-    for name, our_src, value in names:
-        upstream = set()
-        for f in glob.glob('Common/src/*/res/values*/strings.xml'):
-            parts = f.replace('\\', '/').split('/')
-            if parts[2] in ('mod', 'mobileMod', 'wearMod'):
-                continue
-            if re.search(rf'name="{name}"', open(f, encoding='utf-8').read()):
-                upstream.add(parts[4])
-        ours = set()
-        for f in glob.glob(f'Common/src/{our_src}/res/values*/strings.xml'):
-            if re.search(rf'name="{name}"[^>]*>{re.escape(value)}<', open(f, encoding='utf-8').read()):
-                ours.add(f.replace('\\', '/').split('/')[4])
-        missing = sorted(upstream - ours)
-        check(not missing and upstream, f'{name} "{value}" in {our_src} for all {len(upstream)} upstream values* dirs'
-              + (f' (missing: {missing})' if missing else ''))
+def resource_blocks(dump):
+    """(id, 'type/name', its lines) of every resource in an `aapt2 dump resources` text."""
+    blocks = []
+    for line in dump.splitlines():
+        m = re.match(r'\s+resource (0x[0-9a-f]+) (\S+)', line)
+        if m:
+            blocks.append((m.group(1), m.group(2), []))
+        elif blocks:
+            blocks[-1][2].append(line)
+    return blocks
 
 
-def check_icon():
-    # our foreground is their picture with the "M" on top: it must still be there under the name we use (1.3.4 moved
-    # it from mipmap to drawable); background and monochrome layer are theirs since 1.3.4
-    ours = open('Common/src/mod/res/drawable/mod_launcher_foreground.xml', encoding='utf-8').read()
-    check('@drawable/ic_launcher_foreground' in ours and os.path.isfile('Common/src/main/res/drawable/ic_launcher_foreground.xml'),
-          'our icon foreground takes their drawable/ic_launcher_foreground, which exists')
+def brand_texts(blocks):
+    """How many texts say our name, and the ones that still say upstream's."""
+    named, left = 0, []
+    for _, name, lines in blocks:
+        named += sum(APP_NAME in line for line in lines)
+        if name.split('/')[-1] not in THEIR_NAME_KEPT:
+            left += [f'{name} {line.strip()[:70]}' for line in lines if THEIR_NAME.search(line)]
+    return named, left
+
+
+def picture_paths(path):
+    return set(re.findall(r'android:pathData="([^"]*)"', open(path, encoding='utf-8').read()))
+
+
+def check_brand(apk, kind):
+    """ModBrandResTask (mod/mod-init.gradle) did its work in the built APK: our name in upstream's texts, in every
+    language; our mark on their pictures - each path of theirs and of our template (mod/brand/) is in the APK's picture -
+    and the launcher icon is made of those pictures."""
+    blocks = resource_blocks(run([build_tool('aapt2'), 'dump', 'resources', apk]))
+    named, left = brand_texts(blocks)
+    check(named >= 300 and not left, f'{kind}: "{APP_NAME}" in {named} texts, "Glucy" alone in none'
+          + (f' (left: {left[:5]})' if left else ''))
+    based = [line.strip() for _, name, lines in blocks if name == 'string/glucy_former_name' for line in lines]
+    foreign = [line for line in based if BASED_ON not in line]
+    check(not foreign and (based or kind != 'phone'), f'{kind}: "Based on {BASED_ON}" in {len(based)} languages'
+          + (f' (other: {foreign[:5]})' if foreign else ''))
+
+    def tree(name):
+        files = re.findall(r'\(file\) (\S+) type=XML', '\n'.join(found[name][1])) if name in found else []
+        return run([build_tool('aapt2'), 'dump', 'xmltree', '--file', files[0], apk]) if len(files) == 1 else ''
+
+    found = {name: (i, lines) for i, name, lines in blocks}
+    flavor = 'mobile' if kind == 'phone' else 'wear'
+    templates = sorted(glob.glob('mod/brand/*.xml' if kind == 'phone' else 'mod/brand/ic_launcher_*.xml'))
+    for template in templates:
+        name = os.path.basename(template)
+        theirs = [f for f in (f'Common/src/{src}/res/drawable/{name}' for src in ('main', flavor)) if os.path.isfile(f)]
+        want = picture_paths(template).union(*(picture_paths(f) for f in theirs))
+        missing = want - set(re.findall(r'pathData\([^)]*\)="([^"]*)"', tree(f'drawable/{name[:-4]}')))
+        check(len(theirs) == 1 and not missing, f'{kind}: {name[:-4]} is upstream\'s picture with our mark ({len(want)} paths)'
+              + (f' (missing: {len(missing)})' if missing else '') + ('' if len(theirs) == 1 else f' (theirs: {theirs})'))
+    check(len(templates) >= 2, f'{kind}: {len(templates)} picture templates in mod/brand')
+    for icon in [n for n in ('mipmap/ic_launcher', 'mipmap/ic_launcher_round') if n == 'mipmap/ic_launcher' or n in found]:
+        layers = dict(re.findall(r'E: (background|foreground|monochrome)\b.*\n\s*A: \S+:drawable\([^)]*\)=@(0x[0-9a-f]+)', tree(icon)))
+        wrong = [layer for layer in ('foreground', 'monochrome')
+                 if not layers.get(layer) or layers[layer] != found.get(f'drawable/ic_launcher_{layer}', ('', []))[0]]
+        check(not wrong, f'{kind}: {icon} shows these pictures' + (f' (not in: {wrong})' if wrong else ''))
 
 
 def check_native():
@@ -214,7 +250,7 @@ def check_vendor(apk):
 
 def upstream_watchface_name():
     """Upstream's face name as our watch app shows it: renamed by our Common/src/wearMod/res/values/strings.xml to
-    "JugglucoNGmod classic" (watch part 3c2), so the face list tells it from ours and from the official app's."""
+    "GlucyMod classic" (watch part 3c2), so the face list tells it from ours and from the official app's."""
     m = re.search(r'name="watch_face_name"[^>]*>([^<]*)<',
                   open('Common/src/wearMod/res/values/strings.xml', encoding='utf-8').read())
     return m.group(1) if m else None
@@ -679,7 +715,8 @@ def _tree_component(kind, name, actions=()):
 
 def self_test():
     """--self-test: check_cloud_gone's parts on made-up manifests and dex files - red on what the cloud left (the
-    manifest and dex of a build before its removal), green without it. No APK, no build tools."""
+    manifest and dex of a build before its removal), green without it; the same for upstream's name left in a text. No
+    APK, no build tools."""
     import tempfile
     head = '  E: manifest (line=1)\n    E: application (line=2)\n'
     boot = _tree_component('receiver', UPSTREAM_BOOT_RECEIVER,
@@ -699,6 +736,15 @@ def self_test():
     check(boot_receiver_ok(new) and boot_receiver_ok(old), 'self-test: upstream boot receiver with BOOT_COMPLETED is seen')
     check(not boot_receiver_ok(no_boot) and not boot_receiver_ok(component_blocks(head + ours)),
           'self-test: upstream boot receiver without BOOT_COMPLETED or missing is red')
+    texts = ('  type string id=12 entryCount=3\n'
+             '    resource 0x7f120001 string/app_name\n      () "GlucyMod"\n'
+             '    resource 0x7f120002 string/loss_description\n      () "GlucyMod has lost contact"\n{}'
+             '    resource 0x7f120003 string/glucy_rename_title\n      () "JugglucoNG is now Glucy"\n')
+    named, left = brand_texts(resource_blocks(texts.format('      (sv) "Glucy har tappat kontakten"\n')))
+    check(named == 2 and len(left) == 1 and left[0].startswith('string/loss_description (sv)'),
+          "self-test: upstream's name left in one language is found")
+    named, left = brand_texts(resource_blocks(texts.format('      (sv) "GlucyMod har tappat kontakten"\n')))
+    check(named == 3 and not left, "self-test: texts with our name are fine, their notice about their own name too")
     tmp = tempfile.mkdtemp(prefix='mod-check-apk-selftest-')
     try:
         def apk(name, dex):
@@ -743,7 +789,8 @@ def main():
     ap.add_argument('--trial-absent', metavar='PHONE_APK',
                     help='only: the made-up Bluetooth pump is not in this candidate-like phone APK')
     ap.add_argument('--self-test', action='store_true',
-                    help='only: the checks of the removed CareLink cloud on made-up input (no APK, no build tools)')
+                    help='only: the checks of the removed CareLink cloud and of our name in the texts on made-up input '
+                         '(no APK, no build tools)')
     ap.add_argument('--phone')
     ap.add_argument('--wear')
     ap.add_argument('--release', type=int)
@@ -784,8 +831,8 @@ def main():
             ours = norm_hex(open('mod/mod-cert.sha256').read())
             check(certs == {ours}, f'{kind}: signed with our key (mod/mod-cert.sha256)')
 
-    check_names()
-    check_icon()
+    check_brand(a.phone, 'phone')
+    check_brand(a.wear, 'wear')
     check_native()
     check_watchface_name(a.wear)
     check_novalue(a.wear, a.phone)

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod, watch block (part 5): the phone's check screen of heart rate and steps from the watch, and its
+<!-- GlucyMod, watch block (part 5): the phone's check screen of heart rate and steps from the watch, and its
      launcher shortcut. -->
 <resources>
-    <string name="mod_watch_screen_title">JugglucoNGmod watch</string>
+    <string name="mod_watch_screen_title">GlucyMod watch</string>
     <string name="mod_watch_screen_short">Watch</string>
     <string name="mod_watch_screen_no_data">no data</string>
-    <string name="mod_watch_screen_hint">Heart rate and steps come here from JugglucoNGmod on the watch.</string>
+    <string name="mod_watch_screen_hint">Heart rate and steps come here from GlucyMod on the watch.</string>
     <string name="mod_watch_screen_no_database">The watch data could not be opened.</string>
     <string name="mod_watch_screen_heart_rate">Heart rate: %1$s</string>
     <string name="mod_watch_screen_bpm_at">%1$d bpm at %2$s</string>

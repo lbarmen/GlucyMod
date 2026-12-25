@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GlucyMod, phone: the word next to the round badge (welcome screen, About) = upstream's own drawable of the same name
+     ("Glucy", docs/brand/lettering.py) and "Mod" in the same stroke of 15 units; white, tinted at run time, as theirs.
+     A template for ModBrandResTask in mod/mod-init.gradle, as ic_launcher_foreground.xml next to it: their letters go in
+     place of the "theirs" line, "Mod" stands after them. Their word got another width - move the three groups and the
+     viewport by the difference. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="645.99dp" android:height="131.7dp"
+    android:viewportWidth="645.99" android:viewportHeight="131.7">
+    <!-- theirs 375.0x131.7 -->
+    <!-- M -->
+    <group android:translateX="392.99" android:translateY="2">
+        <path android:pathData="M7.5 92.5L7.5 7.5L43 64L78.5 7.5L78.5 92.5"
+              android:strokeColor="#FFFFFFFF" android:strokeWidth="15" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+    <!-- o -->
+    <group android:translateX="491.49" android:translateY="2">
+        <path android:pathData="M7.5 65A28.5 28.5 0 1 1 64.5 65A28.5 28.5 0 1 1 7.5 65Z"
+              android:strokeColor="#FFFFFFFF" android:strokeWidth="15" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    </group>
+    <!-- d -->
+    <group android:translateX="572.99" android:translateY="2">
+        <path android:pathData="M7.5 65A28 28 0 1 1 63.5 65A28 28 0 1 1 7.5 65Z"
+              android:strokeColor="#FFFFFFFF" android:strokeWidth="15" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M63.5 7.5L63.5 92.5"
+              android:strokeColor="#FFFFFFFF" android:strokeWidth="15" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+        <path android:pathData="M47.053 31.432A6.75 6.75 0 0 0 56 25.05L57.5 25.05L57.505 37.521L56.005 37.521Z"
+              android:fillColor="#FFFFFFFF"/>
+        <path android:pathData="M49.908 97.445A9 9 0 0 1 58.982 98.487L60.482 98.487L57.633 92.389L56.133 92.389Z"
+              android:fillColor="#FFFFFFFF"/>
+    </group>
+</vector>

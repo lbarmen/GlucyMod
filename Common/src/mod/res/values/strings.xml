@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod: own app name, overrides upstream app_name (Common/src/main/res/values). -->
+<!-- GlucyMod, phone and watch (build type mod): texts of upstream's that we say our own way; they override
+     Common/src/main/res. Upstream's other texts with the word Glucy get our name at build time (ModBrandResTask in
+     mod/mod-init.gradle), in every language. -->
 <resources>
-    <string name="app_name">JugglucoNGmod</string>
+    <string name="app_name" translatable="false">GlucyMod</string>
+    <!-- the line under the name at the bottom of Settings ("Formerly JugglucoNG" in the official app) -->
+    <string name="glucy_former_name">Based on Glucy (JugglucoNG)</string>
 </resources>

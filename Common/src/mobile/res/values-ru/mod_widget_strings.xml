@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod widget (tk.glucodata.mod.widget): Russian strings. -->
+<!-- GlucyMod widget (tk.glucodata.mod.widget): Russian strings. -->
 <resources>
     <string name="mod_widget_description">Сахар с трендом, изменением за 5 мин и точками — средними за 5 мин</string>
     <string name="mod_widget_settings_title">Настройки виджета</string>
     <string name="mod_widget_shortcut_short">Виджет</string>
     <string name="mod_widget_done">Готово</string>
-    <string name="mod_widget_none">На главном экране нет виджета JugglucoNGmod</string>
+    <string name="mod_widget_none">На главном экране нет виджета GlucyMod</string>
     <string name="mod_widget_pick">Какой виджет?</string>
     <string name="mod_widget_item">Виджет %1$d</string>
     <string name="mod_widget_item_size">%1$d × %2$d dp</string>

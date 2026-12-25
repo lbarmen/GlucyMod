@@ -45,7 +45,7 @@
     <string name="mod_watch_face_ambient_setting">Яркость тусклого экрана</string>
     <string name="mod_watch_face_ambient_setting_description">Насколько ярким остаётся циферблат, когда экран часов приглушён</string>
 
-    <string name="mod_watch_health_label">JugglucoNGmod — здоровье</string>
+    <string name="mod_watch_health_label">GlucyMod — здоровье</string>
     <string name="mod_watch_health_access">Доступ: пульс %1$s, шаги %2$s, в фоне %3$s</string>
     <string name="mod_watch_health_yes">да</string>
     <string name="mod_watch_health_no">нет</string>
