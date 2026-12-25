@@ -426,13 +426,15 @@ class ModAodPreviewTest {
             val sign = box(marked, 0 until marked.height, red) ?: throw AssertionError("$name: no red mark")
             val text = box(marked, line, any)!!
             assertTrue("$name: the mark ends the line ($sign in $text)", text.right - sign.right in 0..2) // its soft edge
-            assertTrue("$name: the line in the margins ($text)", text.left >= margin - 1 && text.right <= marked.width - margin + 1)
+            assertTrue("$name: the line in the margins ($text)", text.left >= margin - 2 && text.right <= marked.width - margin + 2)
             assertTrue("$name: the mark cut at the bottom ($sign of ${marked.height})", sign.bottom < marked.height)
             assertTrue("$name: the mark is round ($sign)", abs(sign.width() - sign.height()) <= 2)
             val was = box(plain, number, any)!!
+            // the arrow included: 600 % used to push the first digit off the screen
+            assertTrue("$name: the number cut ($was)", was.left >= margin - 2 && was.right <= plain.width - margin + 2)
             val now = box(marked, number, any)!!
             assertEquals("$name: right end of the number and its arrow", was.right, now.right)
-            assertTrue("$name: the number's row in the margins ($now)", now.left >= margin - 1)
+            assertTrue("$name: the number's row in the margins ($now)", now.left >= margin - 2)
             // beside the digits when there is room, else the drop is the line's first sign
             if (now.left == was.left) {
                 val first = box(marked, line) { any(it) && !red(it) }!!

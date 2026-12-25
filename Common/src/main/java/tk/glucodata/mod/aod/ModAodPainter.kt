@@ -132,12 +132,18 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
             if (value.pumpAlert) drawSub(canvas, value.sub, cx, width, subBaseline, subSize, palette, alert = true, drop = false)
             return
         }
-        setText(numberSizePx, palette.value, NUMBER_FACE)
-        val numberWidth = text.measureText(numberText)
-        val arrowSize = numberSizePx * ARROW_SHARE
-        val arrowGap = numberSizePx * ARROW_GAP_SHARE
         val hasArrow = value.rate.isFinite()
         val maxRight = width - dp(ModAodStyle.SIDE_DP)
+        // their text size goes up to 600 %: the number and its arrow, wider than the screen, are shrunk, never cut - ",4"
+        // must not stand there for 8,4
+        setText(numberSizePx, palette.value, NUMBER_FACE)
+        val fullWidth = text.measureText(numberText) + if (hasArrow) numberSizePx * (ARROW_GAP_SHARE + ARROW_SHARE) else 0f
+        val room = maxRight - dp(ModAodStyle.SIDE_DP)
+        val size = if (fullWidth > room && room > 0f) numberSizePx * room / fullWidth else numberSizePx
+        setText(size, palette.value, NUMBER_FACE)
+        val numberWidth = text.measureText(numberText)
+        val arrowSize = size * ARROW_SHARE
+        val arrowGap = size * ARROW_GAP_SHARE
         // the digits centred; the arrow hangs right of them; all pushed left only when the arrow would reach the margin
         fun numberLeft(centre: Float): Float {
             val l = (centre - numberWidth / 2f).coerceAtLeast(dp(ModAodStyle.SIDE_DP))
@@ -145,14 +151,14 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
             return if (groupRight > maxRight) l - (groupRight - maxRight) else l
         }
         val numberLeft = numberLeft(cx)
-        canvas.drawText(numberText, numberLeft, baseline, text)
         val middle = baseline - digitsHeight / 2f
+        canvas.drawText(numberText, numberLeft, middle + digitsHeight / 2f * size / numberSizePx, text)
         if (hasArrow) {
             drawArrow(canvas, numberLeft + numberWidth + arrowGap, middle - arrowSize / 2f, arrowSize, value.rate, palette.value)
         }
         // the drop hangs left of the digits as the arrow hangs right; a large text size leaves no room there, then it is
         // small in the line below. Room is judged with the drift at its left end, or the drop would jump there and back
-        val dropHeight = numberSizePx * DROP_SHARE
+        val dropHeight = size * DROP_SHARE
         val dropWidth = dropHeight * DROP_WIDTH
         val beside = numberLeft(width / 2f - dp(ModAodDrift.NUMBER_DRIFT_DP)) - arrowGap - dropWidth >= dp(ModAodStyle.SIDE_DP)
         if (value.drop && beside) drawDrop(canvas, numberLeft - arrowGap - dropWidth, middle - dropHeight / 2f, dropHeight, palette.value)
