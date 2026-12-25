@@ -3,7 +3,10 @@
      «обновление» (не «опрос»), «вход» (не «сеанс»). -->
 <resources>
     <string name="mod_carelink_channel_name">Помпа</string>
-    <string name="mod_carelink_channel_description">Предупреждения: данные помпы не приходят или не сохраняются</string>
+    <string name="mod_carelink_channel_description">Важные предупреждения: данные помпы не приходят или не сохраняются, связь с помпой требует ваших действий</string>
+    <!-- the pump's old channel: service messages only -->
+    <string name="mod_carelink_other_channel_name">Помпа: прочее</string>
+    <string name="mod_carelink_other_channel_description">Служебное: обновление помощника Bluetooth, другое приложение может мешать помпе</string>
     <string name="mod_carelink_no_data_title">Данных помпы нет больше %1$d мин</string>
     <string name="mod_carelink_no_data_text">Новые данные с помпы не приходят. Проверьте, что помпа рядом с телефоном и Bluetooth включён, и откройте окно «Помпа». Активный инсулин в приложении может быть старым — смотрите на помпе.</string>
     <string name="mod_carelink_write_fail_title">Записи помпы не сохраняются</string>

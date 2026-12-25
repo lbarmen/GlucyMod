@@ -6,7 +6,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import mod.pumpbt.B2Fixtures.ZONE
 import mod.pumpbt.B2Fixtures.at
-import mod.pumpbt.B2Fixtures.ms
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,9 +27,9 @@ import tk.glucodata.mod.pumpbt.PumpNoticeResult
 import java.time.LocalDateTime
 
 /**
- * Pump signals (09.12): the quiet channel `mod_pump_notices` (low importance, no sound), one id per kind, the signal's
- * time on the notification, the texts in English and Russian, nothing shown with the channel or the app's
- * notifications off. Made-up signals only; read at 12:00 on 2026-10-15, UTC+3.
+ * Pump signals (09.12): the quiet channel at the top (build 48; no sound), one id per kind, the signal's time in the
+ * text, the newest above, the texts in English and Russian, nothing shown with the channel or the app's notifications
+ * off. Made-up signals only; read at 12:00 on 2026-10-15, UTC+3.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -62,7 +61,7 @@ class PumpNoticeNotifierTest {
         val result = PumpNoticeNotifier.show(app, notice(PumpNoticeKind.LOW_RESERVOIR, at(4, 22), units = 18.5))
         assertEquals(PumpNoticeResult.SHOWN, result)
         val channel = nm.getNotificationChannel(PumpNoticeNotifier.CHANNEL)!!
-        assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertNull(channel.sound)
         assertEquals("Pump signals", channel.name.toString())
         assertEquals(1_947_060, PumpNoticeNotifier.id(PumpNoticeKind.LOW_RESERVOIR))
@@ -70,15 +69,33 @@ class PumpNoticeNotifierTest {
         assertEquals(PumpNoticeNotifier.CHANNEL, n.channelId)
         assertEquals("Pump: low reservoir", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("18.5 U left then · at 04:22", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        assertEquals(ms(4, 22), n.`when`)
-        assertTrue(n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
-        // quiet: low priority, the channel without sound or vibration
-        @Suppress("DEPRECATION") assertEquals(Notification.PRIORITY_LOW, n.priority)
+        // the signal's time is in the text: the header shows no clock, which a lift would make wrong
+        assertFalse(n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
+        assertNull(n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+        // quiet though at the top: posted silent, the channel without sound or vibration
+        assertEquals(Notification.GROUP_ALERT_SUMMARY, n.groupAlertBehavior)
         assertFalse(channel.shouldVibrate())
         assertTrue(n.flags and Notification.FLAG_AUTO_CANCEL != 0)
         // ids of the kinds: 1 947 060-070, apart from the other notifications of the app (up to 044, from 101)
         assertEquals(1_947_070, PumpNoticeNotifier.id(PumpNoticeKind.OTHER))
         assertEquals(PumpNoticeKind.values().size, PumpNoticeKind.values().map(PumpNoticeNotifier::id).toSet().size)
+    }
+
+    @Test
+    fun ofSeveralSignalsInARowTheNewestStandsAbove() {
+        val kinds = listOf(PumpNoticeKind.LOW_RESERVOIR, PumpNoticeKind.SET_CHANGE, PumpNoticeKind.NO_DELIVERY)
+        for (k in kinds) PumpNoticeNotifier.show(app, notice(k, at(11, 0)))
+        val times = kinds.map { shown(it)!!.`when` }
+        assertTrue(times.toString(), times[0] < times[1] && times[1] < times[2])
+        // each on its own: Android does not fold them into one row
+        assertEquals(kinds.size, kinds.map { shown(it)!!.group }.toSet().size)
+    }
+
+    @Test
+    fun theOldChannelUnderTheOthersGoesWithItsChoiceKept() {
+        nm.createNotificationChannel(NotificationChannel("mod_pump_notices", "Pump signals", NotificationManager.IMPORTANCE_NONE))
+        assertEquals(PumpNoticeResult.CHANNEL_OFF, PumpNoticeNotifier.show(app, notice(PumpNoticeKind.SET_CHANGE, at(11, 0))))
+        assertNull(nm.getNotificationChannel("mod_pump_notices"))
     }
 
     @Test

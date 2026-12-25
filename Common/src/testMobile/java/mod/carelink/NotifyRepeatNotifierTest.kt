@@ -19,6 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
+import tk.glucodata.R
 import tk.glucodata.mod.carelink.CareLinkClock
 import tk.glucodata.mod.carelink.CareLinkError
 import tk.glucodata.mod.carelink.CareLinkErrorKind
@@ -28,6 +29,7 @@ import tk.glucodata.mod.carelink.CareLinkState
 import tk.glucodata.mod.carelink.CareLinkStateStore
 import tk.glucodata.mod.carelink.CareLinkStatus
 import tk.glucodata.mod.carelink.PumpSourceSwitch
+import tk.glucodata.mod.notify.ModTopNotify
 
 /**
  * JugglucoNGmod, repeat of the important pump notifications (07.12): "no pump data" and "pump records are not saved"
@@ -121,6 +123,27 @@ class NotifyRepeatNotifierTest {
         PumpSourceSwitch.set(app, false, now)
         noData(200)
         assertNull(shown(CareLinkNotifier.ID_NO_DATA))
+    }
+
+    @Test
+    fun atTheTopWithTheTimeTheCauseBegan() {
+        fun since(atMin: Long) = app.getString(R.string.mod_top_since, ModTopNotify.clock(app, now + atMin * min))
+        fun header(id: Int) = shown(id)!!.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString()
+        noData(35)
+        assertEquals(ModTopNotify.PUMP, shown(CareLinkNotifier.ID_NO_DATA)!!.channelId)
+        assertEquals("the last data", since(0), header(CareLinkNotifier.ID_NO_DATA))
+        // the source turned on again after the last data: from that moment
+        CareLinkNotifier.cancelAll(app)
+        PumpSourceSwitch.set(app, false, now + 50 * min)
+        PumpSourceSwitch.set(app, true, now + 50 * min)
+        noData(90)
+        assertEquals(since(50), header(CareLinkNotifier.ID_NO_DATA))
+        // not saved: from the first failing cycle
+        val failing = CareLinkState(CareLinkStatus.ERROR, now, now, CareLinkError(CareLinkErrorKind.WRITE, 0, "IOException"), null)
+        CareLinkNotifier.checkWrites(app, failing, now + 60 * min)
+        CareLinkNotifier.checkWrites(app, failing, now + 91 * min)
+        assertEquals(ModTopNotify.PUMP, shown(CareLinkNotifier.ID_WRITE_FAIL)!!.channelId)
+        assertEquals(since(60), header(CareLinkNotifier.ID_WRITE_FAIL))
     }
 
     @Test

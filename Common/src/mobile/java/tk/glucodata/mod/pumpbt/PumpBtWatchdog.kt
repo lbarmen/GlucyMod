@@ -19,6 +19,7 @@ import tk.glucodata.Natives
 import tk.glucodata.mod.carelink.CareLinkClock
 import tk.glucodata.mod.carelink.CareLinkNotifier
 import tk.glucodata.mod.carelink.PumpSourceSwitch
+import tk.glucodata.mod.notify.ModTopNotify
 import tk.glucodata.mod.pumpbt.ble.PumpLinkHealth
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -230,7 +231,8 @@ internal object SourceWatchdogActions : PumpBtWatchdogActions {
  * (`setExactAndAllowWhileIdle(ELAPSED_REALTIME_WAKEUP)`; without the exact-alarm right - `setAndAllowWhileIdle`; Doze
  * lets it through less often). Armed while the source is on: the starter follows [PumpBtSource.state] (enable, init,
  * disable all publish `enabled`) and an alarm with the source off removes itself. The round itself -
- * [PumpBtWatchdogRules], then [CareLinkNotifier.checkNoData] and the card reminder.
+ * [PumpBtWatchdogRules], then [CareLinkNotifier.checkNoData], the card reminder and the lift of what still hangs
+ * ([ModTopNotify.lift]).
  */
 internal object PumpBtWatchdog {
 
@@ -400,6 +402,8 @@ internal object PumpBtWatchdog {
                 PumpBtLog.w("watchdog: card reminder not shown (${t.javaClass.simpleName})")
             }
         }
+        // last: what this round has just shown or taken away needs no lift
+        ModTopNotify.lift(app, nowMs)
         return d
     }
 

@@ -417,16 +417,22 @@ class CareLinkIntakeTest {
     @Test
     fun aChannelMadeByAnOlderBuildGetsTheNewNameAndTextAndKeepsThePersonsImportance() {
         // joint review 3, N-2: the channel of build 15 and older was "CareLink" with a sign-in text
-        nm.createNotificationChannel(android.app.NotificationChannel(CareLinkNotifier.CHANNEL, "CareLink",
+        nm.createNotificationChannel(android.app.NotificationChannel(CareLinkNotifier.OTHER_CHANNEL, "CareLink",
             NotificationManager.IMPORTANCE_LOW).apply { description = "Sign in to CareLink again" })
 
         CareLinkNotifier.ensureChannel(app)
 
-        val ch = nm.getNotificationChannel(CareLinkNotifier.CHANNEL)
-        assertEquals(app.getString(tk.glucodata.R.string.mod_carelink_channel_name), ch.name.toString())
-        assertEquals(app.getString(tk.glucodata.R.string.mod_carelink_channel_description), ch.description)
-        assertEquals(NotificationManager.IMPORTANCE_LOW, ch.importance)
-        assertEquals(1, nm.notificationChannels.size)
+        val other = nm.getNotificationChannel(CareLinkNotifier.OTHER_CHANNEL)
+        assertEquals(app.getString(tk.glucodata.R.string.mod_carelink_other_channel_name), other.name.toString())
+        assertEquals(app.getString(tk.glucodata.R.string.mod_carelink_other_channel_description), other.description)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, other.importance)
+        // build 48: the warnings go on their own channel at the top, silent as the person made the old one
+        val top = nm.getNotificationChannel(CareLinkNotifier.CHANNEL)
+        assertEquals(app.getString(tk.glucodata.R.string.mod_carelink_channel_name), top.name.toString())
+        assertEquals(app.getString(tk.glucodata.R.string.mod_carelink_channel_description), top.description)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, top.importance)
+        assertNull(top.sound)
+        assertEquals(2, nm.notificationChannels.size)
     }
 
     @Test

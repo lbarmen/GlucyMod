@@ -1,6 +1,5 @@
 package tk.glucodata.mod.calreminder
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -12,16 +11,22 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import tk.glucodata.R
+import tk.glucodata.mod.notify.ModTopNotify
 
 /**
- * JugglucoNGmod, calibration reminder: the one notification (channel `mod_calreminder`). The reminder has "Later, 2 h",
+ * JugglucoNGmod, calibration reminder: the one notification (channel [CHANNEL]). The reminder has "Later, 2 h",
  * "Not today" and "Settings"; a tap opens the app and leaves it on screen, so a calibration typed within the hour turns
- * it, silently, into the result ("fine" / "difference"). It goes by itself after an hour. Nothing personal in the log.
+ * it, silently, into the result ("fine" / "difference"). It goes by itself after an hour, however often it was lifted to
+ * the top meanwhile ([ModTopNotify], build 48). Nothing personal in the log.
  * With the app's notifications or our channel off nothing is posted and nothing is counted as shown.
  */
 object CalReminderNotifier {
 
-    const val CHANNEL = "mod_calreminder"
+    const val CHANNEL = ModTopNotify.CALIBRATION
+
+    /** Before build 48; its choice is taken over and it goes. */
+    private const val OLD_CHANNEL = "mod_calreminder"
+
     internal const val ID = 1_947_101
 
     /** "Show an example": its own id, so it never replaces (or, swiped, ends) a real reminder on screen. */
@@ -81,8 +86,8 @@ object CalReminderNotifier {
         }
     }
 
-    internal fun minuteOfDay(): Int {
-        val c = Calendar.getInstance()
+    internal fun minuteOfDay(nowMs: Long = System.currentTimeMillis()): Int {
+        val c = Calendar.getInstance().apply { timeInMillis = nowMs }
         return c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
     }
 
@@ -104,8 +109,7 @@ object CalReminderNotifier {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return false
         // off: the caller notes it once (a check every 5 minutes must not fill the log)
         if (!nm.areNotificationsEnabled()) return false
-        ensureChannel(app)
-        if (nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
+        if (!ensureChannel(app) || ModTopNotify.off(app, CHANNEL)) return false
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val tap = app.packageManager.getLaunchIntentForPackage(app.packageName)?.let {
             PendingIntent.getActivity(app, id, it, flags)
@@ -115,12 +119,13 @@ object CalReminderNotifier {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setOnlyAlertOnce(true)
             .setSilent(silent)
             .setAutoCancel(false)
-            .setTimeoutAfter(CalReminderPolicy.PENDING_MS)
+        // "since" - when it was shown: the text says "now 6.2 and steady", and a lifted one must not pass for a new one
+        val now = System.currentTimeMillis()
+        ModTopNotify.onTop(app, b, CHANNEL, id, now, sinceMs = now, untilMs = now + CalReminderPolicy.PENDING_MS)
         if (id == ID) b.setDeleteIntent(PendingIntent.getBroadcast(app, ID + 3, receiverIntent(app, ACTION_GONE), flags))
         if (tap != null) b.setContentIntent(tap)
         if (buttons) {
@@ -145,14 +150,11 @@ object CalReminderNotifier {
     private fun receiverIntent(app: Context, action: String): Intent =
         Intent(app, CalReminderReceiver::class.java).setAction(action)
 
-    internal fun ensureChannel(app: Context) {
-        val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        if (nm.getNotificationChannel(CHANNEL) != null) return
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, app.getString(R.string.mod_calrem_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = app.getString(R.string.mod_calrem_channel_description) },
-        )
-    }
+    /** Creates [CHANNEL] in place of the old one, with the person's choice on it. false - could not be made. */
+    internal fun ensureChannel(app: Context): Boolean = ModTopNotify.ensureChannel(
+        app, CHANNEL, app.getString(R.string.mod_calrem_channel_name), app.getString(R.string.mod_calrem_channel_description),
+        silentByDefault = false, oldId = OLD_CHANNEL, deleteOld = true,
+    )
 }
 
 /**

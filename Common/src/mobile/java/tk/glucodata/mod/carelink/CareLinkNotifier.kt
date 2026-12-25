@@ -7,10 +7,11 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import tk.glucodata.R
+import tk.glucodata.mod.notify.ModTopNotify
 
 /**
  * JugglucoNGmod, pump data (stage 4c, 4e; part D1 - the CareLink cloud left the app): two notifications on channel
- * `mod_carelink`, both the Bluetooth pump source's ([PumpSourceSwitch]).
+ * [CHANNEL], both the Bluetooth pump source's ([PumpSourceSwitch]).
  * - "No pump data for over N min" (N - the threshold, not the age at the moment of showing: the notification is not
  *   updated, a frozen age would understate it hours later; critic of the texts 4d, B2): the newest pump data is older
  *   than the warning threshold ([CareLinkSettings.warnAfterMin], 30 min by default, at least
@@ -25,10 +26,16 @@ import tk.glucodata.R
  * cause holds ([NotifyRepeatRules]; 1 h by default, off - once as before); the time of the last showing is kept in
  * [CareLinkStateStore], so a restart of the app does not start the interval anew. The watchdog's round
  * ([watchdogRound]) checks the repeats between pump cycles.
+ * Since build 48 both stay at the top ([ModTopNotify]), "since ..." in the header in place of the clock.
  */
 object CareLinkNotifier {
 
-    const val CHANNEL = "mod_carelink"
+    /** The pump's important warnings, kept at the top ([ModTopNotify], build 48). */
+    const val CHANNEL = ModTopNotify.PUMP
+
+    /** The pump's only channel before build 48; now "Pump: other" - service messages of ordinary importance. */
+    const val OTHER_CHANNEL = "mod_carelink"
+
     internal const val ID_NO_DATA = 1_947_002
     internal const val ID_WRITE_FAIL = 1_947_003
 
@@ -101,7 +108,7 @@ object CareLinkNotifier {
                         store.writeFailShownAtMs = nowMs
                     }) return
                 val posted = post(app, ID_WRITE_FAIL, app.getString(R.string.mod_carelink_write_fail_title),
-                    app.getString(R.string.mod_carelink_write_fail_text, minutes))
+                    app.getString(R.string.mod_carelink_write_fail_text, minutes), nowMs, since)
                 if (posted != store.writeFailShown) store.writeFailShown = posted
                 if (posted) store.writeFailShownAtMs = nowMs else if (store.writeFailShownAtMs != null) store.writeFailShownAtMs = null
             }
@@ -140,8 +147,10 @@ object CareLinkNotifier {
             if (!showOrRepeat(app, ID_NO_DATA, store.noDataShown, store.noDataShownAtMs, nowMs, settings) {
                     store.noDataShownAtMs = nowMs
                 }) return
+            // "since": the newest data, or the source turned on after it - without the margin, a real moment
+            val since = listOfNotNull(state.lastDataAtMs, PumpSourceSwitch.onSinceMs(app)).maxOrNull()
             val posted = post(app, ID_NO_DATA, app.getString(R.string.mod_carelink_no_data_title, warnMin),
-                app.getString(R.string.mod_carelink_no_data_text))
+                app.getString(R.string.mod_carelink_no_data_text), nowMs, since)
             if (posted != store.noDataShown) store.noDataShown = posted
             if (posted) store.noDataShownAtMs = nowMs else if (store.noDataShownAtMs != null) store.noDataShownAtMs = null
         } else {
@@ -227,16 +236,16 @@ object CareLinkNotifier {
         }
     }
 
-    /** false - not shown (notifications off for the app, our channel off, or refused). */
-    private fun post(app: Context, id: Int, title: String, text: String): Boolean {
+    /** [sinceMs] - when the cause began. false - not shown (notifications off for the app, our channel off, or refused). */
+    private fun post(app: Context, id: Int, title: String, text: String, nowMs: Long, sinceMs: Long?): Boolean {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.areNotificationsEnabled()) {
             CareLinkLog.i("notification not shown: notifications are off")
             return false
         }
-        ensureChannel(app)
+        if (!ensureChannel(app)) return false // logged there; the next check tries again
         if (channelOff(app)) {
-            CareLinkLog.i("notification not shown: the CareLink channel is off")
+            CareLinkLog.i("notification not shown: the pump channel is off")
             return false
         }
         val tap = tapIntent(app)?.let {
@@ -247,10 +256,10 @@ object CareLinkNotifier {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .apply { if (tap != null) setContentIntent(tap) }
+            .let { ModTopNotify.onTop(app, it, CHANNEL, id, nowMs, sinceMs) }
             .build()
         return try {
             nm.notify(id, n)
@@ -268,11 +277,12 @@ object CareLinkNotifier {
 
     /**
      * The person turned channel [CHANNEL] off in the system (critic 4d, N6): Android then drops our notifications
-     * silently. false when the channel is not made yet (it is made on and so not off).
+     * silently. Not made yet (right after the update to build 48) - as its old channel, whose choice it will take over;
+     * false when there is neither (it is made on and so not off).
      */
     internal fun channelOff(context: Context): Boolean {
         val nm = context.applicationContext.getSystemService(NotificationManager::class.java) ?: return false
-        return nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+        return ModTopNotify.off(context, if (nm.getNotificationChannel(CHANNEL) != null) CHANNEL else OTHER_CHANNEL)
     }
 
     /**
@@ -291,20 +301,46 @@ object CareLinkNotifier {
     }
 
     /**
-     * Creates channel [CHANNEL] if it is not there. Internal for the pump window: its "sound and vibration"
-     * button opens the channel's system screen, which needs the channel to exist first (critic of the joints, N4).
+     * Creates channel [CHANNEL] if it is not there, with the person's choice on the old one ([ModTopNotify.taken]).
+     * Internal for the pump window: its "sound and vibration" button opens the channel's system screen, which needs the
+     * channel to exist first (critic of the joints, N4). An old channel is renamed at the same moment, or the phone's
+     * settings would show two channels called "Pump". false - could not be made.
      */
-    internal fun ensureChannel(context: Context) {
+    internal fun ensureChannel(context: Context): Boolean {
         val app = context.applicationContext
+        val made = topChannel(app)
+        if (app.getSystemService(NotificationManager::class.java)?.getNotificationChannel(OTHER_CHANNEL) != null) otherChannel(app)
+        return made
+    }
+
+    /**
+     * Creates [OTHER_CHANNEL] if it is not there, for the service messages. [CHANNEL] first: it takes over the person's
+     * choice on the pump's old channel, and must not take one made later on "Pump: other".
+     */
+    internal fun ensureOtherChannel(context: Context) {
+        val app = context.applicationContext
+        topChannel(app)
+        otherChannel(app)
+    }
+
+    /** The person turned [OTHER_CHANNEL] off in the system; false when it is not made yet. */
+    internal fun otherChannelOff(context: Context): Boolean = ModTopNotify.off(context, OTHER_CHANNEL)
+
+    private fun topChannel(app: Context): Boolean = ModTopNotify.ensureChannel(
+        app, CHANNEL, app.getString(R.string.mod_carelink_channel_name), app.getString(R.string.mod_carelink_channel_description),
+        silentByDefault = false, oldId = OTHER_CHANNEL, deleteOld = false,
+    )
+
+    private fun otherChannel(app: Context) {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        val name = app.getString(R.string.mod_carelink_channel_name)
-        val description = app.getString(R.string.mod_carelink_channel_description)
-        val existing = nm.getNotificationChannel(CHANNEL)
-        // a channel made by an older build keeps the cloud's name and text: made again with the same id, Android takes
+        val name = app.getString(R.string.mod_carelink_other_channel_name)
+        val description = app.getString(R.string.mod_carelink_other_channel_description)
+        val existing = nm.getNotificationChannel(OTHER_CHANNEL)
+        // a channel made by an older build keeps the old name and text: made again with the same id, Android takes
         // the new name and description and keeps the person's importance and sound (joint review 3, N-2)
         if (existing != null && existing.name?.toString() == name && existing.description == description) return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT).apply { this.description = description },
+            NotificationChannel(OTHER_CHANNEL, name, NotificationManager.IMPORTANCE_DEFAULT).apply { this.description = description },
         )
     }
 }

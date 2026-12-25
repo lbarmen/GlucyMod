@@ -1,24 +1,29 @@
 package tk.glucodata.mod.pumpbt
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import tk.glucodata.R
+import tk.glucodata.mod.notify.ModTopNotify
 
 /**
  * JugglucoNGmod, pump signals (09.12): the quiet notifications of what the pump announced ([PumpNoticeRules]) on their
- * own channel [CHANNEL] with low importance - no sound, no vibration, no pop-up, seen in the shade: the pump sounds by
- * itself. One id per [PumpNoticeKind] from [ID_BASE] (1 947 060-070; the others' ids: 1 947 000-003, 010-, 020, 040-045,
- * 101-102); a newer signal of the same kind replaces the shown one. The time of the notification is the signal's. A
- * tap opens the pump window (the `mod` build), else the app. No repeats. Nothing personal goes to the link journal; the
- * text shows units left and days since the set change as the pump gave them. Never throws.
+ * own channel [CHANNEL] - no sound, no vibration, no pop-up, seen in the shade (since build 48 at its top, among the
+ * ordinary ones - [ModTopNotify]): the pump sounds by itself. One id per [PumpNoticeKind] from [ID_BASE] (1 947 060-070;
+ * the others' ids: 1 947 000-003, 010-, 020, 040-045, 101-102); a newer signal of the same kind replaces the shown one.
+ * The signal's time is in the text; the notification's own is when it was shown and only keeps its place. A tap opens
+ * the pump window (the `mod` build), else the app. No repeats. Nothing personal goes to the link journal; the text shows
+ * units left and days since the set change as the pump gave them. Never throws.
  */
 internal object PumpNoticeNotifier {
 
-    internal const val CHANNEL = "mod_pump_notices"
+    internal const val CHANNEL = ModTopNotify.NOTICES
+
+    /** Before build 48: low importance, under everything; its choice is taken over and it goes. */
+    private const val OLD_CHANNEL = "mod_pump_notices"
+
     internal const val ID_BASE = 1_947_060
 
     fun id(kind: PumpNoticeKind): Int = ID_BASE + kind.ordinal
@@ -31,7 +36,7 @@ internal object PumpNoticeNotifier {
             nm == null -> PumpNoticeResult.FAILED
             !nm.areNotificationsEnabled() -> PumpNoticeResult.NOTIFICATIONS_OFF
             !ensureChannel(app) -> PumpNoticeResult.FAILED
-            nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE -> PumpNoticeResult.CHANNEL_OFF
+            ModTopNotify.off(app, CHANNEL) -> PumpNoticeResult.CHANNEL_OFF
             else -> post(app, nm, notice)
         }
     } catch (t: Throwable) {
@@ -82,12 +87,10 @@ internal object PumpNoticeNotifier {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSilent(true)
-            .setWhen(notice.whenMs)
-            .setShowWhen(true)
             .setAutoCancel(true)
             .apply { if (tap != null) setContentIntent(tap) }
+            .let { ModTopNotify.onTop(app, it, CHANNEL, id, nextWhen(System.currentTimeMillis()), sinceMs = null) }
             .build()
         return try {
             nm.notify(id, n)
@@ -99,32 +102,25 @@ internal object PumpNoticeNotifier {
     }
 
     /**
-     * Creates [CHANNEL] (low importance, silent) if it is not there or has an older name or text; made again with the
-     * same id, Android keeps the person's importance. false - could not be made.
+     * The signals of one cycle are posted oldest first, within a moment: each gets a later time than the one before, so
+     * that the newest stands above. More than a second ahead of the clock - the clock went back, not the same cycle.
      */
-    internal fun ensureChannel(context: Context): Boolean = try {
+    @Synchronized
+    private fun nextWhen(nowMs: Long): Long {
+        lastWhenMs = if (nowMs <= lastWhenMs && lastWhenMs - nowMs < 1_000L) lastWhenMs + 1L else nowMs
+        return lastWhenMs
+    }
+
+    private var lastWhenMs = 0L
+
+    /** Creates [CHANNEL] (silent, at the top - [ModTopNotify]) in place of the old one. false - could not be made. */
+    internal fun ensureChannel(context: Context): Boolean {
         val app = context.applicationContext
-        val nm = app.getSystemService(NotificationManager::class.java)
-        if (nm == null) {
-            false
-        } else {
-            val name = app.getString(R.string.mod_pumpbt_notice_channel_name)
-            val description = app.getString(R.string.mod_pumpbt_notice_channel_description)
-            val existing = nm.getNotificationChannel(CHANNEL)
-            if (existing == null || existing.name?.toString() != name || existing.description != description) {
-                nm.createNotificationChannel(
-                    NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_LOW).apply {
-                        this.description = description
-                        enableVibration(false)
-                        setSound(null, null)
-                    },
-                )
-            }
-            true
-        }
-    } catch (t: Throwable) {
-        PumpBtLog.w("pump notice channel not made (${t.javaClass.simpleName})")
-        false
+        return ModTopNotify.ensureChannel(
+            app, CHANNEL, app.getString(R.string.mod_pumpbt_notice_channel_name),
+            app.getString(R.string.mod_pumpbt_notice_channel_description),
+            silentByDefault = true, oldId = OLD_CHANNEL, deleteOld = true,
+        )
     }
 
     /** The pump window when this build has it (the `mod` manifest), else the app's main window. */
