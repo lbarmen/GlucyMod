@@ -73,7 +73,7 @@ jobs:
   test-build:
     name: mod test build (one-time key, -mod0)
     if: >-
-      github.repository == 'lbarmen/JugglucoNGmod' &&
+      github.repository_id == '1458065292' &&
       (github.event_name == 'push' || inputs.release == '0')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
@@ -177,7 +177,7 @@ jobs:
   candidate-precheck:
     name: mod candidate precheck (inputs, branches, no new upstream code)
     if: >-
-      github.repository == 'lbarmen/JugglucoNGmod' && github.event_name == 'workflow_dispatch' &&
+      github.repository_id == '1458065292' && github.event_name == 'workflow_dispatch' &&
       inputs.release != '0'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
