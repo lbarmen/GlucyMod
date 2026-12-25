@@ -610,7 +610,7 @@ internal object ModBtHelper {
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .apply { if (tap != null) setContentIntent(tap) }
-            .apply { if (important) ModTopNotify.onTop(app, this, CareLinkNotifier.CHANNEL, id, now, sinceMs = now) }
+            .apply { if (important) ModTopNotify.onTop(app, this, CareLinkNotifier.CHANNEL, id, now, sinceMs = null, shownMs = now) }
             .build()
         return try {
             nm.notify(id, n)
@@ -1240,7 +1240,7 @@ internal object ModBtHelper {
     private fun autoSkipped(app: Context, mode: Mode, auto: Auto, nowMs: Long) {
         ModBtHelperRules.failOf(auto)?.let { fail ->
             lastAuto(app, LastAuto(nowMs, mode, null, fail))
-            failNotice(app, fail, nowMs)
+            if (mode != Mode.FRONT) failNotice(app, fail, nowMs)
         }
     }
 
@@ -1328,11 +1328,14 @@ internal object ModBtHelper {
         }
     }
 
-    /** An automatic cycle ended with [verdict]: its line on the page and, when it did not work, the notice. [io]. */
+    /**
+     * An automatic cycle ended with [verdict]: its line on the page and, when it did not work, the notice; for a server in
+     * front [PumpFrontCall] calls the person right after it and says what to do - not two sounds for one thing. [io].
+     */
     private fun autoFinished(app: Context, mode: Mode, verdict: Verdict, nowMs: Long) {
         val fail = ModBtHelperRules.failOf(verdict)
         lastAuto(app, LastAuto(nowMs, mode, verdict, fail))
-        if (fail != null) failNotice(app, fail, nowMs)
+        if (fail != null && mode != Mode.FRONT) failNotice(app, fail, nowMs)
     }
 
     private fun lastAuto(app: Context, l: LastAuto) {
@@ -1362,6 +1365,20 @@ internal object ModBtHelper {
     fun appUpdated(context: Context) {
         val app = context.applicationContext
         io.execute { runCatching { writeFile(app) { frontForgotten(it) } } }
+    }
+
+    /**
+     * [PumpFrontCall]: a case begins - no restart of an earlier one counts in it (one closed by the source's switch or by
+     * "call the pump anyway" keeps its count: the link did not judge its end). Background thread, never throws.
+     */
+    fun frontBegins(context: Context) {
+        val app = context.applicationContext
+        try {
+            val f = readFile(app)
+            if (listOf(K_FRONT_TRIES, K_FRONT_FAILED, K_FRONT_AT, K_FRONT_AWAIT).any { f.has(it) }) writeFile(app) { frontForgotten(it) }
+        } catch (t: Throwable) {
+            PumpBtLog.w("helper: the last case's count not forgotten (${t.javaClass.simpleName})")
+        }
     }
 
     /** The count of restarts for a server in front, and what goes with it, out of the state file's object [o]. */

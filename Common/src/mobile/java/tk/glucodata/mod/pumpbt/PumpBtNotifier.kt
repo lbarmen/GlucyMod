@@ -163,12 +163,16 @@ internal object PumpBtNotifier {
         val (title, text) = when {
             look.restarting -> R.string.mod_pumpbt_notify_front_restarting_title to R.string.mod_pumpbt_notify_front_restarting_text
             look.notHelped -> R.string.mod_pumpbt_notify_front_failed_title to frontFailedText(look)
+            look.pairing -> R.string.mod_pumpbt_notify_front_title to
+                if (look.canRestart) R.string.mod_pumpbt_notify_front_pairing_text else R.string.mod_pumpbt_front_pairing
             else -> R.string.mod_pumpbt_notify_front_title to R.string.mod_pumpbt_notify_front_text
         }
         // first: the collapsed notification shows only the beginning
         val pause = pausedUntilMs?.takeIf { !look.restarting }
             ?.let { app.getString(R.string.mod_pumpbt_notify_front_paused, ModTopNotify.clock(app, it)) + " " }.orEmpty()
-        return app.getString(title) to pause + app.getString(text)
+        // the other texts with a button name it themselves
+        val press = if (look.canRestart && text == R.string.mod_pumpbt_notify_front_text) app.getString(R.string.mod_pumpbt_notify_front_press) + " " else ""
+        return app.getString(title) to pause + press + app.getString(text)
     }
 
     /** What to do when the restarts did not help (the notification and the window's card). */
@@ -191,7 +195,7 @@ internal object PumpBtNotifier {
     /**
      * false - not shown (notifications off for the app, our channel off, or refused). [urgent] kinds - on
      * [URGENT_CHANNEL] when it is on, else on the pump channel; [sinceMs] - when it happened, null - not known (then
-     * the time it is shown). [change] - what this one has of its own, last.
+     * the time it is told, without "since": nobody may take it for the time of the bolus). [change] - what this one has of its own, last.
      */
     private fun post(
         app: Context, kind: PumpBtAlertKind, title: String, text: String, types: List<Int>?, sinceMs: Long?,
@@ -235,7 +239,7 @@ internal object PumpBtNotifier {
             .setAutoCancel(true)
             .apply { if (tap != null) setContentIntent(tap) }
             .apply { if (!types.isNullOrEmpty()) addExtras(Bundle().apply { putIntArray(EXTRA_TYPES, types.toIntArray()) }) }
-            .apply { if (!other) ModTopNotify.onTop(app, this, channel, id, nowMs, sinceMs ?: nowMs) }
+            .apply { if (!other) ModTopNotify.onTop(app, this, channel, id, nowMs, sinceMs, shownMs = nowMs.takeIf { sinceMs == null }) }
             .apply(change)
             .build()
         return try {

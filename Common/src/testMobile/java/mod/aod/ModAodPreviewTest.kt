@@ -447,6 +447,28 @@ class ModAodPreviewTest {
     }
 
     @Test
+    fun theSignIsWholeBelowTheLineAtEveryMinutesDrift() {
+        // no chart below it, no fresh glucose, the largest text, the block at every place of the drift against burn-in
+        val plot = ModAodPlot.plot(emptyList(), now, mmol.low, mmol.high, true, emptyList())
+        val red = { c: Int -> Color.alpha(c) > 200 && Color.red(c) > 200 && Color.green(c) < 120 && Color.blue(c) < 120 }
+        for (scale in listOf(1f, 5f, 6f)) {
+            val heights = HashSet<Int>()
+            for (minute in 0L until 90L step 3) for (alert in listOf(true, false)) {
+                val bmp = ModAodPainter(dm.density, dm.scaledDensity).blockBitmap(
+                    dm.widthPixels, 22f * 2f * dm.density * scale, 0, ModAodPainter.Value(null, Float.NaN, "Помпа", null, alert, false),
+                    plot, true, ModAodStyle.ON_BLACK, zoneColor(mmol, ModAodStyle.ON_BLACK), zone, true, ru, minute = minute,
+                )
+                heights += bmp.height
+                if (!alert) continue
+                val sign = box(bmp, 0 until bmp.height, red) ?: throw AssertionError("text $scale, minute $minute: no mark")
+                assertTrue("text $scale, minute $minute: cut at the bottom ($sign of ${bmp.height})", sign.bottom < bmp.height)
+                assertTrue("text $scale, minute $minute: not round ($sign)", abs(sign.width() - sign.height()) <= 2)
+            }
+            assertEquals("text $scale: one height at every minute, with the mark and without", 1, heights.size)
+        }
+    }
+
+    @Test
     fun pictures() {
         val dir = System.getenv("MOD_AOD_PREVIEW_DIR")?.takeIf { it.isNotBlank() }?.let { File(it) } ?: return
         dir.mkdirs()

@@ -3,7 +3,7 @@
      «обновление» (не «опрос»), «вход» (не «сеанс»). -->
 <resources>
     <string name="mod_carelink_channel_name">Помпа</string>
-    <string name="mod_carelink_channel_description">Важные предупреждения: данные помпы не приходят или не сохраняются, связь с помпой требует ваших действий</string>
+    <string name="mod_carelink_channel_description">Предупреждения: нет данных помпы, болюс не прочитан, телефон забыл помпу, Bluetooth выключен</string>
     <!-- the pump's old channel: service messages only -->
     <string name="mod_carelink_other_channel_name">Помпа: прочее</string>
     <string name="mod_carelink_other_channel_description">Служебное: обновление помощника Bluetooth, другое приложение может мешать помпе</string>

@@ -44,6 +44,12 @@ internal data class FrontLook(
     val restarting: Boolean = false,
     /** OMRON connect is installed: named as the likely one. */
     val omron: Boolean = false,
+    /** A pairing is under way: it goes on after the restart. */
+    val pairing: Boolean = false,
+    /** Nobody is called, the helper restarts Bluetooth in a moment: the window says just that. */
+    val byItself: Boolean = false,
+    /** Nobody is called, the pump is connected and works: no card in the window either. */
+    val pumpWorks: Boolean = false,
 )
 
 /** Everything [PumpFrontRules.decide] looks at. */
@@ -53,6 +59,7 @@ internal data class FrontFacts(
     val front: Boolean,
     val bondLost: Boolean,
     val pairing: Boolean,
+    /** Connected to our server, or gone a moment ago and what lies in front not looked at again yet. */
     val pumpPresent: Boolean,
     val helper: FrontHelper,
     /** How long the server has been in front with the pump away, in this process. */
@@ -67,6 +74,12 @@ internal object PumpFrontRules {
 
     /** The round while a case lasts, and how often the call sounds. */
     const val TICK_MS = 60_000L
+
+    /**
+     * The round while nobody is called and nothing is about to come: the pump works (for hours, perhaps), or the pairing
+     * is lost (all night). The link tells when either ends; this one is only in case that is missed.
+     */
+    const val SLOW_TICK_MS = 5 * 60_000L
 
     /** A round a little early still sounds; two rounds from different places never both do. */
     const val RING_MIN_MS = 50_000L
@@ -96,7 +109,10 @@ internal object PumpFrontRules {
          */
         NOT_JUDGED,
 
-        /** The pump is connected and works: the helper does not break that, it restarts when the pump leaves. */
+        /**
+         * The pump is connected and works: nobody is told to break that. Nor could the call end by itself then - our
+         * server's place is not looked at again while the pump is there. When it leaves, the helper or the person.
+         */
         WAIT_PUMP,
 
         /** The helper restarts Bluetooth at the next check. */
@@ -120,28 +136,31 @@ internal object PumpFrontRules {
     /** Whom to call. In doubt - the person. */
     fun decide(f: FrontFacts): Decision = when {
         !f.sourceOn -> Decision(State.SOURCE_OFF)
-        f.bondLost -> Decision(State.BOND_LOST)
+        // paired anew after a loss: the pairing would fail the same way, so it is called for like a first one
+        f.bondLost && !f.pairing -> Decision(State.BOND_LOST)
         // before "nothing in front": our own restart takes the front away for a moment
         f.helper.restarting -> Decision(State.RESTARTING)
         !f.front -> Decision(State.NOT_JUDGED)
+        f.pumpPresent -> Decision(State.WAIT_PUMP)
         f.pairing -> Decision(State.CALL, Why.PAIRING)
         !f.helper.installed -> Decision(State.CALL, Why.NO_HELPER)
         !f.helper.on -> Decision(State.CALL, Why.HELPER_OFF)
         f.helper.failed -> Decision(State.CALL, Why.FAILED)
         f.helper.tries >= ModBtHelperRules.HELPER_TRIES -> Decision(State.CALL, Why.NOT_HELPED)
-        f.pumpPresent -> Decision(State.WAIT_PUMP)
         f.waitedMs >= WAIT_LIMIT_MS -> Decision(State.CALL, Why.WAITED)
         else -> Decision(State.WAIT_HELPER)
     }
 
     /**
-     * What the call says. The button restarts Bluetooth whenever the helper is there, also with its automatic restart
-     * switched off (that is the person's own press); not after a restart that did not work at all.
+     * What the call of [d] says, or the window when nobody is called. The button restarts Bluetooth whenever the helper
+     * is there, also with its automatic restart switched off (that is the person's own press); not after a restart that
+     * did not work at all.
      */
-    fun look(h: FrontHelper, omron: Boolean): FrontLook {
+    fun look(d: Decision, h: FrontHelper, omron: Boolean): FrontLook {
         val can = h.installed && !h.failed
         return FrontLook(
             notHelped = can && h.tries >= ModBtHelperRules.HELPER_TRIES, canRestart = can, restarting = h.restarting, omron = omron,
+            pairing = d.why == Why.PAIRING, byItself = d.state == State.WAIT_HELPER, pumpWorks = d.state == State.WAIT_PUMP,
         )
     }
 
@@ -183,16 +202,26 @@ internal object PumpFrontCall {
 
     private const val WAKE_TAG = "JugglucoNGmod:front"
 
-    /** A round keeps the phone awake this long: the re-check opens our server anew and is answered in between. */
-    private const val WAKE_MS = 10_000L
+    /**
+     * A round keeps the phone awake this long: the re-check opens our server anew, is answered in a part of a second, and
+     * [AFTER_RECHECK_MS] later the call is decided and sounds. The helper's restart holds the phone by itself.
+     */
+    private const val WAKE_MS = 5_000L
 
     /** A round decides this much later than it asked for the re-check: no ring for a cause that has just gone. */
     internal const val AFTER_RECHECK_MS = 2_000L
+
+    /**
+     * The pump has just left: what lies in front may have gone hours ago - our server's place was not looked at while it
+     * was there. The link looks now ([PumpLinkRules.FRONT_PUMP_LEFT_MS]); not answered by then - decided without it.
+     */
+    internal const val AFTER_PUMP_LEFT_MS = PumpLinkRules.FRONT_PUMP_LEFT_MS + AFTER_RECHECK_MS
 
     // tests put their own
     @Volatile internal var elapsed: () -> Long = { SystemClock.elapsedRealtime() }
     @Volatile internal var helper: (Context) -> FrontHelper = { ModBtHelper.frontHelper(it) }
     @Volatile internal var restart: (Context) -> Boolean = { ModBtHelper.restartAsked(it) }
+    @Volatile internal var begins: (Context) -> Unit = { ModBtHelper.frontBegins(it) }
     @Volatile internal var pumpPresent: () -> Boolean = { PumpBtSource.pumpPresent }
 
     /** The person is being called: the notification, also while its sound is paused ([PumpHands]). */
@@ -209,12 +238,17 @@ internal object PumpFrontCall {
 
     /** elapsedRealtime of the alarm set in this process; null - none. Under [alarmLock]: the receiver sets it too. */
     private var armedFor: Long? = null
+    private var armedSlow = false
     private val alarmLock = Any()
     private var wake: PowerManager.WakeLock? = null
 
     // the worker's thread
     /** Since when (elapsedRealtime) the server is in front with the pump away; null - it is not so. */
     private var waitingFrom: Long? = null
+    /** The pump was there at the last look. */
+    private var pumpWas = false
+    /** It has just left: until then (elapsedRealtime) the link's look at our server's place is waited for; null - not. */
+    private var lookUntil: Long? = null
     /** What the last silent or sounding post showed; null - nothing shown since it was last taken away. */
     private var posted: Posted? = null
     private var postedAt = 0L
@@ -234,7 +268,12 @@ internal object PumpFrontCall {
 
     /** The link judged where our services stand: [foreign] - behind another app's; else the case is over. */
     fun judged(context: Context, foreign: Boolean) {
-        if (foreign) check(context) else ended(context, "our services are the first")
+        if (!foreign) return ended(context, "our services are the first")
+        val app = context.applicationContext
+        onWorker {
+            lookUntil = null
+            round(app)
+        }
     }
 
     /** The case is over for another reason than the source's switch ([why] - for the journal). */
@@ -296,6 +335,8 @@ internal object PumpFrontCall {
         val now = CareLinkClock.now()
         if (!p.contains(K_SINCE)) {
             if (!front || !on) return quiet(app)
+            // before the helper is asked: a case closed by the source's switch or by "call the pump anyway" left its count
+            begins(app)
             p.edit().putLong(K_SINCE, now).remove(K_RINGS).remove(K_PAUSED).commit()
             journal(app, "front: another app's Bluetooth server is in front of ours - the case begins")
         }
@@ -306,13 +347,17 @@ internal object PumpFrontCall {
             PumpBtLog.w("helper not looked up for the pump call (${t.javaClass.simpleName})")
             FrontHelper()
         }
-        val present = pumpPresent()
+        val there = pumpPresent()
+        val present = there || justLeft(app, there, front)
         val facts = FrontFacts(
             sourceOn = on, front = front, bondLost = source.bondLost, pairing = PumpBtWindow.pairing(source.link),
             pumpPresent = present, helper = h, waitedMs = waited(front, present, h.restarting),
         )
         val d = PumpFrontRules.decide(facts)
-        val look = PumpFrontRules.look(h, PumpLinkRules.OMRON_CONNECT in source.foreignApps)
+        val look = PumpFrontRules.look(d, h, PumpLinkRules.OMRON_CONNECT in source.foreignApps).let {
+            // a restart nobody was called for: the window goes on saying that it is done by itself
+            if (d.state == PumpFrontRules.State.RESTARTING) it.copy(byItself = _look.value.byItself) else it
+        }
         _look.value = look
         if (d.state == PumpFrontRules.State.SOURCE_OFF) return end(app, p, "the pump is switched off in the app")
         tell(app, d)
@@ -333,11 +378,34 @@ internal object PumpFrontCall {
                 hide(app)
                 disarm(app)
             }
+            PumpFrontRules.State.WAIT_PUMP, PumpFrontRules.State.BOND_LOST -> {
+                hide(app)
+                arm(app, slow = lookUntil == null)
+            }
             else -> {
                 hide(app)
                 arm(app)
             }
         }
+    }
+
+    /**
+     * The pump [there] a moment ago is gone and another app's server was [front] of ours before: true until the link has
+     * looked again ([judged]) or [AFTER_PUMP_LEFT_MS] passed. The phone is kept awake for it.
+     */
+    private fun justLeft(app: Context, there: Boolean, front: Boolean): Boolean {
+        val e = elapsed()
+        if (there || !front) {
+            lookUntil = null
+        } else if (pumpWas) {
+            hold(app)
+            lookUntil = e + AFTER_PUMP_LEFT_MS
+            main.postDelayed({ check(app) }, AFTER_PUMP_LEFT_MS)
+        } else if (lookUntil?.let { e < it } == false) {
+            lookUntil = null
+        }
+        pumpWas = there
+        return lookUntil != null
     }
 
     /** How long the server has been in front with the pump away; our own restart in between does not begin it anew. */
@@ -389,7 +457,7 @@ internal object PumpFrontCall {
     private fun tell(app: Context, d: PumpFrontRules.Decision) {
         val line = when (d.state) {
             PumpFrontRules.State.CALL -> "front: calling the person - ${d.why?.line}"
-            PumpFrontRules.State.WAIT_PUMP -> "front: the pump is connected - Bluetooth is restarted when it leaves, the person is not called"
+            PumpFrontRules.State.WAIT_PUMP -> "front: the pump is connected and works - nobody is called, looked at again when it leaves"
             PumpFrontRules.State.WAIT_HELPER -> "front: the helper restarts Bluetooth by itself, the person is not called"
             PumpFrontRules.State.BOND_LOST -> "front: the pairing is lost - its own notification says what to do"
             else -> return
@@ -436,13 +504,18 @@ internal object PumpFrontCall {
 
     // MARK: - The alarm
 
-    /** The next round in [PumpFrontRules.TICK_MS]; one already set for sooner stays, unless [force]. */
-    private fun arm(app: Context, force: Boolean = false) = synchronized(alarmLock) {
+    /**
+     * The next round in [PumpFrontRules.TICK_MS], [slow] - in [PumpFrontRules.SLOW_TICK_MS]; one already set at the same
+     * pace stays, unless [force].
+     */
+    private fun arm(app: Context, force: Boolean = false, slow: Boolean = false) = synchronized(alarmLock) {
         val now = elapsed()
-        val kept = armedFor?.takeIf { !force && it > now && it - now <= PumpFrontRules.TICK_MS }
+        val pace = if (slow) PumpFrontRules.SLOW_TICK_MS else PumpFrontRules.TICK_MS
+        val kept = armedFor?.takeIf { !force && slow == armedSlow && it > now && it - now <= pace }
         if (kept == null) {
-            val at = now + PumpFrontRules.TICK_MS
+            val at = now + pace
             armedFor = if (setAlarm(app, at)) at else null
+            armedSlow = slow
         }
     }
 
@@ -494,7 +567,7 @@ internal object PumpFrontCall {
         flags or PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun hold(app: Context) {
+    private fun hold(app: Context) = synchronized(alarmLock) {
         try {
             val w = wake ?: (app.getSystemService(Context.POWER_SERVICE) as? PowerManager)
                 ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_TAG)
@@ -504,6 +577,7 @@ internal object PumpFrontCall {
         } catch (t: Throwable) {
             PumpBtLog.w("pump call: no wake lock (${t.javaClass.simpleName})")
         }
+        Unit
     }
 
     /** What was asked of the worker is done (tests; not from the worker). */
@@ -517,15 +591,21 @@ internal object PumpFrontCall {
         elapsed = { SystemClock.elapsedRealtime() }
         helper = { ModBtHelper.frontHelper(it) }
         restart = { ModBtHelper.restartAsked(it) }
+        begins = { ModBtHelper.frontBegins(it) }
         pumpPresent = { PumpBtSource.pumpPresent }
         calling = false
         waitingFrom = null
+        pumpWas = false
+        lookUntil = null
         posted = null
         postedAt = 0L
         told = null
         notShownTold = false
         wake = null
-        synchronized(alarmLock) { armedFor = null }
+        synchronized(alarmLock) {
+            armedFor = null
+            armedSlow = false
+        }
         _look.value = FrontLook()
     }
 }

@@ -291,7 +291,11 @@ private fun MainWindow(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // the urgent things first: they are what to do now
-            if (PumpBtWindow.frontCard(source)) ForeignServerCard(actions)
+            val front by PumpFrontCall.look.collectAsStateWithLifecycle()
+            if (PumpBtWindow.frontCard(source, front)) {
+                // build 48: nothing to do while the helper does it
+                if (front.byItself) NoticeCard(stringResource(R.string.mod_pumpbt_front_by_itself)) else ForeignServerCard(front, actions)
+            }
             if (PumpBtWindow.pairAgainShown(source)) {
                 PairingAgainCard(state, source, actions)
             } else if (PumpBtWindow.bondAdvice(source)) {
@@ -313,7 +317,7 @@ private fun MainWindow(
             if (source.enabled && !source.sensorBluetooth) NoticeCard(stringResource(R.string.mod_pumpbt_sensor_bluetooth_off))
             if (source.memoryLoadFailed) NoticeCard(stringResource(R.string.mod_pumpbt_memory_load_failed))
             // the urgent card already names the deep sleeping apps (build 19)
-            if (PumpBtWindow.foreignAppHint(source) && !PumpBtWindow.frontCard(source)) {
+            if (PumpBtWindow.foreignAppHint(source) && !PumpBtWindow.frontCard(source, front)) {
                 NoticeCard(stringResource(R.string.mod_pumpbt_foreign_app_hint))
             }
             for (w in PumpBtWindow.warnings(source.warnings)) NoticeCard(warningText(w))
@@ -730,9 +734,8 @@ private fun UrgentButton(text: String, onClick: () -> Unit, enabled: Boolean = t
  * it is there, and after restarts that did not help the other app has to be stopped first.
  */
 @Composable
-private fun ForeignServerCard(actions: PumpBtScreenActions) {
+private fun ForeignServerCard(look: FrontLook, actions: PumpBtScreenActions) {
     var ask by rememberSaveable { mutableStateOf(false) }
-    val look by PumpFrontCall.look.collectAsStateWithLifecycle()
     val context = LocalContext.current
     UrgentCard(stringResource(if (look.notHelped) R.string.mod_pumpbt_front_failed_title else R.string.mod_pumpbt_front_title)) {
         Text(

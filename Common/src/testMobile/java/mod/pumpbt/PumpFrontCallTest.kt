@@ -42,6 +42,7 @@ import tk.glucodata.mod.pumpbt.PumpBtLinkState
 import tk.glucodata.mod.pumpbt.PumpBtNotifier
 import tk.glucodata.mod.pumpbt.PumpBtSource
 import tk.glucodata.mod.pumpbt.PumpBtStage
+import tk.glucodata.mod.pumpbt.PumpBtWindow
 import tk.glucodata.mod.pumpbt.PumpFrontCall
 import tk.glucodata.mod.pumpbt.PumpFrontCallReceiver
 import tk.glucodata.mod.pumpbt.PumpHands
@@ -73,6 +74,7 @@ class PumpFrontCallTest {
     private var present = false
     private var helper = FrontHelper(installed = false)
     private var restarts = 0
+    private var begun = 0
 
     private val ready = FrontHelper(installed = true)
     private val front = PumpBtFront(sinceMs = 1_000L, ourHandle = 161, firstAppHandle = 134)
@@ -105,6 +107,7 @@ class PumpFrontCallTest {
         PumpFrontCall.elapsed = { elapsed }
         PumpFrontCall.helper = { helper }
         PumpFrontCall.pumpPresent = { present }
+        PumpFrontCall.begins = { begun++ }
         PumpFrontCall.restart = {
             restarts++
             helper = helper.copy(restarting = true)
@@ -154,6 +157,12 @@ class PumpFrontCallTest {
         settle()
     }
 
+    /** The main thread's delayed messages of [ms] come due (the made-up clocks stand). */
+    private fun main(ms: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        settle()
+    }
+
     private val shown: Notification?
         get() = nm.activeNotifications.firstOrNull { it.id == PumpBtNotifier.id(PumpBtAlertKind.FOREIGN_SERVER) }?.notification
     private val title get() = shown?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()
@@ -174,7 +183,7 @@ class PumpFrontCallTest {
         assertTrue(sounds(shown!!))
         assertEquals("a tap leaves it there", 0, shown!!.flags and Notification.FLAG_AUTO_CANCEL)
         assertTrue(shown!!.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString().startsWith("since "))
-        assertEquals(listOf("Bluetooth settings", "Pause 1 h"), buttons)
+        assertEquals(listOf("Bluetooth settings", "Mute 1 h"), buttons)
         assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, shadowOf(shown!!.actions[0].actionIntent).savedIntent.action)
         assertTrue(PumpFrontCall.calling)
         assertEquals(1, rings)
@@ -235,7 +244,7 @@ class PumpFrontCallTest {
         helper = ready.copy(tries = 2)
         publish(front)
         assertEquals("Pump: restarting Bluetooth did not help", title)
-        assertEquals(listOf("Restart Bluetooth", "Pause 1 h"), buttons)
+        assertEquals(listOf("Restart Bluetooth", "Mute 1 h"), buttons)
         assertTrue(sounds(shown!!))
         assertEquals(1, lines("the case begins"))
         assertEquals(1, lines("calling the person - the helper's restarts did not help"))
@@ -277,17 +286,133 @@ class PumpFrontCallTest {
         helper = ready
         present = true
         publish(front)
-        repeat(10) { tick() }
+        assertEquals("the pump works: the rounds are rare", elapsed + 5 * min, alarms.single().triggerAtMs)
+        repeat(3) { tick(5 * min) }
         assertNull("the pump works: the person is not called however long", shown)
-        // it leaves: the five minutes begin now
+        assertEquals("rare after a round too", elapsed + 5 * min, alarms.single().triggerAtMs)
+        // it leaves: the five minutes begin once the link has looked again
         present = false
         check()
+        PumpFrontCall.judged(app, foreign = true)
+        settle()
+        assertEquals("and the rounds are every minute again", elapsed + 1 * min, alarms.single().triggerAtMs)
         repeat(4) { tick() }
         assertNull(shown)
         tick()
         assertNotNull(shown)
         assertEquals(1, lines("no restart came for 5 min"))
-        assertEquals(listOf("Restart Bluetooth", "Pause 1 h"), buttons)
+        assertEquals(listOf("Restart Bluetooth", "Mute 1 h"), buttons)
+    }
+
+    @Test
+    fun nobodyIsCalledWhileThePumpWorksAndNotForACauseThatHasGone() {
+        helper = ready.copy(tries = 2)
+        publish(front)
+        assertEquals(1, rings)
+        // it came all the same, past the other server, and works: the call goes, the case stays
+        pass(20 * sec)
+        present = true
+        check()
+        assertNull(shown)
+        assertFalse("the AOD's mark goes with it", PumpFrontCall.calling)
+        assertTrue(PumpFrontCall.look.value.pumpWorks)
+        repeat(12) { tick(5 * min) }
+        assertEquals(1, rings)
+        assertTrue(prefs.contains("since"))
+
+        // it leaves; the other app was stopped meanwhile: the link looks at once, and nobody is called for nothing
+        present = false
+        check()
+        assertNull(shown)
+        judgedFirst()
+        assertNull(shown)
+        assertEquals(1, rings)
+        assertEquals(1, lines("our services are the first; the call sounded 1 times"))
+    }
+
+    @Test
+    fun thePumpLeavesAndTheOtherServerIsStillThere() {
+        helper = ready.copy(tries = 2)
+        present = true
+        publish(front)
+        assertNull(shown)
+        // answered by the link: at once
+        present = false
+        check()
+        assertNull("the link has not looked yet", shown)
+        PumpFrontCall.judged(app, foreign = true)
+        settle()
+        assertEquals(1, rings)
+        assertEquals("Pump: restarting Bluetooth did not help", title)
+
+        // not answered: a moment later without it
+        present = true
+        check()
+        assertNull(shown)
+        pass(2 * min)
+        present = false
+        check()
+        assertNull(shown)
+        pass(PumpFrontCall.AFTER_PUMP_LEFT_MS)
+        main(PumpFrontCall.AFTER_PUMP_LEFT_MS)
+        assertNotNull(shown)
+        assertEquals(2, rings)
+    }
+
+    @Test
+    fun aCaseBeginsWithoutTheLastOnesCount() {
+        publish(front)
+        assertEquals(1, begun)
+        repeat(3) { tick() }
+        assertEquals("once a case", 1, begun)
+        // over without the link's word: "call the pump anyway", then the source's switch
+        PumpFrontCall.ended(app, "made-up")
+        settle()
+        check()
+        assertEquals(2, begun)
+        on = false
+        check()
+        on = true
+        check()
+        assertEquals(3, begun)
+
+        // what it does: the count in the helper's file is there no more when the helper is asked
+        writeState(JSONObject().put("front_tries", 2).put("front_restart_at", now).put("front_failed", true).put("auto_on", false))
+        ModBtHelper.frontBegins(app)
+        val h = ModBtHelper.frontHelper(app)
+        assertEquals(0, h.tries)
+        assertFalse(h.failed)
+        assertFalse("the rest of the file stays", JSONObject(stateFile.readText()).getBoolean("auto_on"))
+    }
+
+    @Test
+    fun aPairingWithAnotherAppsServerInFront() {
+        helper = ready
+        PumpBtSource.linkPublishedForTest(
+            app, PumpBtLinkState(running = true, pairMode = true, stage = PumpBtStage.ADVERTISING_PAIR, front = front),
+        )
+        settle()
+        assertNotNull(shown)
+        assertTrue(text, text!!.startsWith("Press “Restart Bluetooth”, then go on with the pairing on the pump"))
+        // without the helper the window's own words
+        val byHand = PumpBtNotifier.frontTexts(app, FrontLook(pairing = true), null).second
+        assertTrue(byHand, byHand.startsWith("Turn Bluetooth off and on first"))
+    }
+
+    @Test
+    fun theWindowSaysItIsDoneByItself() {
+        helper = ready
+        publish(front)
+        assertTrue(PumpFrontCall.look.value.byItself)
+        helper = ready.copy(restarting = true, tries = 1)
+        check()
+        assertTrue("also during the restart", PumpFrontCall.look.value.byItself)
+        val source = PumpBtSource.state.value
+        assertTrue(PumpBtWindow.frontCard(source, FrontLook(byItself = true)))
+        assertFalse("nothing to do while the pump works", PumpBtWindow.frontCard(source, FrontLook(pumpWorks = true)))
+        helper = ready.copy(tries = 2)
+        check()
+        assertFalse(PumpFrontCall.look.value.byItself)
     }
 
     @Test
@@ -413,7 +538,13 @@ class PumpFrontCallTest {
         assertFalse(generic.contains("OMRON"))
         assertTrue(omron, omron.contains("Settings → Apps → OMRON connect → Force stop"))
         // the button is called what the text calls it
-        for (t in listOf(generic, omron)) assertTrue(t, t.contains("“Restart Bluetooth”"))
+        val first = PumpBtNotifier.frontTexts(app, FrontLook(canRestart = true), null).second
+        for (t in listOf(generic, omron, first)) assertTrue(t, t.contains("“Restart Bluetooth”"))
+        // what to do comes first: the collapsed notification shows only the beginning
+        assertTrue(omron, omron.startsWith("Stop OMRON connect"))
+        assertTrue(generic, generic.startsWith("Stop the apps"))
+        assertTrue(first, first.startsWith("Press “Restart Bluetooth”."))
+        assertFalse("no such button", PumpBtNotifier.frontTexts(app, FrontLook(), null).second.contains("Press"))
         // without a pause no word of the sound; while restarting neither
         assertFalse(generic.contains("Sound"))
         assertFalse(PumpBtNotifier.frontTexts(app, FrontLook(restarting = true), now).second.contains("Sound"))
@@ -432,7 +563,9 @@ class PumpFrontCallTest {
             assertEquals(k.name, expected, posted(k).channelId)
             assertEquals(k.name, k != PumpBtAlertKind.FOREIGN_APP, posted(k).extras.getCharSequence(Notification.EXTRA_SUB_TEXT) != null)
         }
-        // "since": when it happened when that is known, not when it is shown
+        // "since" only when it is known when it happened: nobody may take the time of the showing for the bolus's
+        val told = posted(PumpBtAlertKind.NO_RESULT_BOLUS).extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString()
+        assertEquals(ModTopNotify.clock(app, now), told)
         val at = now - 3 * 60 * min - 7 * min
         PumpBtNotifier.show(app, PumpBtAlert(PumpBtAlertKind.BOND_LOST).apply { atMs = at })
         assertTrue(posted(PumpBtAlertKind.BOND_LOST).extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString().contains(ModTopNotify.clock(app, at)))
@@ -465,8 +598,11 @@ class PumpFrontCallTest {
         assertEquals(2, read.tries)
         assertTrue(read.failed)
         assertFalse("none in this APK", read.installed)
-        // still behind another app's: kept
+        // still behind another app's: kept (the "await" mark is taken off after the judgement is read)
+        writeState(JSONObject(counted.toString()).put("front_await", true))
         ModBtHelper.frontJudged(app, foreign = true, still = true, pairing = false, pumpPresent = false)
+        waitFor("the judgement read") { !JSONObject(stateFile.readText()).has("front_await") }
+        assertEquals(2, ModBtHelper.frontHelper(app).tries)
         // our services the first: forgotten
         ModBtHelper.frontJudged(app, foreign = false, still = false, pairing = false, pumpPresent = false)
         waitFor("the count forgotten") { ModBtHelper.frontHelper(app).tries == 0 }

@@ -60,6 +60,7 @@ internal object ModTopNotify {
     /** The times behind [header], for the lift: by then the day may be over. */
     private const val EXTRA_SINCE = "tk.glucodata.mod.notify.SINCE"
     private const val EXTRA_AT = "tk.glucodata.mod.notify.AT"
+    private const val EXTRA_SHOWN = "tk.glucodata.mod.notify.SHOWN"
 
     /** What a new channel takes over from the person's choice on the old one. */
     data class Taken(val off: Boolean, val silent: Boolean)
@@ -126,18 +127,19 @@ internal object ModTopNotify {
 
     /**
      * What a notification [id] on [channel] (made before) needs to stay at the top: its own group, the present time
-     * without a clock in the header, [header] there instead - of [sinceMs], when the cause began, or of [atMs], when a
-     * text names only the hour of its event -, silent on a channel without sound and vibration. [untilMs] - it goes by
-     * itself then, however often it is lifted.
+     * without a clock in the header, [header] there instead - of [sinceMs], when the cause began, of [atMs], when a text
+     * names only the hour of its event, or of [shownMs], when it is told: the cause's own time is not known -, silent on a
+     * channel without sound and vibration. [untilMs] - it goes by itself then, however often it is lifted.
      */
     fun onTop(
         app: Context, b: NotificationCompat.Builder, channel: String, id: Int, nowMs: Long, sinceMs: Long?,
-        untilMs: Long? = null, atMs: Long? = null,
+        untilMs: Long? = null, atMs: Long? = null, shownMs: Long? = null,
     ): NotificationCompat.Builder {
         b.setPriority(NotificationCompat.PRIORITY_HIGH).setGroup("mod_top_$id").setWhen(nowMs).setShowWhen(false)
-        header(app, nowMs, sinceMs, atMs)?.let { b.setSubText(it) }
+        header(app, nowMs, sinceMs, atMs, shownMs)?.let { b.setSubText(it) }
         if (sinceMs != null) b.extras.putLong(EXTRA_SINCE, sinceMs)
         if (atMs != null) b.extras.putLong(EXTRA_AT, atMs)
+        if (shownMs != null) b.extras.putLong(EXTRA_SHOWN, shownMs)
         if (soundless(app, channel)) b.setSilent(true)
         if (untilMs != null) {
             b.setTimeoutAfter((untilMs - nowMs).coerceAtLeast(1L))
@@ -159,27 +161,33 @@ internal object ModTopNotify {
 
     /**
      * The header's line in place of its clock: "since 14:05", begun on another day - "since 24 Dec, 14:05"; for an event
-     * at [atMs] whose text names only the hour - its day, once that is not today. null - nothing to add.
+     * at [atMs] whose text names only the hour - its day, once that is not today; told at [shownMs] - that clock time as
+     * Android writes it, without "since" (nobody may take it for the time of the bolus it is about). null - nothing to add.
      */
-    internal fun header(app: Context, nowMs: Long, sinceMs: Long?, atMs: Long?): String? {
+    internal fun header(app: Context, nowMs: Long, sinceMs: Long?, atMs: Long?, shownMs: Long? = null): String? {
         val zone = ZoneId.systemDefault()
         fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
         fun day(ms: Long): String {
             val locale = Locale.getDefault()
             return ModPumpIobLine.clock(ms, zone, DateFormat.getBestDateTimePattern(locale, "dMMM"), locale)
         }
+        fun time(ms: Long) = clock(app, ms).let { if (date(ms) == date(nowMs)) it else "${day(ms)}, $it" }
         return when {
-            sinceMs != null -> {
-                val time = clock(app, sinceMs)
-                app.getString(R.string.mod_top_since, if (date(sinceMs) == date(nowMs)) time else "${day(sinceMs)}, $time")
-            }
+            sinceMs != null -> app.getString(R.string.mod_top_since, time(sinceMs))
+            shownMs != null -> time(shownMs)
             atMs != null && date(atMs) != date(nowMs) -> day(atMs)
             else -> null
         }
     }
 
-    /** A notification of time [whenMs] is due for a lift; a time ahead of the clock (it went back) too. */
-    fun liftDue(whenMs: Long, nowMs: Long): Boolean = nowMs - whenMs >= LIFT_MS || whenMs > nowMs
+    /** A notification of time [whenMs] is due for a lift; a time far ahead of the clock (it went back) too. */
+    fun liftDue(whenMs: Long, nowMs: Long): Boolean = nowMs - whenMs >= LIFT_MS || whenMs - nowMs >= NEW_MS
+
+    /**
+     * Shown within [NEW_MS] of [nowMs], on either side of it: the pump's watchdog takes its time at the start of a round,
+     * tells "no pump data" in the middle and lifts at the end - by then the new one is a little ahead of that time.
+     */
+    fun isNew(whenMs: Long, nowMs: Long): Boolean = nowMs - whenMs in -NEW_MS + 1 until NEW_MS
 
     /**
      * Gives the present time to our top notifications that still hang once one of them is [LIFT_MS] old: silently (a
@@ -194,7 +202,7 @@ internal object ModTopNotify {
             val nm = app.getSystemService(NotificationManager::class.java) ?: return
             val ours = active(nm)
             if (ours.none { liftDue(it.notification.`when`, nowMs) }) return
-            val (new, hanging) = ours.partition { nowMs - it.notification.`when` in 0L until NEW_MS }
+            val (new, hanging) = ours.partition { isNew(it.notification.`when`, nowMs) }
             val top = new.minOfOrNull { it.notification.`when` - 1L } ?: nowMs
             hanging.sortedByDescending { it.notification.`when` }.forEachIndexed { i, sbn -> liftOne(app, nm, sbn, nowMs, top - i) }
         } catch (t: Throwable) {
@@ -220,7 +228,7 @@ internal object ModTopNotify {
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
-        header(app, nowMs, kept(EXTRA_SINCE), kept(EXTRA_AT))?.let { b.setSubText(it) }
+        header(app, nowMs, kept(EXTRA_SINCE), kept(EXTRA_AT), kept(EXTRA_SHOWN))?.let { b.setSubText(it) }
         if (until != null) b.setTimeoutAfter(until - nowMs)
         nm.notify(sbn.tag, sbn.id, b.build())
     }

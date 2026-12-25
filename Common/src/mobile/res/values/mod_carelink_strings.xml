@@ -4,7 +4,7 @@
      (never "poll"), "sign-in" (never "session"). -->
 <resources>
     <string name="mod_carelink_channel_name">Pump</string>
-    <string name="mod_carelink_channel_description">Important warnings: pump data is not coming in or not saved, the link to the pump needs your action</string>
+    <string name="mod_carelink_channel_description">Warnings: no pump data, a bolus not read, the phone forgot the pump, Bluetooth is off</string>
     <!-- the pump's old channel: service messages only -->
     <string name="mod_carelink_other_channel_name">Pump: other</string>
     <string name="mod_carelink_other_channel_description">Service messages: a Bluetooth helper update, another app that may get in the pump\'s way</string>

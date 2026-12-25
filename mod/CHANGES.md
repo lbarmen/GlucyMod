@@ -38,15 +38,16 @@ For the user:
 - 2026-12-25 — the pump's and the calibration's notifications stay at the top of the ordinary ones; they got lost among
   the others. Warnings about the pump, the pump signals and the calibration reminder have new channels of high importance
   (what was chosen on the old ones - off, silent, another sound - is taken over), are never folded into one row and move
-  up again, silently, every 10 minutes while they hang; the header says "since 14:05" instead of a clock time. Calls, the
-  player and conversations of messengers keep their places above: Android leaves an app no way past them. The pump signals
-  stay without sound. Service messages (an update of the Bluetooth helper, OMRON connect) are on "Pump: other".
+  up again, silently, every 10 minutes while they hang; where it is known when the cause began the header says "since
+  14:05", else it keeps the time of the first showing. Calls, the player and conversations of messengers keep their
+  places above: Android leaves an app no way past them. The pump signals stay without sound. Service messages (an update
+  of the Bluetooth helper, OMRON connect) are on "Pump: other".
 - 2026-12-25 — another app's Bluetooth server in front of ours ("turn Bluetooth off and on now"): the Bluetooth helper
   restarts Bluetooth about half a minute later every time (until now once a day), and once more when that did not help.
-  While the pump is connected its link is not broken: the restart comes as soon as the pump leaves. When the restarts did
-  not help, or there is no helper or it is switched off, the notification sounds and pops up once a minute until the cause
-  is gone (until now once), with the buttons "Restart Bluetooth" (without the helper - "Bluetooth settings") and
-  "Pause 1 h", which stops the sound only.
+  Later restarts of the same case come once an hour. While the pump is connected and works its link is not broken and
+  nobody is called: all this comes as soon as the pump leaves. When the restarts did not help, or there is no helper or it
+  is switched off, the notification sounds and pops up once a minute until the cause is gone (until now once), with the
+  buttons "Restart Bluetooth" (without the helper - "Bluetooth settings") and "Mute 1 h" for the sound alone.
 - 2026-12-25 — two marks on the phone's always-on display: a red "!" at the pump's data while the pump needs the person
   (Bluetooth has to be restarted, has been off for 1.5 minutes, or the phone forgot the pump), and a white drop left of the
   glucose while the calibration reminder waits for an answer and the glucose is steady enough for it. At a text size that

@@ -220,6 +220,10 @@ class ModTopNotifyTest {
         val day = header(at(25, 0, 1), null, at(24, 14, 5))!!
         assertTrue(day, day.contains("24") && !day.contains(clock))
         assertNull(header(at(25, 0, 1), null, null))
+        // told at 14:05, its cause's time not known: no "since"
+        fun told(nowMs: Long) = ModTopNotify.header(app, nowMs, null, null, shownMs = at(24, 14, 5))
+        assertEquals(clock, told(at(24, 23, 59)))
+        assertEquals(later.removePrefix("since "), told(at(25, 0, 1)))
         // and the lift that comes after midnight adds it
         channel()
         post(pump, ModTopNotify.PUMP, at(24, 23, 55), sinceMs = at(24, 14, 5))
@@ -253,11 +257,32 @@ class ModTopNotifyTest {
         assertFalse(ModTopNotify.liftDue(now, now))
         assertFalse(ModTopNotify.liftDue(now, now + 10 * min - 1))
         assertTrue(ModTopNotify.liftDue(now, now + 10 * min))
-        assertTrue(ModTopNotify.liftDue(now, now - 1))
+        // a little ahead of the clock: not set back, only shown later than the round's time was taken
+        assertFalse(ModTopNotify.liftDue(now, now - 1))
+        assertFalse(ModTopNotify.liftDue(now, now - 1 * min + 1))
+        assertTrue(ModTopNotify.liftDue(now, now - 1 * min))
+        assertTrue(ModTopNotify.isNew(now, now - 1 * min + 1))
+        assertTrue(ModTopNotify.isNew(now, now + 1 * min - 1))
+        assertFalse(ModTopNotify.isNew(now, now - 1 * min))
+        assertFalse(ModTopNotify.isNew(now, now + 1 * min))
         channel()
         post(pump, ModTopNotify.PUMP, now)
         ModTopNotify.lift(app, now - 60 * min)
         assertEquals(now - 60 * min, shown(pump)!!.`when`)
+    }
+
+    @Test
+    fun oneShownInTheMiddleOfARoundIsNotLiftedAtItsEnd() {
+        // the pump's watchdog: its time is taken first, "no pump data" is told, then all are lifted with that time
+        val old = 1_947_011
+        channel()
+        post(old, ModTopNotify.PUMP, now - 30 * min)
+        post(pump, ModTopNotify.PUMP, now + 40)
+        ModTopNotify.lift(app, now)
+        val new = shown(pump)!!
+        assertEquals(now + 40, new.`when`)
+        assertEquals("it still pops up and sounds", Notification.GROUP_ALERT_ALL, new.groupAlertBehavior)
+        assertEquals("the old one goes right below it", now + 39, shown(old)!!.`when`)
     }
 
     @Test

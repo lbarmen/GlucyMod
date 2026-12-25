@@ -202,6 +202,8 @@
     <string name="mod_pumpbt_front_title">Turn Bluetooth off and on now</string>
     <string name="mod_pumpbt_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before JugglucoNGmod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. Then the pump has to be paired again. The sensor and the watch drop off for a moment. After that the warning usually goes away by itself (the app checks every minute); if it comes back, do it again. To keep it from happening, add the other app to the deep sleeping apps in the phone\'s battery settings.</string>
     <!-- build 48: after the helper's restarts; the text is the notification's (mod_pumpbt_notify_front_failed_text) -->
+    <!-- build 48: instead of the two above while the Bluetooth helper is about to restart it -->
+    <string name="mod_pumpbt_front_by_itself">Another app got hold of Bluetooth before JugglucoNGmod. The Bluetooth helper restarts Bluetooth by itself within two minutes, there is nothing to do. The sensor and the watch drop off for a moment.</string>
     <string name="mod_pumpbt_front_failed_title">Restarting Bluetooth did not help</string>
     <string name="mod_pumpbt_front_restarting">Restarting…</string>
     <string name="mod_pumpbt_front_settings">Bluetooth settings</string>

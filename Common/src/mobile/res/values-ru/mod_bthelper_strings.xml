@@ -57,7 +57,7 @@
     <string name="mod_bthelper_battery_restricted">Батарея: с ограничениями — нажмите, чтобы открыть настройки помощника</string>
     <string name="mod_bthelper_battery_hint">Батарея → Без ограничений</string>
     <string name="mod_bthelper_auto_title">Перезапускать Bluetooth автоматически</string>
-    <string name="mod_bthelper_auto_sub">Если помпа не успела за 25 с</string>
+    <string name="mod_bthelper_auto_sub">Если помпа не успела за 25 с или другое приложение заняло Bluetooth</string>
     <string name="mod_bthelper_auto_none">Автоматического перезапуска ещё не было.</string>
     <string name="mod_bthelper_auto_last">Последний автоматический: %1$s, %2$s.</string>
     <string name="mod_bthelper_auto_r_ok">Bluetooth перезапущен, сопряжение с помпой осталось</string>

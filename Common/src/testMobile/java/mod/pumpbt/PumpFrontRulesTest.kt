@@ -57,12 +57,25 @@ class PumpFrontRulesTest {
     }
 
     @Test
-    fun aWorkingPumpIsWaitedForButNotWithoutAHelper() {
-        assertEquals(Decision(State.WAIT_PUMP), decide(pump = true))
-        assertEquals(Decision(State.WAIT_PUMP), decide(ready.copy(tries = 1), pump = true))
-        assertEquals(call(Why.NO_HELPER), decide(FrontHelper(installed = false), pump = true))
-        assertEquals(call(Why.HELPER_OFF), decide(ready.copy(on = false), pump = true))
-        assertEquals(call(Why.NOT_HELPED), decide(ready.copy(tries = 2), pump = true))
+    fun nobodyIsToldToBreakAWorkingPumpsLink() {
+        // nor could such a call end by itself: our server's place is not looked at again while the pump is there
+        val helpers = listOf(
+            ready, ready.copy(tries = 1), ready.copy(tries = 2), ready.copy(tries = 1, failed = true), ready.copy(on = false),
+            FrontHelper(installed = false),
+        )
+        for (h in helpers) {
+            assertEquals("$h", Decision(State.WAIT_PUMP), decide(h, pump = true))
+            assertEquals("$h, it has just been paired", Decision(State.WAIT_PUMP), decide(h, pump = true, pairing = true))
+        }
+        // a restart that runs says so whoever is there
+        assertEquals(Decision(State.RESTARTING), decide(ready.copy(restarting = true), pump = true))
+    }
+
+    @Test
+    fun aPairingAfterALossIsCalledForLikeAFirstOne() {
+        assertEquals(call(Why.PAIRING), decide(bondLost = true, pairing = true))
+        assertEquals(Decision(State.NOT_JUDGED), decide(bondLost = true, pairing = true, front = false))
+        assertEquals(Decision(State.WAIT_PUMP), decide(bondLost = true, pairing = true, pump = true))
     }
 
     @Test
@@ -108,16 +121,20 @@ class PumpFrontRulesTest {
 
     @Test
     fun whatTheCallSaysAndItsButton() {
-        assertEquals(FrontLook(), PumpFrontRules.look(FrontHelper(installed = false, tries = 2), omron = false))
-        assertEquals(FrontLook(canRestart = true), PumpFrontRules.look(ready, omron = false))
+        fun look(h: FrontHelper, omron: Boolean = false, pump: Boolean = false, pairing: Boolean = false) =
+            PumpFrontRules.look(decide(h, pump = pump, pairing = pairing), h, omron)
+        assertEquals(FrontLook(), look(FrontHelper(installed = false, tries = 2)))
         // the switch off stops the automatic restart, not the person's
-        assertEquals(FrontLook(canRestart = true), PumpFrontRules.look(ready.copy(on = false), omron = false))
-        assertEquals(
-            FrontLook(notHelped = true, canRestart = true, omron = true), PumpFrontRules.look(ready.copy(tries = 2), omron = true),
-        )
+        assertEquals(FrontLook(canRestart = true), look(ready.copy(on = false)))
+        assertEquals(FrontLook(notHelped = true, canRestart = true, omron = true), look(ready.copy(tries = 2), omron = true))
         // the helper cannot restart Bluetooth: the person does it in the settings, whatever was tried
-        assertEquals(FrontLook(), PumpFrontRules.look(ready.copy(tries = 2, failed = true), omron = false))
-        assertTrue(PumpFrontRules.look(ready.copy(restarting = true), omron = false).restarting)
+        assertEquals(FrontLook(), look(ready.copy(tries = 2, failed = true)))
+        assertTrue(look(ready.copy(restarting = true)).restarting)
+        assertEquals(FrontLook(canRestart = true, pairing = true), look(ready, pairing = true))
+        // nobody is called: the window says that it is done by itself, or shows nothing
+        assertEquals(FrontLook(canRestart = true, byItself = true), look(ready))
+        assertTrue(look(ready.copy(tries = 2), pump = true).pumpWorks)
+        assertFalse(look(ready.copy(tries = 2)).pumpWorks)
     }
 
     @Test

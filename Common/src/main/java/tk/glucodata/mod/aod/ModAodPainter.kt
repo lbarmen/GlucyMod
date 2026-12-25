@@ -92,7 +92,8 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
         val subGap = numberSizePx * SUB_GAP_SHARE
         val valueBottom = topPad + digitsHeight + subGap + subHeight
         val chartTop = valueBottom + dp(CHART_GAP_DP)
-        val height = if (chartHeight > 0) chartTop + chartHeight else valueBottom + dp(BLOCK_TOP_DP)
+        // without the chart the line is the last: room under it for the red sign's lower edge, there or not - one height
+        val height = if (chartHeight > 0) chartTop + chartHeight else valueBottom + maxOf(dp(BLOCK_TOP_DP), subSize * MARK_BELOW_SHARE)
         val bmp = Bitmap.createBitmap(width.coerceAtLeast(1), ceil(height).toInt().coerceAtLeast(1) + drift.room, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.translate(0f, drift.y.toFloat())
@@ -432,6 +433,8 @@ class ModAodPainter(private val density: Float, private val scaledDensity: Float
         const val ALERT_SHARE = 1.2f
         const val SUB_DROP_SHARE = 1.1f
         const val MARK_GAP = 0.4f
+        /** How far the "!" may hang below the line's own signs: half its height less half a digit's. */
+        const val MARK_BELOW_SHARE = 0.27f
         const val BLOCK_TOP_DP = 16f
         const val CHART_GAP_DP = 20f
 
