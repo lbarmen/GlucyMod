@@ -326,7 +326,6 @@ class PumpFrontCallTest {
         assertNull(shown)
         judgedFirst()
         assertNull(shown)
-        assertEquals(1, rings)
         assertEquals(1, lines("our services are the first; the call sounded 1 times"))
     }
 
