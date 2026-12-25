@@ -25,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +44,9 @@ import tk.glucodata.R
 import tk.glucodata.data.journal.JournalHumanProfile
 import tk.glucodata.data.prediction.StateDoseHintCalculator
 import tk.glucodata.ui.PredictiveSimulationParameterRow
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.components.CardPosition
 import tk.glucodata.ui.components.SectionLabel
 import tk.glucodata.ui.components.SettingsItem
@@ -80,7 +81,7 @@ fun JournalCalculationsSettingsScreen(
     val stateDoseHintCorrectInRange by viewModel.stateDoseHintCorrectInRange.collectAsStateWithLifecycle()
     val stateDoseHintHorizonMinutes by viewModel.stateDoseHintHorizonMinutes.collectAsStateWithLifecycle()
 
-    Scaffold(
+    AppScaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             AppTopBar(
@@ -89,7 +90,7 @@ fun JournalCalculationsSettingsScreen(
             )
         }
     ) { padding ->
-        val listState = rememberLazyListState()
+        val listState = rememberLazyListState().scrollsUnderTopBar()
         RevealSettingsSearchAnchor(
             listState,
             setOf(
@@ -179,6 +180,7 @@ fun JournalCalculationsSettingsScreen(
             }
 
             item(key = "suggestions") {
+                val suggestionsAvailable = journalEnabled && LocalJournalInsulinUi.current.canAdd
                 Column {
                     SectionLabel(text = stringResource(R.string.journal_calculations_suggestions_section), topPadding = 8.dp)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -191,7 +193,7 @@ fun JournalCalculationsSettingsScreen(
                             icon = Symbols.TipsAndUpdatesFilled,
                             iconTint = MaterialTheme.colorScheme.primary,
                             position = CardPosition.TOP,
-                            enabled = journalEnabled
+                            enabled = suggestionsAvailable
                         )
                         SettingsSwitchItem(
                             title = stringResource(R.string.state_dose_hint_in_range_title),
@@ -201,18 +203,18 @@ fun JournalCalculationsSettingsScreen(
                             onCheckedChange = { viewModel.setStateDoseHintCorrectInRange(it) },
                             icon = Symbols.CenterFocusStrongFilled,
                             iconTint = MaterialTheme.colorScheme.secondary,
-                            position = if (stateDoseHintEnabled) CardPosition.MIDDLE else CardPosition.BOTTOM,
-                            enabled = journalEnabled && stateDoseHintEnabled
+                            position = if (suggestionsAvailable && stateDoseHintEnabled) CardPosition.MIDDLE else CardPosition.BOTTOM,
+                            enabled = suggestionsAvailable && stateDoseHintEnabled
                         )
                         // The horizon only steers the falling case, so it hides with the hint.
                         AnimatedVisibility(
-                            visible = stateDoseHintEnabled,
+                            visible = suggestionsAvailable && stateDoseHintEnabled,
                             enter = fadeIn() + expandVertically(),
                             exit = fadeOut() + shrinkVertically()
                         ) {
                             DoseHintHorizonItem(
                                 horizonMinutes = stateDoseHintHorizonMinutes,
-                                enabled = journalEnabled,
+                                enabled = suggestionsAvailable,
                                 onHorizonChange = { viewModel.setStateDoseHintHorizonMinutes(it.roundToInt()) }
                             )
                         }

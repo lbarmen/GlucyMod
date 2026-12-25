@@ -77,8 +77,20 @@ For the user:
   (Bluetooth has to be restarted, has been off for 1.5 minutes, or the phone forgot the pump), and a white drop left of the
   glucose while the calibration reminder waits for an answer and the glucose is steady enough for it. At a text size that
   makes the number wider than the screen it shrinks; until now its first digit was cut off.
+- 2026-12-25 — based on the author's 1.3.4-Alpha (his app is called Glucy now; our name stays until the next change).
+  Ours on top of it: the watch's own alarms still only vibrate - his new transfer of the phone's alert settings to the
+  watch brings the phone's sound and vibration, and the watch turns them back at once; the phone tells the watch "no
+  alarm" only with a fresh reading of its own, otherwise the watch decides by itself; a test alarm on the watch shows its
+  sample value, not the current glucose; on the always-on display a stale reading shows "—" and the time of the last
+  value (his text now gives the age, which a frozen Samsung screen would keep showing); putting the always-on window up
+  again on Samsung is now his (taken from ours), ours is removed; the icon takes his new picture, background and
+  one-colour layer, with our "M".
 
 Build and checks:
+- 2026-12-25 — merge of the author's 1.3.4-Alpha: the settings rows "Alert pause" and "Pump" are items of his new
+  settings list; the always-on hook sits after his "nothing changed" check; the address of his repository is
+  `ctqvva/Glucy` in our scripts and jobs; the watch build on Windows gets small SDK wrappers for his watch face script
+  (it calls `apksigner`, Windows has only `apksigner.bat`); our watch also passes on his new journal complication refresh.
 - 2026-12-04 — the front page for the release mod-1.3.3-33: the download buttons lead to the latest release
   (`releases/latest/download/` and the fixed-name copies), the version line names no version, so nothing on the
   front page is edited at a release any more.

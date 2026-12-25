@@ -45,6 +45,10 @@ import tk.glucodata.alerts.AlertType
  * Vibration only (owner's rule, part 7h): an alert on the watch never sounds - whatever the phone has, the watch
  * writes the sound off and the vibration on ([vibrationOnly]); duration, pattern, repeat and the rest come from the
  * phone. Upstream's Notify.mksound reads exactly these two keys, and their alert channels carry no sound of their own.
+ * Since their 1.3.4 the phone also sends every alert's full config through their own sync (`WearAlertConfigSync`, path
+ * `/alertconfig`), sound and vibration included, and the watch writes it at once - between two of our messages, an hour
+ * apart at worst. So from process start ([guardVibrationOnly], from our alarm starter) any write of "sound on" or
+ * "vibration off" in the alert file is turned back right after it, whoever wrote it.
  */
 object WatchAlertStore {
 
@@ -90,6 +94,10 @@ object WatchAlertStore {
     /** Kept here: SharedPreferences holds its listeners weakly. */
     @Volatile
     private var listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    /** The vibration-only guard ([guardVibrationOnly]); kept for the same reason. */
+    @Volatile
+    private var guard: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
     /** Watch uptime (elapsedRealtime) when the last message was accepted in this process; `null` before the first. */
     @Volatile
@@ -206,6 +214,76 @@ object WatchAlertStore {
         0
     }
 
+    /**
+     * At process start, once (our alarm starter): watches upstream's alert file and turns a "sound on" or "vibration
+     * off" of any alert kind back at once - their 1.3.4 writes the phone's sound and vibration there whenever the phone
+     * sends its alert config. Puts right first what the file holds now (a kind never written gets "sound off, vibration
+     * on" too: upstream's default for a missing key is the native setting, which may sound). Never throws.
+     */
+    fun guardVibrationOnly(context: Context) {
+        if (guard != null) return
+        val app = context.applicationContext ?: context
+        try {
+            synchronized(lock) {
+                if (guard != null) return
+                val prefs = alertPrefs(app)
+                val l = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+                    if (key != null && isSoundOrVibrationKey(key)) enforceVibrationOnly(p, key)
+                }
+                guard = l
+                prefs.registerOnSharedPreferenceChangeListener(l)
+                enforceVibrationOnly(prefs, null)
+            }
+        } catch (t: Throwable) {
+            ModWatchLog.w("alerts: vibration-only guard not started: ${t.javaClass.simpleName}")
+        }
+    }
+
+    /** [enforceVibrationOnly] for the two keys of alert [kind] only, just before its alarm. Never throws. */
+    fun enforceVibrationOnlyFor(context: Context, kind: Int): Int = try {
+        val prefs = alertPrefs(context)
+        enforceVibrationOnly(prefs, "alert_${kind}_sound") + enforceVibrationOnly(prefs, "alert_${kind}_vibration")
+    } catch (t: Throwable) {
+        0
+    }
+
+    /** The vibration-only guard is registered in this process. */
+    fun isGuardingVibrationOnly(): Boolean = guard != null
+
+    /** [key] is an alert's sound or vibration on/off in upstream's alert preferences. */
+    fun isSoundOrVibrationKey(key: String): Boolean =
+        AlertType.settingsEntries.any { key == "alert_${it.id}_sound" || key == "alert_${it.id}_vibration" }
+
+    /**
+     * Writes "sound off" and "vibration on" where [prefs] says otherwise or says nothing: for the one [key], or for every
+     * alert kind when [key] is null. Returns how many values it wrote; our own write calls the listener again and finds
+     * nothing to do. Never throws.
+     */
+    fun enforceVibrationOnly(prefs: SharedPreferences, key: String?): Int = try {
+        val editor = prefs.edit()
+        var n = 0
+        for (type in AlertType.settingsEntries) {
+            val sound = "alert_${type.id}_sound"
+            val vibration = "alert_${type.id}_vibration"
+            if ((key == null || key == sound) && (!prefs.contains(sound) || prefs.getBoolean(sound, true))) {
+                editor.putBoolean(sound, false)
+                n++
+            }
+            if ((key == null || key == vibration) && (!prefs.contains(vibration) || !prefs.getBoolean(vibration, false))) {
+                editor.putBoolean(vibration, true)
+                n++
+            }
+        }
+        if (n > 0) {
+            editor.apply()
+            ModWatchLog.i("alerts: vibration only, $n values turned back")
+        }
+        n
+    } catch (t: Throwable) {
+        ModWatchLog.w("alerts: vibration only not written: ${t.javaClass.simpleName}")
+        0
+    }
+
     /** The phone's settings as the watch keeps them: the sound off and the vibration on, all else as sent. */
     fun vibrationOnly(settings: List<ModAlertSettings.Settings>): List<ModAlertSettings.Settings> =
         settings.map { it.copy(soundEnabled = false, vibrationEnabled = true) }
@@ -288,6 +366,7 @@ object WatchAlertStore {
             pendingCheck = false
         }
         listener = null
+        guard = null
         acceptedAtUptimeMs = null
         lastThresholds = ModAlertSettings.UpstreamThresholds
         lastToggles = UpstreamToggles

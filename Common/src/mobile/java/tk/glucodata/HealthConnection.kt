@@ -21,307 +21,159 @@
 
 package tk.glucodata
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import androidx.activity.ComponentActivity
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.permission.HealthPermission.Companion.getReadPermission
-import androidx.health.connect.client.permission.HealthPermission.Companion.getWritePermission
-import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BloodGlucoseRecord
-import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.records.metadata.Device.Companion.TYPE_UNKNOWN
-import androidx.health.connect.client.request.ReadRecordsRequest
-import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import tk.glucodata.data.journal.JournalEntryInput
-import tk.glucodata.data.journal.JournalEntrySource
-import tk.glucodata.data.journal.JournalEntryType
-import tk.glucodata.data.journal.JournalIntensity
-import tk.glucodata.data.journal.JournalRepository
-import tk.glucodata.Log.doLog
-import java.time.Instant
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.min
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class HealthConnection(private val client: HealthConnectClient) {
-	var active= AtomicBoolean(false)
-    private val activityImportActive = AtomicBoolean(false)
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val exportQueue = HealthConnectExportQueue(scope, ::exportSensor)
+    private val permissionSetupLock = Mutex()
+    private var permissionSetupComplete = false
 
-
-  private var scope = CoroutineScope(Dispatchers.IO+SupervisorJob())
-//TODO: test not already active
-@OptIn(ExperimentalStdlibApi::class)
-private  fun writeAllIns(sensorptr:Long, sensorName:String) {
-    // 0: the driver has no native record (yet), so there is nothing to export
-    if (sensorptr == 0L) {
-        if(doLog) {Log.i(LOG_ID, "writeAll $sensorName: no sensorptr");}
-        return
-    }
-    if (active.getAndSet(true)) {
-        if(doLog) {Log.i(LOG_ID, "writeAll already active");}
-        return
-    }
-    scope.launch {
-        try {
-            Log.i(LOG_ID, "writeAll 0x${sensorptr.toHexString()} $sensorName")
-            if (!hasPermission) {
-                checkPermissionsAndRun(MainActivity.thisone)
-                if (!hasPermission) {
-                    if(doLog) {Log.i(LOG_ID, "No permission");}
-                    return@launch
-                }
-            }
-            val endstart = Natives.healthConnectfromSensorptr(sensorptr)
-
-            val end = endstart ushr 16
-            var start = endstart and 0xFFFF
-           if(start==end)
-               return@launch
-            Log.i(LOG_ID,"endstart=$endstart start=$start end=$end len=${end-start}")
-                  val meta=androidx.health.connect.client.records.metadata.Metadata.unknownRecordingMethod(device=Device(TYPE_UNKNOWN,"Libre", sensorName)
-//                val meta = androidx.health.connect.client.records.metadata.Metadata( device=Device("Libre", sensorName)
-                )
-            while (start < end) {
-                val take = min(end - start, 500)
-                Log.i(LOG_ID,"start=$start take=$take")
-                val siz = client.insertRecords(GlucoseList(meta,sensorptr, start, take)).recordIdsList.size
-                if (siz == 0) {
-                    Log.e(LOG_ID, "insertRecors $siz==0")
-                    return@launch
-                  }
-                Log.i(LOG_ID,"siz=$siz")
-                start += take;
-                Natives.healthConnectWritten(sensorptr, start)
-            }
-        } catch (th: Throwable) {
-            Log.stack(LOG_ID, "writeAll", th);
-        } finally {
-            active.set(false)
-        }
-    }
-}
-
-private suspend fun checkPermissionsAndRun(act:MainActivity?) {
-        Log.i(LOG_ID,"Before getGrantedPermissions()")
-        val granted = client.permissionController.getGrantedPermissions()
-        Log.i(LOG_ID,"checkPermissionsAndRun granted=$granted")
-        if (granted.containsAll(PERMISSIONS)) {
-            Log.i(LOG_ID,"granted")
-            hasPermission = true
-        } else {
-            hasPermission = false
-            if(act?.permHealth!=null) {
-                val request=act.permHealth
-                withContext(Dispatchers.Main) {
-                    request.request(PERMISSIONS)
-                }
-                Log.i(LOG_ID,"requested")
-                }
-            else
-                Log.i(LOG_ID,"no act?.permHealth, not requested")
+    internal suspend fun initializeGlucosePermission(requester: HealthPermissionRequester) {
+        permissionSetupLock.withLock {
+            if (permissionSetupComplete || !scope.isActive) return
+            val granted = client.permissionController.getGrantedPermissions()
+            currentCoroutineContext().ensureActive()
+            if (!scope.isActive) return
+            if (WRITE_GLUCOSE !in granted) requester.request(setOf(WRITE_GLUCOSE))
+            // A successful launch uses this export session's prompt even if the user declines.
+            // Cancellation or failure before launch lets the next foreground activity try again.
+            permissionSetupComplete = true
         }
     }
 
-private fun importActivityIns(daysBack: Int) {
-    if (activityImportActive.getAndSet(true)) {
-        if(doLog) {Log.i(LOG_ID, "activity import already active");}
-        return
-    }
-    scope.launch {
-        try {
-            if (!hasPermission) {
-                checkPermissionsAndRun(MainActivity.thisone)
-                if (!hasPermission) return@launch
+    private fun scheduleGlucosePermissionSetup(activity: MainActivity) {
+        val requester = activity.permHealth ?: return
+        activity.lifecycleScope.launch {
+            try {
+                initializeGlucosePermission(requester)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.stack(LOG_ID, "Glucose export permission", failure)
             }
-            val now = Instant.now()
-            val start = now.minusSeconds(daysBack.coerceIn(1, 30) * 24L * 60L * 60L)
-            val repository = JournalRepository()
-            var imported = 0
-
-            val sessions = client.readRecords(
-                ReadRecordsRequest(
-                    recordType = ExerciseSessionRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, now)
-                )
-            ).records
-            sessions.forEach { session ->
-                val startMillis = session.startTime.toEpochMilli()
-                val endMillis = session.endTime.toEpochMilli()
-                val durationMinutes = ((endMillis - startMillis) / 60_000L).toInt().coerceAtLeast(1)
-                repository.upsertEntry(
-                    JournalEntryInput(
-                        timestamp = startMillis,
-                        type = JournalEntryType.ACTIVITY,
-                        title = session.title?.takeIf { it.isNotBlank() } ?: "Health activity",
-                        note = session.notes,
-                        durationMinutes = durationMinutes,
-                        intensity = durationMinutes.inferredHealthIntensity(),
-                        source = JournalEntrySource.HEALTH_CONNECT,
-                        sourceRecordId = session.stableHealthRecordId("exercise", startMillis, endMillis)
-                    )
-                )
-                imported++
-            }
-
-            val steps = client.readRecords(
-                ReadRecordsRequest(
-                    recordType = StepsRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(start, now)
-                )
-            ).records
-            steps
-                .filter { it.count >= 250L }
-                .forEach { record ->
-                    val startMillis = record.startTime.toEpochMilli()
-                    val endMillis = record.endTime.toEpochMilli()
-                    val durationMinutes = ((endMillis - startMillis) / 60_000L).toInt().coerceAtLeast(1)
-                    repository.upsertEntry(
-                        JournalEntryInput(
-                            timestamp = startMillis,
-                            type = JournalEntryType.ACTIVITY,
-                            title = "Steps",
-                            note = "${record.count} steps",
-                            amount = record.count.toFloat(),
-                            durationMinutes = durationMinutes,
-                            intensity = record.count.inferredStepIntensity(durationMinutes),
-                            source = JournalEntrySource.HEALTH_CONNECT,
-                            sourceRecordId = record.stableHealthRecordId("steps", startMillis, endMillis)
-                        )
-                    )
-                    imported++
-                }
-            Log.i(LOG_ID, "Imported $imported Health Connect activity records")
-        } catch (th: Throwable) {
-            Log.stack(LOG_ID, "importActivity", th)
-        } finally {
-            activityImportActive.set(false)
         }
     }
-}
 
+    private fun writeAllIns(sensorptr: Long, sensorName: String) {
+        if (sensorptr == 0L) return
+        exportQueue.request(sensorptr, sensorName)
+    }
 
-companion object {
-    val PERMISSIONS =
-        if(Build.VERSION.SDK_INT < 28) setOf("") else
-            setOf(
-                getWritePermission(
-                    BloodGlucoseRecord::class
-                ),
-                getReadPermission(ExerciseSessionRecord::class),
-                getReadPermission(StepsRecord::class)
+    private suspend fun exportSensor(request: HealthConnectExportQueue.Request): Boolean {
+        val sensorptr = request.sensorPtr
+        val sensorName = request.sensorName
+        return try {
+            if (WRITE_GLUCOSE !in client.permissionController.getGrantedPermissions()) return false
+            val startSeconds = Natives.getSensorStartmsecFromSensorptr(sensorptr) / 1000L
+            val stablePrefix = HealthConnectRecordMetadata.prefixForSensor(sensorptr, sensorName, startSeconds)
+            val meta = androidx.health.connect.client.records.metadata.Metadata.unknownRecordingMethod(
+                device = Device(TYPE_UNKNOWN, "Libre", sensorName),
             )
-    var hasPermission = false
-    private const val LOG_ID = "HealthConnection"
-   @Volatile
-        private var instance:HealthConnection? = null
-
-    private fun googleplay(context: ComponentActivity) {
-        val playstr =
-            "market://details?id=com.google.android.apps.healthdata&url=healthconnect://onboarding"
-        val intent = Intent(Intent.ACTION_VIEW)
-        intent.setPackage("com.android.vending")
-        intent.setData(Uri.parse(playstr))
-        intent.putExtra("overlay", true)
-        intent.putExtra("callerId", context.packageName)
-        context.startActivity(intent)
+            runHealthConnectExportPass(
+                snapshot = {
+                    val range = Natives.healthConnectfromSensorptr(sensorptr)
+                    (range and 0xFFFF) to (range ushr 16)
+                },
+                insert = { start, count ->
+                    // Time 0: no poll from start on can be exported (invalid, or past Health Connect's
+                    // range). The batch is done with no record, rather than one dated 1970.
+                    val first = Natives.streamfromSensorptr(sensorptr, start)
+                    val end = start + count
+                    // Native scans to the next valid poll. If scanning from end returns
+                    // the very same poll, it belongs to a later batch.
+                    if ((first and 0xFFFFFFFFL) == 0L ||
+                        ((first ushr 48) > end && first == Natives.streamfromSensorptr(sensorptr, end))
+                    ) {
+                        true
+                    } else {
+                        val batch = GlucoseList(meta, sensorptr, start, count, stablePrefix, startSeconds, HealthConnectRecordMetadata.exportVersion(stablePrefix))
+                        client.insertRecords(batch).recordIdsList.isNotEmpty()
+                    }
+                },
+                acknowledge = { Natives.healthConnectWritten(sensorptr, it) },
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (th: Exception) {
+            Log.stack(LOG_ID, "writeAll", th)
+            false
+        }
     }
-   fun init(context:MainActivity)  {
-     if(instance==null) {
-	       GlobalScope.launch {
-		  susinit(context)
-		}
-       }
 
-   }
-private suspend   fun susinit(context: MainActivity): Int {
+    companion object {
+        private const val LOG_ID = "HealthConnection"
+        internal val WRITE_GLUCOSE by lazy {
+            HealthPermission.getWritePermission(BloodGlucoseRecord::class)
+        }
 
-           if (Build.VERSION.SDK_INT < 28) {
-               return HealthConnectClient.SDK_UNAVAILABLE
+        @Volatile
+        private var instance: HealthConnection? = null
 
-           }
-           return try {
-               var ret = HealthConnectClient.getSdkStatus(context)
-               when (ret) {
-                   HealthConnectClient.SDK_AVAILABLE -> {
-                       Log.i(LOG_ID, "SDK_AVAILABLE")
-                       val client = HealthConnectClient.getOrCreate(context)
-                       val health = HealthConnection(client)
-                       instance = health
-                       Log.i(LOG_ID, "after getOrCreate")
-                       health.checkPermissionsAndRun(context)
-                       Log.i(LOG_ID, "after checkPermissionsAndRun")
-		       MainActivity.tryHealth=0;
-                   }
-
-                   HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
-                       Log.i(LOG_ID, "SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED")
-                       googleplay(context)
-                       Log.i(LOG_ID, "After googleplay")
-                   }
-
-                   HealthConnectClient.SDK_UNAVAILABLE -> {
-                       Log.i(LOG_ID, "SDK_UNAVAILABLE")
-
-                   }
-
-                   else -> Log.e(LOG_ID, "unknown return value from getSdkStatus(context)")
-               }
-               ret
-           } catch (th: Throwable) {
-               Log.stack(LOG_ID, "exception ", th)
-               HealthConnectClient.SDK_UNAVAILABLE
-           }
-   }
-
-fun writeAll(sensorptr:Long,sensorname:String) {
-	instance?.writeAllIns(sensorptr,sensorname);
-    }
-    fun importActivity(daysBack: Int = 14) {
-        instance?.importActivityIns(daysBack) ?: MainActivity.thisone?.let { context ->
-            GlobalScope.launch {
-                susinit(context)
-                instance?.importActivityIns(daysBack)
+        fun init(activity: MainActivity) {
+            if (Build.VERSION.SDK_INT < 28 || instance != null) return
+            try {
+                when (HealthConnectClient.getSdkStatus(activity)) {
+                    HealthConnectClient.SDK_AVAILABLE -> {
+                        val client = HealthConnectClient.getOrCreate(activity.applicationContext)
+                        val export = HealthConnection(client)
+                        instance = export
+                        MainActivity.tryHealth = 0
+                        export.scheduleGlucosePermissionSetup(activity)
+                    }
+                    HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> openProviderStore(activity)
+                }
+            } catch (failure: Exception) {
+                Log.stack(LOG_ID, "Glucose export initialization", failure)
             }
         }
-    }
-    public fun stop() {
-        instance?.scope?.cancel()
-        instance = null
+
+        fun resumeGlucosePermissionSetup(activity: MainActivity) {
+            instance?.scheduleGlucosePermissionSetup(activity)
+        }
+
+        internal fun openProviderStore(activity: MainActivity) {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("market://details?id=com.google.android.apps.healthdata&url=healthconnect://onboarding"),
+            ).setPackage("com.android.vending")
+                .putExtra("overlay", true)
+                .putExtra("callerId", activity.packageName)
+            try {
+                activity.startActivity(intent)
+            } catch (_: ActivityNotFoundException) {
+                Log.i(LOG_ID, "Health Connect provider store unavailable")
+            }
+        }
+
+        fun writeAll(sensorptr: Long, sensorname: String) {
+            instance?.writeAllIns(sensorptr, sensorname)
+        }
+
+        fun stop() {
+            val export = instance
+            instance = null
+            export?.scope?.cancel()
         }
     }
-}
-
-private fun Int.inferredHealthIntensity(): JournalIntensity {
-    return when {
-        this >= 75 -> JournalIntensity.INTENSE
-        this >= 25 -> JournalIntensity.MODERATE
-        else -> JournalIntensity.LIGHT
-    }
-}
-
-private fun Long.inferredStepIntensity(durationMinutes: Int): JournalIntensity {
-    val stepsPerMinute = this.toFloat() / durationMinutes.coerceAtLeast(1)
-    return when {
-        stepsPerMinute >= 110f -> JournalIntensity.INTENSE
-        stepsPerMinute >= 70f -> JournalIntensity.MODERATE
-        else -> JournalIntensity.LIGHT
-    }
-}
-
-private fun androidx.health.connect.client.records.Record.stableHealthRecordId(
-    type: String,
-    startMillis: Long,
-    endMillis: Long
-): String {
-    val id = metadata.id.takeIf { it.isNotBlank() }
-    return "health_connect:$type:${id ?: "$startMillis:$endMillis"}"
 }

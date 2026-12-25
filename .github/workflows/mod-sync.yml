@@ -64,7 +64,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  UPSTREAM: https://github.com/ctqvva/JugglucoNG.git
+  UPSTREAM: https://github.com/ctqvva/Glucy.git
 
 jobs:
   check:
@@ -103,7 +103,7 @@ jobs:
           git remote add upstream "$UPSTREAM"
           git fetch --no-tags -q upstream main
           base=$(git rev-parse HEAD)
-          latest=$(gh api "repos/ctqvva/JugglucoNG/releases?per_page=50" --jq \
+          latest=$(gh api "repos/ctqvva/Glucy/releases?per_page=50" --jq \
             '[.[] | select(.draft | not) | select(.prerelease | not)] | sort_by(.published_at) | last | .tag_name')
           [ -n "$latest" ] && [ "$latest" != null ] || { echo "::error::no upstream release found (API)"; exit 1; }
           kind=merge

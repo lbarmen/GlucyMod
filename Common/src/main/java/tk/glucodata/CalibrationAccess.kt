@@ -118,6 +118,13 @@ object CalibrationAccess {
             .onFailure { Log.stack(TAG, "getCalibratedValue failed", it) }
             .getOrNull() ?: value
 
+    /** Upload workers can retry on provider failure instead of publishing stock by mistake. */
+    internal fun resolveStockForUpload(value: Float, timestamp: Long, sensorId: String): Float {
+        val engine = checkNotNull(provider)
+        check(engine.isCalibrationStateLoaded())
+        return engine.getCalibratedValue(value, timestamp, false, false, sensorId)
+    }
+
     @JvmStatic
     fun shouldHideInitialWhenCalibrated(): Boolean =
         runCatching { provider?.shouldHideInitialWhenCalibrated() }
@@ -175,6 +182,12 @@ object CalibrationAccess {
     fun shouldOverwriteSensorValues(): Boolean =
         runCatching { provider?.shouldOverwriteSensorValues() }
             .onFailure { Log.stack(TAG, "shouldOverwriteSensorValues failed", it) }
+            .getOrNull() ?: false
+
+    @JvmStatic
+    fun shouldFreezeDisplayedValues(): Boolean =
+        runCatching { provider?.shouldFreezeDisplayedValues() }
+            .onFailure { Log.stack(TAG, "shouldFreezeDisplayedValues failed", it) }
             .getOrNull() ?: false
 
     @JvmStatic

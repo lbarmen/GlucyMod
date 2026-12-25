@@ -20,7 +20,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=lbarmen/JugglucoNGmod
-UP=ctqvva/JugglucoNG
+UP=ctqvva/Glucy
 STATE=.git/mod-sync
 PY=python3; "$PY" -c 'import sys' 2>/dev/null || PY=python
 py() { "$PY" -X utf8 "$@"; }

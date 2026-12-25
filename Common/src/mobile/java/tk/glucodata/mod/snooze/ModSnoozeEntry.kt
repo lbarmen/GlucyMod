@@ -6,7 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -23,9 +24,12 @@ import tk.glucodata.ui.symbols.Symbols
  * its neighbours, with what is on pause now under the title, and opens the pause window ([ModSnoozeActivity]); shown
  * with their alerts switched off too. The text is checked each time the settings come back on screen. In a build
  * without the window (upstream's own builds: it is declared only in the `mod` manifest) nothing is drawn.
+ *
+ * Since their 1.3.4 every settings row is an `item` of their list: the hook line is `item(...) { ModSnoozeEntry(rowGapModifier) }`,
+ * [modifier] is their gap between rows of a group, the icon tint their colour of the neighbouring rows.
  */
 @Composable
-fun ModSnoozeEntry(everydayColor: Color) {
+fun ModSnoozeEntry(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val intent = remember(context) { ModSnoozeActivity.intentIfDeclared(context) } ?: return
     var subtitle by remember { mutableStateOf("") }
@@ -41,8 +45,9 @@ fun ModSnoozeEntry(everydayColor: Color) {
         title = stringResource(R.string.mod_snooze_title),
         subtitle = subtitle.ifEmpty { null },
         icon = Symbols.SnoozeFilled,
-        iconTint = everydayColor,
+        iconTint = MaterialTheme.colorScheme.secondary,
         position = CardPosition.MIDDLE,
+        modifier = modifier,
         onClick = {
             try {
                 context.startActivity(intent)

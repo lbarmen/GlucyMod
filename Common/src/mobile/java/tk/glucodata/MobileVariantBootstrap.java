@@ -21,9 +21,11 @@ public class MobileVariantBootstrap implements VariantBootstrap {
         Specific.registerBridges();
         watchdrip.set(Natives.getwatchdrip());
         SuperGattCallback.doGadgetbridge = Natives.getgadgetbridge();
+        tk.glucodata.data.HistoryRepository.resumePendingHistoryWrites();
         // Re-arm the nightly backup chain from process start, not only from the
         // settings screen: a chain that died stays dead until someone re-enqueues it.
         ScheduledBackupWorker.initialize(application);
+        HealthConnectActivitySync.initialize(application);
         tk.glucodata.share.lumiflex.LumiflexCloudSyncWorker.initializeAfterProcessStart(application);
         // AAPS reports its temp basal only in the status line it broadcasts for xDrip.
         tk.glucodata.receivers.AapsStatusLineReceiver.register(application);

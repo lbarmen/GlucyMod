@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import tk.glucodata.Applic
 import tk.glucodata.BleErrorEvent
 import tk.glucodata.BleErrorHistory
@@ -85,6 +86,7 @@ data class SensorInfo(
     val supportsHardwareReset: Boolean = false,
     val supportsClearCalibration: Boolean = false,
     val sensorDetailTelemetry: String = "",
+    val factoryCalibrationInstalled: Boolean? = null,  // iCan: F6 marker (null = not yet reported)
     val detailedStatus: String = "",
     val isActive: Boolean = false,  // True if this is the primary data source
     val isVendorPaired: Boolean = false,  // AiDex: has saved vendor pairing keys
@@ -336,8 +338,10 @@ class SensorViewModel : ViewModel() {
     fun setMain(serial: String) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
+                val previous = SensorIdentity.resolveMainSensor()
                 MultiSensorSelection.moveToFront(serial, _sensors.value.map { it.serial })
                 SensorBluetooth.setCurrentSensorSelection(serial)
+                if (!SensorIdentity.matches(previous, serial)) tk.glucodata.data.HistoryRepository.primaryChanged(serial)
                 // Ensure this sensor's data is synced into Room (non-destructive)
                 tk.glucodata.data.HistorySync.mergeFullSyncForSensor(serial)
                 refreshSensorsWithDeviceSync()
@@ -362,25 +366,69 @@ class SensorViewModel : ViewModel() {
     }
 
     fun toggleDisplaySelection(serial: String) {
+        changeDisplaySelection("toggle display sensor") { available, primary ->
+            if (available.none { SensorIdentity.matches(it, serial) }) return@changeDisplaySelection emptyList()
+            MultiSensorSelection.toggle(serial, available, primary)
+        }
+    }
+
+    fun toggleDashboardSensor(serial: String, dashboardIds: List<String>) {
+        changeDisplaySelection("toggle dashboard sensor") { _, primary ->
+            val selected = MultiSensorSelection.selectedAvailable(dashboardIds, primary)
+            val order = MultiSensorSelection.dashboardOrder(dashboardIds, selected)
+            val target = order.firstOrNull { SensorIdentity.matches(it, serial) }
+                ?: return@changeDisplaySelection emptyList()
+            val wasShown = selected.any { SensorIdentity.matches(it, target) }
+            if (wasShown && selected.size == 1) return@changeDisplaySelection emptyList()
+            val next = order.filter { id ->
+                if (SensorIdentity.matches(id, target)) !wasShown
+                else selected.any { SensorIdentity.matches(it, id) }
+            }
+            MultiSensorSelection.setDashboardOrder(order, selected = next)
+            next
+        }
+    }
+
+    fun moveDashboardSensor(serial: String, target: String, dashboardIds: List<String>) {
+        changeDisplaySelection("reorder dashboard sensors") { _, primary ->
+            val selected = MultiSensorSelection.selectedAvailable(dashboardIds, primary)
+            val order = MultiSensorSelection.dashboardOrder(dashboardIds, selected).toMutableList()
+            val from = order.indexOfFirst { SensorIdentity.matches(it, serial) }
+            val to = order.indexOfFirst { SensorIdentity.matches(it, target) }
+            if (from < 0 || to < 0 || from == to) return@changeDisplaySelection emptyList()
+            order.add(to, order.removeAt(from))
+            val next = order.filter { id -> selected.any { SensorIdentity.matches(it, id) } }
+                .takeIf { it != selected }
+            // Moving a hidden row does not change the main sensor or rebuild its history.
+            MultiSensorSelection.setDashboardOrder(order, selected = next)
+            next.orEmpty()
+        }
+    }
+
+    private val displaySelectionMutex = kotlinx.coroutines.sync.Mutex()
+
+    private fun changeDisplaySelection(
+        action: String,
+        update: (available: List<String>, primary: String?) -> List<String>
+    ) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val available = _sensors.value.map { it.serial }
-                val selected = MultiSensorSelection.toggle(
-                    sensorId = serial,
-                    availableSensorIds = available,
-                    primarySensorId = SensorIdentity.resolveMainSensor()
-                )
-                selected.firstOrNull()?.let { primary ->
+                displaySelectionMutex.withLock {
+                    val available = _sensors.value.map { it.serial }
                     val currentPrimary = SensorIdentity.resolveMainSensor()
+                    val primary = update(available, currentPrimary).firstOrNull()
+                        ?: return@withLock
                     if (!SensorIdentity.matches(currentPrimary, primary)) {
                         SensorBluetooth.setCurrentSensorSelection(primary)
+                        tk.glucodata.data.HistoryRepository.primaryChanged(primary)
                         tk.glucodata.data.HistorySync.mergeFullSyncForSensor(primary)
                     }
+                    tk.glucodata.Notify.refreshAfterDisplaySourcesChanged()
+                    refreshSensorsWithDeviceSync()
+                    UiRefreshBus.requestDataRefresh()
                 }
-                refreshSensorsWithDeviceSync()
-                UiRefreshBus.requestDataRefresh()
             } catch (e: Exception) {
-                android.util.Log.e("SensorVM", "Failed to toggle display sensor: ${e.message}")
+                android.util.Log.e("SensorVM", "Failed to $action: ${e.message}")
             }
         }
     }
@@ -445,10 +493,7 @@ class SensorViewModel : ViewModel() {
         }.getOrDefault(-1)
         return SensorInfo(
             serial = snapshot.serial,
-            displayName = snapshot.displayName
-                .trim()
-                .takeIf { SensorIdentity.isUsableSensorId(it) }
-                ?: snapshot.serial,
+            displayName = tk.glucodata.SensorDisplayName.fromManagedSnapshot(snapshot),
             deviceAddress = snapshot.deviceAddress,
             connectionStatus = if (handoffUiState == SensorHandoffUiState.NONE) detailsConnectionStatus else "",
             starttime = if (snapshot.startTimeMs > 0) bluediag.datestr(snapshot.startTimeMs) else "",
@@ -482,6 +527,7 @@ class SensorViewModel : ViewModel() {
             supportsHardwareReset = snapshot.supportsHardwareReset,
             supportsClearCalibration = snapshot.supportsClearCalibration,
             sensorDetailTelemetry = snapshot.sensorDetailTelemetry,
+            factoryCalibrationInstalled = snapshot.factoryCalibrationInstalled,
             detailedStatus = handoffStatus ?: snapshot.subtitleStatus.ifBlank {
                 snapshot.detailedStatus.ifBlank { snapshot.connectionStatus }
             },
@@ -666,6 +712,8 @@ class SensorViewModel : ViewModel() {
                                     tk.glucodata.Applic.app.getString(tk.glucodata.R.string.sensor_error)
                                 LegacySensorStatusText.ReplaceSensor ->
                                     tk.glucodata.Applic.app.getString(tk.glucodata.R.string.sensor_replace)
+                                LegacySensorStatusText.ScanSensor ->
+                                    tk.glucodata.Applic.app.getString(tk.glucodata.R.string.sensor_scan_needed)
                                 LegacySensorStatusText.SensorEnded ->
                                     tk.glucodata.Applic.app.getString(tk.glucodata.R.string.sensor_ended)
                                 LegacySensorStatusText.WarmingUp ->
@@ -733,8 +781,7 @@ class SensorViewModel : ViewModel() {
                             // device behind the callback, which is every Clone record. That
                             // sentinel is not a name, so the serial stands in for it here the
                             // same way it does for a managed snapshot.
-                            displayName = (try { gatt.mygetDeviceName() } catch (_: Throwable) { null })
-                                ?.takeIf { SensorIdentity.isUsableSensorId(it) } ?: sensorSerial,
+                            displayName = tk.glucodata.SensorDisplayName.fromCallback(gatt, sensorSerial),
                             deviceAddress = gatt.mActiveDeviceAddress ?: "Unknown",
                             connectionStatus = displayedError?.status?.let(::mapBleStatus).orEmpty(),
                             connectionStatusAtMs = displayedError?.atMs ?: 0L,
@@ -763,8 +810,9 @@ class SensorViewModel : ViewModel() {
                             customCalEnabled = customEnabled,
                             customCalIndex = customIndex,
                             customCalAutoReset = customAutoReset,
-                            supportsDisplayModes = false,
+                            supportsDisplayModes = isSi,
                             supportsManualCalibration = false,
+                            supportsHardwareReset = isSi,
                             detailedStatus = displayStatus,
                             isActive = isActiveSensor,
                             handoffUiState = handoffUiState,
@@ -778,9 +826,7 @@ class SensorViewModel : ViewModel() {
                     android.util.Log.e("SensorViewModel", "Error loading sensor ${gatt.SerialNumber}", e)
                     SensorInfo(
                         serial = gatt.SerialNumber ?: "Error",
-                        displayName = (try { gatt.mygetDeviceName() } catch (_: Throwable) { null })
-                            ?.takeIf { SensorIdentity.isUsableSensorId(it) }
-                            ?: (gatt.SerialNumber ?: "Error"),
+                        displayName = tk.glucodata.SensorDisplayName.fromCallback(gatt, gatt.SerialNumber ?: "Error"),
                         deviceAddress = gatt.mActiveDeviceAddress ?: "Unknown",
                         connectionStatus = "Load Error",
                         starttime = "",

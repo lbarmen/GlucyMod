@@ -3,6 +3,7 @@ package tk.glucodata.ui.calibration
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.activity.compose.BackHandler
 import tk.glucodata.ui.components.IconButtonTooltip
+import tk.glucodata.ui.util.readableOn
 import android.content.Context
 import android.view.HapticFeedbackConstants
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +33,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -41,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -56,7 +59,10 @@ import kotlinx.coroutines.withContext
 import tk.glucodata.ui.components.ConnectedButtonShapes
 import tk.glucodata.ui.components.IconTile
 import tk.glucodata.ui.components.IconTileDefaults
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.scrollsUnderTopBar
+import tk.glucodata.GlucoseMeterManager
 import tk.glucodata.R
 import tk.glucodata.ui.UndoSnackbar
 import tk.glucodata.SensorIdentity
@@ -66,6 +72,7 @@ import tk.glucodata.data.calibration.CalibrationManager
 import tk.glucodata.ui.components.CompactSheetDragHandle
 import tk.glucodata.ui.components.StableModalBottomSheet
 import tk.glucodata.ui.components.StyledSwitch
+import tk.glucodata.ui.util.rememberDisplayDateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -126,9 +133,21 @@ fun CalibrationListScreen(
     val overwriteSensorValues by CalibrationManager.overwriteSensorValues.collectAsStateWithLifecycle()
     val visualContinuity by CalibrationManager.visualContinuity.collectAsStateWithLifecycle()
     val calibrateFromJournal by CalibrationManager.calibrateFromJournal.collectAsStateWithLifecycle()
+    val autoMeterCalibration by CalibrationManager.autoMeterCalibration.collectAsStateWithLifecycle()
+    // Read once on each entry to this screen, outside composition and off
+    // the main thread: removing the last meter on its own screen and coming
+    // back must hide the row again -- unless the mode is still on, when the
+    // row is the only place showing that state and offering the off switch.
+    // Null until the read lands, so the row stays hidden rather than
+    // flashing for users without a meter.
+    val hasConfiguredMeter by produceState<Boolean?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) {
+            GlucoseMeterManager.configuredMeters().isNotEmpty()
+        }
+    }
     val weightMode by CalibrationManager.weightMode.collectAsStateWithLifecycle()
 
-    val dateFormatter = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.getDefault()) }
+    val dateFormatter = rememberDisplayDateFormat()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -246,7 +265,7 @@ fun CalibrationListScreen(
         CalibrationManager.refreshDiagnosticsPreview(isRawMode = isRawMode, force = true)
     }
 
-    Scaffold(
+    AppScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
                 AppTopBar(
@@ -281,6 +300,7 @@ fun CalibrationListScreen(
         ) {
             // Main List Content
             LazyColumn(
+                state = rememberLazyListState().scrollsUnderTopBar(),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp, 
@@ -308,6 +328,8 @@ fun CalibrationListScreen(
                             overwriteSensorValues = overwriteSensorValues,
                             visualContinuity = visualContinuity,
                             calibrateFromJournal = calibrateFromJournal,
+                            autoMeterCalibration = autoMeterCalibration,
+                            showAutoMeterCalibration = autoMeterRowVisible(hasConfiguredMeter, autoMeterCalibration),
                             onToggle = { enabled ->
                                 CalibrationManager.setEnabledForMode(isRawMode, enabled, currentSensor)
                             },
@@ -331,6 +353,9 @@ fun CalibrationListScreen(
                             },
                             onToggleCalibrateFromJournal = { enabled ->
                                 CalibrationManager.setCalibrateFromJournal(enabled)
+                            },
+                            onToggleAutoMeterCalibration = { enabled ->
+                                CalibrationManager.setAutoMeterCalibration(enabled)
                             }
                         )
                     }
@@ -564,6 +589,8 @@ private fun MasterCalibrationCard(
     overwriteSensorValues: Boolean,
     visualContinuity: Boolean,
     calibrateFromJournal: Boolean,
+    autoMeterCalibration: Boolean,
+    showAutoMeterCalibration: Boolean,
     onToggle: (Boolean) -> Unit,
     onToggleHideInitial: (Boolean) -> Unit,
     onToggleApplyToPast: (Boolean) -> Unit,
@@ -571,7 +598,8 @@ private fun MasterCalibrationCard(
     onToggleKeepDisabledHistory: (Boolean) -> Unit,
     onToggleOverwriteSensorValues: (Boolean) -> Unit,
     onToggleVisualContinuity: (Boolean) -> Unit,
-    onToggleCalibrateFromJournal: (Boolean) -> Unit
+    onToggleCalibrateFromJournal: (Boolean) -> Unit,
+    onToggleAutoMeterCalibration: (Boolean) -> Unit
 ) {
     var expanded by rememberSaveable(initiallyExpanded) { mutableStateOf(initiallyExpanded) }
     LaunchedEffect(initiallyExpanded) {
@@ -594,10 +622,18 @@ private fun MasterCalibrationCard(
         MaterialTheme.colorScheme.surfaceContainer
     }
 
+    // Preserve the existing tonal treatment; resolve foregrounds against its actual fill.
+    val scheme = MaterialTheme.colorScheme
+    val headerBackground = containerColor.compositeOver(scheme.background)
+    val headerTitle = scheme.onSurface.readableOn(headerBackground, scheme.onPrimaryContainer)
+    val headerSubtitle = scheme.onSurfaceVariant.readableOn(headerBackground, scheme.onPrimaryContainer)
+    val tileBackground = (IconTileDefaults.toggleContainerColor(scheme.primary, isEnabled)).compositeOver(headerBackground)
+    val headerIcon = (if (isEnabled) scheme.primary else scheme.onSurfaceVariant).readableOn(tileBackground, scheme.onPrimaryContainer, minRatio = 3f)
+
     Card(
         modifier = Modifier
             .fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = headerTitle),
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(
             1.dp,
@@ -618,7 +654,7 @@ private fun MasterCalibrationCard(
             ) {
                 IconTile(
                     icon = Symbols.WaterDropFilled,
-                    tint = if (isEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = headerIcon,
                     containerColor = IconTileDefaults.toggleContainerColor(MaterialTheme.colorScheme.primary, isEnabled),
                 )
 
@@ -631,7 +667,7 @@ private fun MasterCalibrationCard(
                     Text(
                         text = if (isEnabled) stringResource(R.string.enabled_status) else stringResource(R.string.disabled_status),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = headerSubtitle
                     )
                 }
 
@@ -639,7 +675,7 @@ private fun MasterCalibrationCard(
                     Icon(
                         imageVector = Symbols.ExpandMoreFilled,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = scheme.onSurfaceVariant.readableOn(headerBackground, scheme.onPrimaryContainer, minRatio = 3f),
                         modifier = Modifier
                             .size(24.dp)
                             .graphicsLayer { rotationZ = chevronRotation }
@@ -715,6 +751,16 @@ private fun MasterCalibrationCard(
                         enabled = isEnabled,
                         onToggle = onToggleCalibrateFromJournal
                     )
+                    if (showAutoMeterCalibration) {
+                        HorizontalDivider(color = rowDividerColor)
+                        MasterToggleRow(
+                            title = stringResource(R.string.calibration_auto_meter_title),
+                            subtitle = stringResource(R.string.calibration_auto_meter_subtitle),
+                            checked = autoMeterCalibration,
+                            enabled = isEnabled,
+                            onToggle = onToggleAutoMeterCalibration
+                        )
+                    }
                     HorizontalDivider(color = rowDividerColor)
                     MasterToggleRow(
                         title = stringResource(R.string.calibrate_a),
@@ -797,12 +843,19 @@ private fun CalibrationAlgorithmCard(
         label = "algorithmContainer"
     )
 
+    val scheme = MaterialTheme.colorScheme
+    val headerBackground = containerColor.compositeOver(scheme.background)
+    val headerTitle = scheme.onSurface.readableOn(headerBackground, scheme.onPrimaryContainer)
+    val headerSubtitle = scheme.onSurfaceVariant.readableOn(headerBackground, scheme.onPrimaryContainer)
+    val tileBackground = scheme.primary.copy(alpha = 0.14f).compositeOver(headerBackground)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { alpha = cardAlpha },
         shape = RoundedCornerShape(12.dp),
-        color = containerColor
+        color = containerColor,
+        contentColor = headerTitle
     ) {
         Column {
             Row(
@@ -821,7 +874,7 @@ private fun CalibrationAlgorithmCard(
                         Icon(
                             imageVector = Symbols.TuneFilled,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = scheme.primary.readableOn(tileBackground, scheme.onPrimaryContainer, minRatio = 3f),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -833,16 +886,16 @@ private fun CalibrationAlgorithmCard(
                         text = stringResource(R.string.calibration_algorithm),
                         style = MaterialTheme.typography.titleMediumEmphasized,)
                     Text(
-                        text = selectedAlgorithm.title,
+                        text = stringResource(selectedAlgorithm.titleRes),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = headerSubtitle
                     )
                 }
 
                 Icon(
                     imageVector = Symbols.ExpandMoreFilled,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = scheme.onSurfaceVariant.readableOn(headerBackground, scheme.onPrimaryContainer, minRatio = 3f),
                     modifier = Modifier
                         .size(24.dp)
                         .graphicsLayer { rotationZ = chevronRotation }
@@ -854,60 +907,63 @@ private fun CalibrationAlgorithmCard(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Surface(color = scheme.surfaceContainerHigh, contentColor = scheme.onSurface) {
+                    Column {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                    algorithms.forEachIndexed { index, algorithm ->
-                        val isSelected = algorithm == selectedAlgorithm
+                        algorithms.forEachIndexed { index, algorithm ->
+                            val isSelected = algorithm == selectedAlgorithm
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSecondary)
-                                .clickable { onSelectAlgorithm(algorithm) }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier.width(leadingGrid),
-                                contentAlignment = Alignment.Center
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isSelected) scheme.surfaceContainerHighest else scheme.surfaceContainerHigh)
+                                    .clickable { onSelectAlgorithm(algorithm) }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = { onSelectAlgorithm(algorithm) }
-                                )
+                                Box(
+                                    modifier = Modifier.width(leadingGrid),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = { onSelectAlgorithm(algorithm) }
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(algorithm.titleRes),
+                                        style = if (isSelected) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge,
+                                        color = scheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(algorithm.descriptionRes),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = algorithm.title,
-                                    style = if (isSelected) MaterialTheme.typography.bodyLargeEmphasized else MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = algorithm.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+
+                            if (index < algorithms.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                             }
                         }
 
-                        if (index < algorithms.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                        CalibrationWeightControl(
+                            selectedMode = selectedWeightMode,
+                            enabled = isCalibrationEnabled,
+                            onSelectMode = onSelectWeightMode
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                        Box(modifier = Modifier.padding(12.dp)) {
+                            CalibrationDiagnosticsPanel(diagnostics = diagnostics)
                         }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    CalibrationWeightControl(
-                        selectedMode = selectedWeightMode,
-                        enabled = isCalibrationEnabled,
-                        onSelectMode = onSelectWeightMode
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                    Box(modifier = Modifier.padding(12.dp)) {
-                        CalibrationDiagnosticsPanel(diagnostics = diagnostics)
                     }
                 }
             }
@@ -1699,3 +1755,17 @@ private fun ClearOptionsBottomSheet(
         }
     }
 }
+
+/**
+ * The auto-meter row applies once a connected meter is set up, and stays
+ * visible while the mode is enabled even if the last meter is removed:
+ * forgetting a meter leaves its journal entries (and this mode) in place,
+ * so hiding the row would hide an active calibration mode with no direct
+ * way to switch it off. A null [hasConfiguredMeter] means the configured
+ * meters have not been read yet; the row stays hidden until they have,
+ * unless the mode is on.
+ */
+internal fun autoMeterRowVisible(
+    hasConfiguredMeter: Boolean?,
+    autoMeterCalibrationEnabled: Boolean,
+): Boolean = hasConfiguredMeter == true || autoMeterCalibrationEnabled

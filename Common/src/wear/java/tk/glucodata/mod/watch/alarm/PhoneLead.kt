@@ -115,6 +115,9 @@ internal object PhoneLead {
 
     /** Under upstream's locks: answers at once. */
     private fun holds(kind: Int): Boolean {
+        // an alarm of the watch is about to go: its sound off and vibration on now, not a moment later as the guard
+        // writes it back after upstream's sync (critic of 25.12: their write and our listener are a few ms apart)
+        app?.let { tk.glucodata.mod.watch.WatchAlertStore.enforceVibrationOnlyFor(it, kind) }
         val now = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtime()
         // silenced by an acknowledgement or a snooze anyway: nothing to ask about (upstream's own check says so next)

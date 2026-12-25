@@ -185,6 +185,7 @@ gradle.beforeProject { Project p ->
                 p.logger.lifecycle("MOD: ${variant.name} carries the Bluetooth helper as assets/${MOD_HELPER_ASSET} (" +
                         (given ? 'ready file -PmodHelperApk' : "built by ${MOD_HELPER_PROJECT}") + ')')
             }
+
         }
     }
 
@@ -284,3 +285,4 @@ abstract class ModHelperAssetTask extends DefaultTask {
         return out
     }
 }
+

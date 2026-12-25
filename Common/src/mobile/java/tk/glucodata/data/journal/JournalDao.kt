@@ -8,6 +8,11 @@ import androidx.room.Query
 import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
+data class JournalEntryKeyRow(
+    val id: Long,
+    val recoveryId: String?,
+)
+
 @Dao
 interface JournalDao {
     @Query("SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'journal_foods'), 0) + 1")
@@ -21,6 +26,20 @@ interface JournalDao {
 
     @Query("SELECT * FROM journal_entries WHERE sourceRecordId = :sourceRecordId LIMIT 1")
     suspend fun getEntryBySourceRecordId(sourceRecordId: String): JournalEntryEntity?
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM journal_entries WHERE source = 'health_connect' AND entryType = 'activity' " +
+            "AND sourceRecordId GLOB 'health_connect:exercise:*' AND title = :legacyTitle " +
+            "AND (originSource IS NULL OR originSource = 'health_connect') AND timestamp >= :since)"
+    )
+    suspend fun hasLegacyHealthConnectExerciseTitles(since: Long, legacyTitle: String): Boolean
+
+    @Query(
+        "UPDATE journal_entries SET title = :title, updatedAt = MAX(updatedAt + 1, :updatedAt) WHERE sourceRecordId = :sourceRecordId " +
+            "AND source = 'health_connect' AND entryType = 'activity' AND title = :legacyTitle " +
+            "AND (originSource IS NULL OR originSource = 'health_connect')"
+    )
+    suspend fun renameLegacyHealthConnectExercise(sourceRecordId: String, legacyTitle: String, title: String, updatedAt: Long): Int
 
     @Query("SELECT * FROM journal_entries WHERE recoveryId = :recoveryId LIMIT 1")
     suspend fun getEntryByRecoveryId(recoveryId: String): JournalEntryEntity?
@@ -43,11 +62,41 @@ interface JournalDao {
     @Query("SELECT * FROM journal_entries ORDER BY timestamp ASC, id ASC")
     suspend fun getEntries(): List<JournalEntryEntity>
 
+    @Query("SELECT id, recoveryId FROM journal_entries WHERE timestamp < :sinceMillis ORDER BY id ASC")
+    suspend fun getEntryKeysBefore(sinceMillis: Long): List<JournalEntryKeyRow>
+
+    @Query("SELECT * FROM journal_entries WHERE timestamp >= :sinceMillis ORDER BY timestamp ASC, id ASC")
+    suspend fun getEntriesSince(sinceMillis: Long): List<JournalEntryEntity>
+
     @Query("SELECT * FROM journal_entries WHERE id > :afterId ORDER BY id ASC LIMIT :limit")
     suspend fun getRecoveryEntriesPage(afterId: Long, limit: Int): List<JournalEntryEntity>
 
     @Query("SELECT * FROM journal_entries WHERE timestamp BETWEEN :startMillis AND :endMillis ORDER BY timestamp ASC, id ASC")
     suspend fun getEntriesBetween(startMillis: Long, endMillis: Long): List<JournalEntryEntity>
+
+    // Keyset pages over the timestamp index, without growing OFFSET scans.
+    // The cursor is exclusive and uses the ID to break timestamp ties.
+    @Query(
+        "SELECT * FROM journal_entries WHERE timestamp >= :startMillis AND timestamp < :endMillis " +
+            "AND entryType IN (:entryTypes) AND timestamp <= :cursorTimestamp " +
+            "AND (timestamp < :cursorTimestamp OR id < :cursorId) " +
+            "ORDER BY timestamp DESC, id DESC LIMIT :limit"
+    )
+    suspend fun getWebTreatmentsNewest(
+        startMillis: Long, endMillis: Long, entryTypes: List<String>,
+        cursorTimestamp: Long, cursorId: Long, limit: Int
+    ): List<JournalEntryEntity>
+
+    @Query(
+        "SELECT * FROM journal_entries WHERE timestamp >= :startMillis AND timestamp < :endMillis " +
+            "AND entryType IN (:entryTypes) AND timestamp >= :cursorTimestamp " +
+            "AND (timestamp > :cursorTimestamp OR id > :cursorId) " +
+            "ORDER BY timestamp ASC, id ASC LIMIT :limit"
+    )
+    suspend fun getWebTreatmentsOldest(
+        startMillis: Long, endMillis: Long, entryTypes: List<String>,
+        cursorTimestamp: Long, cursorId: Long, limit: Int
+    ): List<JournalEntryEntity>
 
     @Query(
         "SELECT * FROM journal_entries WHERE source = :source AND timestamp BETWEEN :startMillis AND :endMillis " +
@@ -73,6 +122,17 @@ interface JournalDao {
             "AND timestamp >= :startMillis ORDER BY timestamp ASC, id ASC"
     )
     suspend fun getGlucoseEntriesSince(startMillis: Long): List<JournalEntryEntity>
+
+    /**
+     * The same finger sticks by id, regardless of age: calibration
+     * reconciliation has to tell a deleted or re-typed entry from one that
+     * merely fell outside its lookback.
+     */
+    @Query(
+        "SELECT * FROM journal_entries WHERE entryType = 'fingerstick' AND glucoseValueMgDl IS NOT NULL " +
+            "AND id IN (:ids) ORDER BY timestamp ASC, id ASC"
+    )
+    suspend fun getGlucoseEntriesByIds(ids: List<Long>): List<JournalEntryEntity>
 
     @Query("SELECT COUNT(*) FROM journal_entries WHERE entryType = :entryType")
     suspend fun countEntriesByType(entryType: String): Int
@@ -243,7 +303,7 @@ interface JournalDao {
     suspend fun getEntriesNeedingNightscoutUpload(sinceMillis: Long): List<JournalEntryEntity>
 
     @Query("UPDATE journal_entries SET nsUploadedAt = :uploadedAt, nsRemoteId = :remoteId WHERE id = :id")
-    suspend fun markEntryUploadedToNightscout(id: Long, remoteId: String, uploadedAt: Long)
+    suspend fun markEntryUploadedToNightscout(id: Long, remoteId: String?, uploadedAt: Long)
 
     @Query("SELECT nsRemoteId FROM journal_entries WHERE nsUploadedAt IS NOT NULL AND nsRemoteId IS NOT NULL")
     suspend fun getOwnUploadedNightscoutRemoteIds(): List<String>
@@ -270,8 +330,20 @@ interface JournalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun enqueuePendingNightscoutDelete(tombstone: JournalPendingDeleteEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueuePendingNightscoutDeleteIfAbsent(tombstone: JournalPendingDeleteEntity): Long
+
     @Query("DELETE FROM journal_pending_deletes WHERE entryId = :entryId")
     suspend fun clearPendingNightscoutDelete(entryId: Long)
+
+    @Query(
+        """
+        DELETE FROM journal_pending_deletes
+         WHERE entryId = :entryId AND nsRemoteId = :remoteId
+           AND EXISTS (SELECT 1 FROM journal_entries WHERE id = :entryId AND nsRemoteId = :remoteId)
+        """
+    )
+    suspend fun clearReusedNightscoutDelete(entryId: Long, remoteId: String): Int
 
     @Query(
         "UPDATE journal_pending_deletes SET attempts = :attempts, lastAttemptAt = :attemptedAt " +

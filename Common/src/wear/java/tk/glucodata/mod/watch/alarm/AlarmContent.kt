@@ -69,7 +69,10 @@ internal object AlarmContent {
             intent.getBooleanExtra(PhoneAlarm.EXTRA_CUSTOM, false) -> null
             else -> AlertType.fromId(alertTypeId)
         }
-        val snapshot = runCatching { CurrentDisplaySource.resolveCurrent() }.getOrNull()
+        // their 1.3.4 (AlarmActivity.buildUiModel): a manual test carries its own sample value and arrow - not the live
+        // reading over it
+        val isTest = intent.getBooleanExtra(Notify.EXTRA_ALARM_TEST, false)
+        val snapshot = if (isTest) null else runCatching { CurrentDisplaySource.resolveCurrent() }.getOrNull()
         val fallback = fallbackGlucose(intent)
         val rate = snapshot?.rate ?: intent.getFloatExtra(AlarmActivity.EXTRA_RATE, Float.NaN)
         val label = alertType?.let { context.getString(it.nameResId) }

@@ -10,19 +10,44 @@ import org.json.JSONObject
 class OttaiCloudHeadersTests {
 
     @Test
+    fun syaiPreparationBindSendsEpochMilliseconds() {
+        val body = OttaiCloudClient.bindRequestBody(
+            mac = "001122334455",
+            deviceVersion = "V1.7",
+            userId = "test-user",
+            activeTimeMs = 1_796_515_200_125L,
+            contract = OttaiCloudClient.BindContract.V3,
+            apiBase = OttaiConstants.API_BASE_SYAI,
+        )
+
+        assertEquals(2, body.getInt("newBindType"))
+        assertEquals(1_796_515_200_125L, body.getLong("activeTime"))
+    }
+
+    @Test
+    fun syaiFinalBindSendsActivationInMilliseconds() {
+        val body = OttaiCloudClient.syaiActivationBindBody("001122334455", "X1", 1_794_840_000_000L)
+        assertEquals(1_794_840_000_000L, body.getLong("activeTime"))
+        assertEquals(1, body.getInt("newBindType"))
+        assertEquals("", body.getString("deviceInfo"))
+        assertFalse(body.has("userId"))
+    }
+
+    @Test
     fun legacyBindKeepsProvenBodyShape() {
         val body = OttaiCloudClient.bindRequestBody(
             mac = "001122334455",
             deviceVersion = "V2.5.S2417.2",
             userId = "test-user",
-            activeTime = 123_456L,
+            activeTimeMs = 1_796_515_200_125L,
             contract = OttaiCloudClient.BindContract.LEGACY,
+            apiBase = OttaiConstants.API_BASE,
         )
 
         assertEquals("001122334455", body.getString("mac"))
         assertEquals("cgm", body.getString("deviceType"))
         assertEquals("test-user", body.getString("userId"))
-        assertEquals(123_456L, body.getLong("activeTime"))
+        assertEquals(1_796_515_200_125L, body.getLong("activeTime"))
         assertFalse(body.has("patientId"))
         assertFalse(body.has("newBindType"))
     }
@@ -35,14 +60,15 @@ class OttaiCloudHeadersTests {
             mac = "001122334455",
             deviceVersion = "E1.1.4(V1.7.S2530.1)",
             userId = "test-user",
-            activeTime = 123_456L,
+            activeTimeMs = 1_796_515_200_125L,
             contract = OttaiCloudClient.BindContract.V3,
+            apiBase = OttaiConstants.API_BASE,
         )
 
         assertEquals("cgm", body.getString("deviceType"))
         assertEquals("E1.1.4(V1.7.S2530.1)", body.getString("deviceVersion"))
         assertEquals("test-user", body.getString("userId"))
-        assertEquals(123_456L, body.getLong("activeTime"))
+        assertEquals(1_796_515_200L, body.getLong("activeTime"))
         assertEquals(2, body.getInt("newBindType"))
         assertFalse(body.has("patientId"))
         assertFalse(body.has("sign"))
@@ -437,6 +463,55 @@ class OttaiCloudHeadersTests {
             ),
         )
         assertFalse(OttaiCloudClient.shouldValidateViaV3(syai, watch, OttaiCloudClient.CloudFailure("network: timeout")))
+    }
+
+    @Test
+    fun globalPhoneSessionUses1535PhoneIdentityWithoutCnForwarding() {
+        val headers = OttaiCloudClient.globalPhoneHeaders(
+            deviceId = "test-device",
+            accessToken = "test-token",
+            timestamp = 123L,
+            traceId = "test-trace",
+            deviceModel = "Pixel 8 Pro",
+            locale = java.util.Locale.ENGLISH,
+            timeZone = java.util.TimeZone.getTimeZone("UTC"),
+        )
+        assertEquals("ottai", headers["appName"])
+        assertEquals("com.ottai.seas", headers["packageName"])
+        assertEquals("1.53.5", headers["versionName"])
+        assertEquals("264626", headers["versionCode"])
+        assertEquals("Android", headers["ua"])
+        assertEquals("Pixel 8 Pro", headers["deviceModel"])
+        assertEquals("ottai:a:test-device", headers["deviceId"])
+        assertEquals("en", headers["language"])
+        assertEquals("GB", headers["country"])
+        assertEquals("GB", headers["region"])
+        assertEquals("mmol_L", headers["unit"])
+        assertEquals("test-token", headers["Authorization"])
+        assertFalse(headers.keys.any { it.startsWith("X-Forwarded", true) })
+
+        val anonymous = OttaiCloudClient.globalPhoneHeaders(
+            deviceId = "test-device",
+            accessToken = "",
+            timestamp = 123L,
+            traceId = "test-trace",
+            deviceModel = "Pixel 8 Pro",
+            locale = java.util.Locale.UK,
+            timeZone = java.util.TimeZone.getTimeZone("UTC"),
+        )
+        assertFalse(anonymous.containsKey("Authorization"))
+    }
+
+    @Test
+    fun diagnosticCodeSanitizerKeepsBoundedMachineCodesAndDropsFreeText() {
+        assertEquals("AppDevice_Upgrade_Version", OttaiCloudClient.sanitizeDiagnosticCode("AppDevice_Upgrade_Version"))
+        assertEquals("40001", OttaiCloudClient.sanitizeDiagnosticCode("40001"))
+        assertEquals("-1", OttaiCloudClient.sanitizeDiagnosticCode("-1"))
+        assertEquals("", OttaiCloudClient.sanitizeDiagnosticCode(""))
+        assertEquals("", OttaiCloudClient.sanitizeDiagnosticCode("Error with spaces"))
+        assertEquals("", OttaiCloudClient.sanitizeDiagnosticCode("Error\nsecret-token"))
+        assertEquals("", OttaiCloudClient.sanitizeDiagnosticCode("https://seas.ottai.com/private"))
+        assertEquals("", OttaiCloudClient.sanitizeDiagnosticCode("a".repeat(97)))
     }
 
     private fun deviceResponse(activeTime: Long) = OttaiCloudClient.DeviceResp(

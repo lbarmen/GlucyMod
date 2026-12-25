@@ -41,11 +41,23 @@ internal class ChartResolutionInputs(
     val hideInitialWhenCalibrated: Boolean,
     val primarySerial: String?,
     val primaryColorArgb: Int,
+    val isMmol: Boolean = true,
+    val settlingDisplay: Boolean = false,
+    val selectionRevision: Long = -1L,
+    val historyCalibrationGraceMs: Long? = null,
 ) {
-    /** Old primary + new peers (or the reverse) can briefly name the same sensor twice. */
-    fun isCoherent(): Boolean = primarySerial == null || multiSensorDisplay.series.none {
-        tk.glucodata.SensorIdentity.matches(it.sensorId, primarySerial)
-    }
+/** A settling or stale selection snapshot cannot replace the current chart. */
+fun isCoherent(): Boolean =
+    !settlingDisplay && (
+        primarySerial == null || (
+            multiSensorDisplay.primarySeries?.let {
+                tk.glucodata.SensorIdentity.matches(it.sensorId, primarySerial)
+            } != false &&
+            multiSensorDisplay.series.none {
+                tk.glucodata.SensorIdentity.matches(it.sensorId, primarySerial)
+            }
+        )
+    )
 
     fun sameAs(other: ChartResolutionInputs): Boolean =
         safeData === other.safeData &&
@@ -54,12 +66,28 @@ internal class ChartResolutionInputs(
             graphCollapseMinutes == other.graphCollapseMinutes &&
             mainSensorOwnership === other.mainSensorOwnership &&
             calibrationRevision == other.calibrationRevision &&
+            selectionRevision == other.selectionRevision &&
+            settlingDisplay == other.settlingDisplay &&
+            historyCalibrationGraceMs == other.historyCalibrationGraceMs &&
             viewMode == other.viewMode &&
             hasCalibration == other.hasCalibration &&
             hideInitialWhenCalibrated == other.hideInitialWhenCalibrated &&
             primarySerial == other.primarySerial &&
+            isMmol == other.isMmol &&
             primaryColorArgb == other.primaryColorArgb
 }
+
+/**
+ * Selection is independent of the source of the newest merged reading.
+ * The history-only chart can still infer its identity when no selection was supplied.
+ */
+internal fun chartPrimaryIdentity(
+    selectedPrimary: String?,
+    selectedHistory: MultiSensorDisplayData,
+    mergedHistory: List<GlucosePoint>,
+): String? = selectedPrimary?.takeIf { it.isNotBlank() }
+    ?: selectedHistory.primarySeries?.sensorId?.takeIf { it.isNotBlank() }
+    ?: mergedHistory.lastOrNull()?.sensorSerial
 
 /** Two recent charts survive tab navigation; only exactly matching inputs are reusable. */
 internal class ChartResolutionCache {
@@ -67,6 +95,15 @@ internal class ChartResolutionCache {
 
     fun get(inputs: ChartResolutionInputs): ChartResolution? =
         entries.firstOrNull { inputs.sameAs(it.first) }?.second
+
+    fun resolveCurrent(
+        inputs: ChartResolutionInputs,
+        isCurrent: () -> Boolean,
+        resolve: (ChartResolutionInputs) -> ChartResolution,
+    ): ChartResolution? {
+        if (!isCurrent()) return null
+        return get(inputs) ?: resolve(inputs).takeIf { isCurrent() }?.also { put(inputs, it) }
+    }
 
     fun put(inputs: ChartResolutionInputs, resolution: ChartResolution) {
         entries.removeAll { inputs.sameAs(it.first) }
@@ -81,8 +118,11 @@ private val recentChartResolutions = ChartResolutionCache()
 private fun cachedOrResolve(
     inputs: ChartResolutionInputs,
     resolve: (ChartResolutionInputs) -> ChartResolution,
-): ChartResolution = recentChartResolutions.get(inputs)
-    ?: resolve(inputs).also { recentChartResolutions.put(inputs, it) }
+): ChartResolution? = recentChartResolutions.resolveCurrent(
+    inputs,
+    isCurrent = { tk.glucodata.data.calibration.CalibrationManager.canPresent(inputs.calibrationRevision) },
+    resolve = resolve,
+)
 
 /**
  * Resolves the chart off the main thread, keeping the last resolution on
@@ -102,9 +142,16 @@ private fun cachedOrResolve(
  * age colour) leaves the in-flight one alone.
  */
 private class ChartResolutionHolder(
-    var resolvedFor: ChartResolutionInputs,
+    var resolvedFor: ChartResolutionInputs?,
     var resolution: ChartResolution,
 )
+
+/** A resolution that reaches the live edge, for [tk.glucodata.ReadingPipelineTrace]; browsing older stretches is not traced. */
+private fun traceLiveEdge(inputs: ChartResolutionInputs, tookMs: Long, restarts: Int) {
+    val newest = inputs.safeData.lastOrNull()?.timestamp ?: return
+    if (System.currentTimeMillis() - newest > 10 * 60_000L) return
+    tk.glucodata.ReadingPipelineTrace.chartResolved(newest, tookMs, restarts)
+}
 
 @Composable
 internal fun rememberChartResolution(
@@ -116,23 +163,41 @@ internal fun rememberChartResolution(
     // this same composition has already read; the async path bumps
     // [asyncRevision] to be recomposed.
     val holder = remember {
-        ChartResolutionHolder(inputs, if (inputs.isCoherent()) cachedOrResolve(inputs, resolve)
-            else ChartResolution(emptyList(), emptyList(), tk.glucodata.chart.HistoryChartModel.EMPTY))
+        val initial = if (inputs.isCoherent()) cachedOrResolve(inputs, resolve) else null
+        ChartResolutionHolder(
+            inputs.takeIf { initial != null },
+            initial ?: ChartResolution(emptyList(), emptyList(), tk.glucodata.chart.HistoryChartModel.EMPTY),
+        )
     }
     var asyncRevision by remember { mutableStateOf(0) }
+    // Diagnostics: inputs that restarted the resolution before it could publish.
+    val restarts = remember { intArrayOf(0) }
     // The first frame *with data* is the one that matters, and it is still
     // resolved in composition: a chart that composed empty — the history
     // screen waiting for a range to load — draws its first readings in the
     // frame they arrive, not a resolution later.
-    if (inputs.isCoherent() && !inputs.sameAs(holder.resolvedFor) && holder.resolution.renderData.isEmpty() && inputs.safeData.isNotEmpty()) {
-        holder.resolution = cachedOrResolve(inputs, resolve)
-        holder.resolvedFor = inputs
+    if (inputs.isCoherent() && holder.resolvedFor?.sameAs(inputs) != true &&
+        holder.resolution.renderData.isEmpty() && inputs.safeData.isNotEmpty()
+    ) {
+        cachedOrResolve(inputs, resolve)?.let {
+            holder.resolution = it
+            holder.resolvedFor = inputs
+        }
     }
     LaunchedEffect(inputs) {
-        if (!inputs.isCoherent() || inputs.sameAs(holder.resolvedFor)) return@LaunchedEffect
+        if (!inputs.isCoherent() || holder.resolvedFor?.sameAs(inputs) == true) return@LaunchedEffect
+        restarts[0]++
+        val startedMs = android.os.SystemClock.elapsedRealtime()
         val resolution = recentChartResolutions.get(inputs)
             ?: withContext(Dispatchers.Default) { resolve(inputs) }
+        // A calibration may have changed during the background build, before
+        // Compose has observed it and cancelled this effect.
+        if (!tk.glucodata.data.calibration.CalibrationManager.canPresent(inputs.calibrationRevision)) {
+            return@LaunchedEffect
+        }
         recentChartResolutions.put(inputs, resolution)
+        traceLiveEdge(inputs, android.os.SystemClock.elapsedRealtime() - startedMs, restarts[0] - 1)
+        restarts[0] = 0
         holder.resolution = resolution
         holder.resolvedFor = inputs
         asyncRevision++

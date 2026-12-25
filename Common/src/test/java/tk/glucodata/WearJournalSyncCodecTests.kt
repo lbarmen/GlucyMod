@@ -104,6 +104,24 @@ class WearJournalSyncCodecTests {
     }
 
     @Test
+    fun repeatedPayloadsWithAnAmountlessNoteAndAPresetCompareEqual() {
+        val data = payload(
+            enabled = true,
+            entries = listOf(Triple(9_000L, 8L, WearJournalSync.TYPE_NOTE to Float.NaN)),
+            titles = listOf("Note"),
+            presets = listOf(3L to "Rapid"),
+        )
+        val first = WearJournalSync.decode(data)
+        val resend = WearJournalSync.decode(data)
+        assertTrue(first.entries.single().amount.isNaN())
+        assertTrue(first.presets.single().units.isNaN())
+        assertEquals(first.entries, resend.entries)
+        assertEquals(first.presets, resend.presets)
+        assertEquals(first, resend)
+        assertEquals(first.hashCode(), resend.hashCode())
+    }
+
+    @Test
     fun aV1PayloadStillDecodesWithoutTheNewFields() {
         // An older phone sends no preset id and no curve; the watch must read
         // the entries it can rather than reject the whole journal, and a
@@ -122,6 +140,29 @@ class WearJournalSyncCodecTests {
         assertEquals(1, journal.entries.size)
         assertEquals(0L, journal.entries[0].presetId)
         assertEquals(0, journal.presets[0].curveMinutes.size)
+    }
+
+    @Test
+    fun legacyPayloadsDoNotPresentMissingPerDoseActivityAsZero() {
+        for (version in 1..2) {
+            val data = payload(
+                enabled = true,
+                entries = listOf(Triple(9_000L, 8L, WearJournalSync.TYPE_INSULIN to 2.5f)),
+                titles = listOf("Insulin 2.5U"),
+                presets = listOf(3L to "Rapid"),
+                version = version,
+                entryPresetIds = listOf(3L),
+                presetCurves = listOf(listOf(0 to 0f, 60 to 1f, 240 to 0f)),
+            )
+            val journal = WearJournalSync.decode(data)
+            assertEquals(version, journal.wireVersion)
+            val display = tk.glucodata.data.journal.WearJournalIobDisplay.of(
+                journal, 10_000L, java.util.Locale.US, showKnownZeros = true,
+            )
+            assertNull(display.iob)
+            assertNull(display.eiob)
+            assertEquals("0", display.cob)
+        }
     }
 
     @Test

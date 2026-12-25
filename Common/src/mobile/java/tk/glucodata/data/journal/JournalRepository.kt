@@ -26,7 +26,7 @@ class JournalRepository {
     private val database = HistoryDatabase.getInstance(Applic.app)
     private val dao = database.journalDao()
     private val prefs = Applic.app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val foodLibrary = FoodLibrary(dao, FoodLibraryDatabase.getInstance(Applic.app).foodDetailsDao())
+    private val foodLibrary = FoodLibrary(database, FoodLibraryDatabase.getInstance(Applic.app))
 
     // Room runs the query on its own executor, but the map runs wherever the
     // flow is collected — the view model's main-thread scope — so every journal
@@ -84,16 +84,40 @@ class JournalRepository {
      * are there to pick the next time; a meal of one food keeps the link to it.
      */
     suspend fun upsertEntry(input: JournalEntryInput): Long {
-        if (input.foodUses.isEmpty()) return upsertEntryRow(input)
+        if (input.foodUses.isEmpty()) return upsertEntryRow(input).first
         val foodIds = runCatching { foodLibrary.noteUses(input.foodUses) }
             .onFailure { tk.glucodata.Log.stack("JournalRepository", "noteUses", it) }
             .getOrDefault(emptyList())
         return upsertEntryRow(
             input.withRememberedFoodIds(foodIds)
-        )
+        ).first
     }
 
-    private suspend fun upsertEntryRow(input: JournalEntryInput): Long {
+    internal enum class ActivityWrite { INSERTED, UPDATED, UNCHANGED }
+
+    internal suspend fun hasLegacyHealthConnectExerciseTitles(since: Long): Boolean =
+        dao.hasLegacyHealthConnectExerciseTitles(since, tk.glucodata.LEGACY_HEALTH_CONNECT_EXERCISE_TITLE)
+
+    internal suspend fun renameLegacyHealthConnectExercise(recordId: String, title: String) {
+        val renamed = dao.renameLegacyHealthConnectExercise(
+            recordId, tk.glucodata.LEGACY_HEALTH_CONNECT_EXERCISE_TITLE, title, System.currentTimeMillis(),
+        )
+        if (renamed > 0) tk.glucodata.Natives.wakebackup()
+    }
+
+    internal suspend fun upsertHealthConnectActivity(
+        input: JournalEntryInput,
+        backfill: Boolean,
+    ): ActivityWrite {
+        require(input.source == JournalEntrySource.HEALTH_CONNECT &&
+            input.type == JournalEntryType.ACTIVITY && !input.sourceRecordId.isNullOrBlank())
+        return upsertEntryRow(input, activityBackfill = backfill).second
+    }
+
+    private suspend fun upsertEntryRow(
+        input: JournalEntryInput,
+        activityBackfill: Boolean? = null,
+    ): Pair<Long, ActivityWrite> {
         val (id, entity, existing) = database.withTransaction {
             val sourceRecordId = input.sourceRecordId?.takeIf { it.isNotBlank() }
             val recoveryId = CloneJournalIdentity.normalizeRecoveryId(input.recoveryId)
@@ -122,12 +146,30 @@ class JournalRepository {
                 sourceMatch = sourceMatch,
                 remoteMatch = remoteMatch,
             )
-            val writeIdentity = preserveMirroredJournalIdentity(
-                existingSource = existing?.source,
-                existingSourceRecordId = existing?.sourceRecordId,
-                incomingSource = input.source,
-                incomingSourceRecordId = sourceRecordId,
-            )
+            if (activityBackfill != null && existing != null &&
+                (activityBackfill || (existing.source == JournalEntrySource.HEALTH_CONNECT.storageValue &&
+                    existing.originSource == JournalEntrySource.MANUAL.storageValue))
+            ) {
+                return@withTransaction Triple(existing.id, null, existing)
+            }
+            // Keep the provider key on the row edited by the journal. originSource records
+            // that the content is now local so a provider upsertion cannot replace it.
+            val editedHealthConnectRow = idMatch?.takeIf {
+                input.source == JournalEntrySource.MANUAL &&
+                    it.source == JournalEntrySource.HEALTH_CONNECT.storageValue &&
+                    it.entryType == JournalEntryType.ACTIVITY.storageValue &&
+                    !it.sourceRecordId.isNullOrBlank()
+            }
+            val writeIdentity = if (editedHealthConnectRow != null) {
+                JournalWriteIdentity(JournalEntrySource.HEALTH_CONNECT, editedHealthConnectRow.sourceRecordId)
+            } else {
+                preserveMirroredJournalIdentity(
+                    existingSource = existing?.source,
+                    existingSourceRecordId = existing?.sourceRecordId,
+                    incomingSource = input.source,
+                    incomingSourceRecordId = sourceRecordId,
+                )
+            }
             val redundantOverlap = overlap?.redundantRows.orEmpty()
             val remoteIdentityMatch = existing?.takeIf {
                 it.sourceRecordId != writeIdentity.sourceRecordId &&
@@ -185,7 +227,11 @@ class JournalRepository {
                     existingOriginSource = existing?.originSource,
                     storedSource = writeIdentity.source,
                     incomingSource = input.source,
-                    incomingOriginSource = input.originSource,
+                    incomingOriginSource = if (editedHealthConnectRow != null) {
+                        JournalEntrySource.MANUAL
+                    } else {
+                        input.originSource
+                    },
                 ),
                 sourceRecordId = preservedIdentity?.sourceRecordId ?: writeIdentity.sourceRecordId,
                 recoveryId = when {
@@ -233,6 +279,11 @@ class JournalRepository {
                     else -> resolvedCurve?.approximated ?: true
                 }
             )
+            if (activityBackfill != null && existing != null &&
+                entity.copy(updatedAt = existing.updatedAt) == existing
+            ) {
+                return@withTransaction Triple(existing.id, null, existing)
+            }
             val rowId = dao.upsertEntry(entity)
             if (isCloneJournalExportSource(entity.source)) {
                 dao.deleteCloneJournalTombstone(rowId)
@@ -244,6 +295,7 @@ class JournalRepository {
             redundantOverlap.forEach { dao.deleteEntryById(it.id) }
             Triple(rowId, entity, existing)
         }
+        if (entity == null) return id to ActivityWrite.UNCHANGED
         val mirroredWrite = isExternalJournalMirrorSource(JournalEntrySource.fromStorage(entity.source))
         if (affectsIob(entity.entryType) || affectsIob(existing?.entryType)) {
             if (mirroredWrite) {
@@ -260,11 +312,12 @@ class JournalRepository {
         // from another system is never sent back, so importing from one does not wake it.
         if (!mirroredWrite) {
             tk.glucodata.NightscoutUploadWake.afterJournalChange()
+            tk.glucodata.share.Clarity.wake()
             if (!affectsIob(entity.entryType) && !affectsIob(existing?.entryType)) {
                 tk.glucodata.Natives.wakebackup()
             }
         }
-        return id
+        return id to if (existing == null) ActivityWrite.INSERTED else ActivityWrite.UPDATED
     }
 
     /** Lets an importer skip a record it already wrote instead of overwriting later edits. */
@@ -314,17 +367,32 @@ class JournalRepository {
         sourceRecordId: String,
         timestampMillis: Long,
         expectedUnits: Float,
+    ): Boolean = adoptHandWrittenEntry(
+        entryId, JournalEntryType.INSULIN, JournalEntrySource.PEN, sourceRecordId, timestampMillis, expectedUnits,
+    )
+
+    /** [adoptPenDose] for any device importer, for insulin or carbs. */
+    suspend fun adoptHandWrittenEntry(
+        entryId: Long,
+        type: JournalEntryType,
+        source: JournalEntrySource,
+        sourceRecordId: String,
+        timestampMillis: Long,
+        expectedUnits: Float,
     ): Boolean {
+        // Anything else would also need the glucose side of a change told about it.
+        if (type != JournalEntryType.INSULIN && type != JournalEntryType.CARBS) return false
         val id = sourceRecordId.trim().takeIf { it.isNotBlank() } ?: return false
         val adopted = database.withTransaction {
             val existing = dao.getEntryById(entryId) ?: return@withTransaction false
-            // Only insulin is a pen's to claim; anything else would also need the glucose
-            // side of a change told about it.
-            if (existing.entryType != JournalEntryType.INSULIN.storageValue) return@withTransaction false
+            if (existing.entryType != type.storageValue) return@withTransaction false
             // Only a row still written by hand, and only while it still says what it said
             // when the pairing was worked out: the amount is what decided that pairing, and
             // between proposing and confirming there is a sheet open and time to edit.
-            if (existing.source != JournalEntrySource.MANUAL.storageValue) return@withTransaction false
+            // A dose logged on a Libre reader was written by hand too, so a pen may take it over.
+            val handWritten = existing.source == JournalEntrySource.MANUAL.storageValue ||
+                (existing.source == JournalEntrySource.READER.storageValue && source == JournalEntrySource.PEN)
+            if (!handWritten) return@withTransaction false
             val amount = existing.amount ?: return@withTransaction false
             if ((amount * 10f).roundToInt() != (expectedUnits * 10f).roundToInt()) {
                 return@withTransaction false
@@ -336,8 +404,8 @@ class JournalRepository {
             dao.upsertEntry(
                 existing.copy(
                     timestamp = timestampMillis,
-                    source = JournalEntrySource.PEN.storageValue,
-                    originSource = JournalEntrySource.PEN.storageValue,
+                    source = source.storageValue,
+                    originSource = source.storageValue,
                     sourceRecordId = id,
                     updatedAt = System.currentTimeMillis()
                 )
@@ -348,6 +416,7 @@ class JournalRepository {
             // The dose moved in time and is insulin, so IOB and the treatment upload both
             // have to look again; updatedAt is what marks the row for a fresh upload.
             tk.glucodata.OutboundApiJournalSnapshot.journalChanged()
+            tk.glucodata.share.Clarity.wake()
         }
         return adopted
     }
@@ -380,6 +449,7 @@ class JournalRepository {
         if (sourceRecordDeleteWakesUploads(deleted.map { JournalEntrySource.fromStorage(it.source) })) {
             tk.glucodata.OutboundApiJournalSnapshot.journalChanged()
             tk.glucodata.NightscoutUploadWake.afterJournalChange()
+            tk.glucodata.share.Clarity.wake()
         } else {
             tk.glucodata.OutboundApiJournalSnapshot.mirroredJournalChanged()
         }
@@ -430,6 +500,7 @@ class JournalRepository {
         }
         // A deletion queues a tombstone, which is the uploader's to carry out.
         tk.glucodata.NightscoutUploadWake.afterJournalChange()
+        tk.glucodata.share.Clarity.wake()
     }
 
     /**
@@ -457,6 +528,7 @@ class JournalRepository {
             tk.glucodata.data.calibration.JournalCalibrationSync.onJournalChanged()
         }
         tk.glucodata.NightscoutUploadWake.afterJournalChange()
+        tk.glucodata.share.Clarity.wake()
         return deleted.count
     }
 
@@ -571,6 +643,14 @@ class JournalRepository {
     /** Entries carrying a blood-glucose value, oldest first. */
     suspend fun getGlucoseEntriesSince(startMillis: Long): List<JournalEntry> {
         return dao.getGlucoseEntriesSince(startMillis).map(JournalEntryEntity::toModel)
+    }
+
+    /** Finger sticks by id regardless of age; absent ids are deleted or no longer finger sticks. */
+    suspend fun getGlucoseEntriesByIds(ids: Collection<Long>): List<JournalEntry> {
+        // Chunked under SQLite's bound-variable limit.
+        return ids.distinct().chunked(500).flatMap { chunk ->
+            dao.getGlucoseEntriesByIds(chunk).map(JournalEntryEntity::toModel)
+        }
     }
 
     suspend fun getEntriesBetweenSnapshot(startMillis: Long, endMillis: Long): List<JournalEntry> {
@@ -849,7 +929,9 @@ internal fun preserveMirroredJournalIdentity(
     incomingSourceRecordId: String?,
 ): JournalWriteIdentity {
     val storedSource = existingSource?.let(JournalEntrySource::fromStorage)
-    return if (storedSource != null && isExternalJournalMirrorSource(storedSource)) {
+    // An edited reader entry still stands for its reader record, so a later import skips it.
+    val editedReaderRow = storedSource == JournalEntrySource.READER && incomingSource == JournalEntrySource.MANUAL
+    return if (storedSource != null && (isExternalJournalMirrorSource(storedSource) || editedReaderRow)) {
         JournalWriteIdentity(storedSource, existingSourceRecordId)
     } else {
         JournalWriteIdentity(incomingSource, incomingSourceRecordId)
@@ -877,7 +959,8 @@ internal fun isCloneJournalExportSource(source: String): Boolean = when (Journal
     JournalEntrySource.MANUAL,
     JournalEntrySource.HEALTH_CONNECT,
     JournalEntrySource.METER,
-    JournalEntrySource.PEN -> true
+    JournalEntrySource.PEN,
+    JournalEntrySource.READER -> true
     else -> false
 }
 

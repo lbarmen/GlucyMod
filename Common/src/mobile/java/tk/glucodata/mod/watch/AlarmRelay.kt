@@ -111,6 +111,10 @@ object AlarmRelay {
     @Volatile
     internal var transport: (Context, ByteArray, String?) -> Unit = ::sendToWatches
 
+    /** The time of the phone's last reading (0 - none); tests stand in for upstream's resolver. */
+    @Volatile
+    internal var lastReadingAt: () -> Long = { lastReadingAtMs() }
+
     /** The watch is told about the alarms (the mark in a tick and a forecast): its own ones wait for our word. */
     fun leads(): Boolean = ready && try {
         MessageSender.outgoingAllowed()
@@ -493,15 +497,41 @@ object AlarmRelay {
         return true
     }
 
-    /** "My calculation wants an alarm": the alarm going on here, or "no alarm". */
+    /**
+     * "My calculation wants an alarm": the alarm going on here, or "no alarm" - but only while this phone has a fresh
+     * reading ([answersNoAlarm]). Without one the phone cannot know (a sensor read by the watch, readings not reaching
+     * the phone while messages do): no answer, and the watch lets its own alarm go when its wait of 30 s ends.
+     */
     private fun answer(ask: AlarmRelayMessages.Ask, nodeId: String) {
         val a = app ?: return
         look()
         val now = System.currentTimeMillis()
         val g = state.going?.takeIf { now - it.ringAtMs in 0..AlarmRelayState.MAX_RING_AGE_MS }
+        // a kind on pause here (our alert pause sets upstream's snooze) gets "no alarm" whatever the reading's age: the
+        // pause reaches the watch only through this answer (critic of 25.12)
+        val paused = try {
+            AlertType.fromId(ask.kind)?.let { SnoozeManager.isSnoozed(it) } == true
+        } catch (_: Throwable) {
+            false
+        }
+        if (g == null && !paused && !answersNoAlarm(lastReadingAt(), now)) {
+            ModWatchLog.i("alarm relay: asked, no alarm but no fresh reading here: no answer, the watch decides")
+            return
+        }
         ModWatchLog.i("alarm relay: asked, " + if (g != null) "alarm" else "no alarm")
         send(a, if (g != null) message(g, now) else AlarmRelayMessages.None(ask.kind, stamps.next(now)), nodeId)
     }
+
+    /**
+     * "No alarm" may go to the watch: the phone's last reading at [lastReadingAtMs] (0 - none) is fresh at [nowMs] -
+     * not older than upstream's own limit of a current reading (`Notify.glucosetimeout`, 5.5 min), and not from the
+     * future beyond a minute of clock slack.
+     */
+    internal fun answersNoAlarm(lastReadingAtMs: Long, nowMs: Long): Boolean =
+        lastReadingAtMs > 0L && nowMs - lastReadingAtMs in -FRESH_SLACK_MS..Notify.glucosetimeout
+
+    /** A reading this much "in the future" (the sensor's clock against the phone's) still counts as fresh. */
+    private const val FRESH_SLACK_MS = 60_000L
 
     /** "Snooze" or "Dismiss" on the watch of a test or a custom alarm: as upstream's own button here. */
     private fun act(act: AlarmRelayMessages.Act) {
@@ -557,6 +587,7 @@ object AlarmRelay {
         app = context
         ready = false
         transport = ::sendToWatches
+        lastReadingAt = { lastReadingAtMs() }
     }
 }
 

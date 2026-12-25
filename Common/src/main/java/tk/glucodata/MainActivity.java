@@ -20,7 +20,6 @@
 
 package tk.glucodata;
 
-import static android.content.Intent.EXTRA_PERMISSION_GROUP_NAME;
 import static android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS;
 import static android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM;
 import static android.view.View.GONE;
@@ -215,8 +214,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                         systembarBottom = insets.bottom;
 
                         requestRender();
-                        if (getlibrary.showintro) {
-                            getlibrary.showintro = false;
+                        if (showintro) {
+                            showintro = false;
                             MainActivity act = this;
                             act.lightBars(false);
                             help.help(R.string.introhelp, act,
@@ -243,7 +242,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         // } catch (Throwable error) {
         // Log.e(LOG_ID, "Orientation error", error);
         // }
-        getlibrary.getlibrary(this);// after setfilesdir for settings
+        if (!isWearable && !Natives.getShownintro())
+            showintro = true;
         handleIntent(getIntent());
         var langstring = getString(R.string.language);
         var lang = util.getlocale().getLanguage();
@@ -654,38 +654,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             }
             return;
         }
-        if ("androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE".intern() == action) {
-            help.help(R.string.healthpermission, this);
-            return;
-        }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            if ("android.intent.action.VIEW_PERMISSION_USAGE".intern() == action) {
-                if (extras != null) {
-                    final String groupname;
-                    groupname = extras.getString(EXTRA_PERMISSION_GROUP_NAME);
-                    switch (groupname) {
-                        case "android.permission-group.HEALTH" ->
-                            help.help(R.string.healthpermission, this);
-                        case "android.permission-group.NOTIFICATIONS" ->
-                            help.help(R.string.notificationpermission, this);
-                        case "android.permission-group.NEARBY_DEVICES" ->
-                            help.help(R.string.nearbypermission, this);
-                        case "android.permission-group.CAMERA" ->
-                            help.help(R.string.camerapermission, this);
-                        default -> {
-                            if (doLog) {
-                                Log.i(LOG_ID, "EXTRA_PERMISSION_GROUP_NAME=" + groupname);
-                            }
-                            ;
-                        }
-                    }
-                    ;
-                }
-            }
-            return;
-        }
 
-        // else hideSystem=true;
     }
 
     static final String setbluetoothon = "setbluetoothon";
@@ -830,6 +799,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         ;
         super.onResume();
         thisone = this;
+        var healthConnect = HealthConnectAccess.get();
+        if (healthConnect != null) healthConnect.onActivityResumed(this);
         // Bluetooth was turned on while no Activity could show the permission
         // dialog (companion message, handoff, restart). Now there is one.
         if (Applic.scanPermissionPending && Applic.Nativesloaded && Natives.getusebluetooth()) {
@@ -911,9 +882,6 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         if (curve != null) {
             Natives.setpaused(curve);
             curve.onResume();
-        }
-        if (openfile != null) {
-            openfile.showchoice(this, true);
         }
         if (Natives.gethidefloatinJuggluco())
             Floating.removeFloating();
@@ -1085,7 +1053,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             finish();
             keeprunning.stop();
             System.exit(7);
-        }).setTitle("Juggluco has to exit").setMessage(message).show().setCanceledOnTouchOutside(false);
+        }).setTitle(getString(R.string.app_name) + " has to exit").setMessage(message).show().setCanceledOnTouchOutside(false);
 
     }
 
@@ -1104,7 +1072,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
         var dialog = builder.setNegativeButton(R.string.ok, (dial, id) -> {
             end.run();
             // User cancelled the dialog
-        }).setTitle("Juggluco has to exit").setMessage(message).create();
+        }).setTitle(getString(R.string.app_name) + " has to exit").setMessage(message).create();
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnShowListener(d -> {
             Log.e(LOG_ID, "setOnShowListener");
@@ -1133,6 +1101,8 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
     @Override
     protected void onPause() {
+        var healthConnect = HealthConnectAccess.get();
+        if (healthConnect != null) healthConnect.onActivityPaused(this);
         if (doLog) {
             Log.i(LOG_ID, "onPause");
         }
@@ -1235,16 +1205,31 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
 
     @UiThread
     @SuppressWarnings("deprecation")
-    void setSystemUI(boolean val) {
+    void setSystemUI(boolean visible) {
         try {
-            View decorView = getWindow().getDecorView();
+            var window = getWindow();
+            View decorView = window.getDecorView();
+            if (!isWearable) {
+                // Returning to the activity can request visibility without recomposing the theme.
+                // Keep the icon appearance set by the current theme.
+                var controller = WindowCompat.getInsetsController(window, decorView);
+                int bars = WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars();
+                if (visible) {
+                    controller.show(bars);
+                } else {
+                    controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    controller.hide(bars);
+                }
+                return;
+            }
+
             final int hideuiflags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_FULLSCREEN;
-            decorView.setSystemUiVisibility(val ? 0 : hideuiflags);
+            decorView.setSystemUiVisibility(visible ? 0 : hideuiflags);
 
         } catch (Throwable e) {
             Log.stack(LOG_ID, "setSystemUI", e);
@@ -1279,13 +1264,6 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
             setSystemUI(false);
     }
 
-    // int: Bitwise-or of flags SYSTEM_UI_FLAG_LOW_PROFILE,
-    // SYSTEM_UI_FLAG_HIDE_NAVIGATION, SYSTEM_UI_FLAG_FULLSCREEN,
-    // SYSTEM_UI_FLAG_LAYOUT_STABLE, SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION,
-    // SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN, SYSTEM_UI_FLAG_IMMERSIVE, and
-    // SYSTEM_UI_FLAG_IMMERSIVE_STICKY.
-    // Shows the system bars by removing all the flags
-    // except for the ones that make the content appear under the system bars.
     public void showSystemUI() {
         setSystemUI(true);
     }
@@ -1624,7 +1602,6 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
     public static final int REQUEST_EXPORT = 0x70;
     // public static final int REQUEST_EXPORT=0x54e806d0;
     public static final int REQUEST_RINGTONE = 0x60;
-    public static final int REQUEST_LIB = 0x200;
     public static final int REQUEST_MASK = 0xFFFFFF00;
     public static final int IGNORE_BATTERY_OPTIMIZATION_SETTINGS = 0x100;
     static final int OVERLAY_PERMISSION_REQUEST_CODE = 0x40;
@@ -1632,7 +1609,7 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
     public static final int REQUEST_SAVE_LOGCAT = 0x301;
     // static final private int REQUEST_CHECK_SETTINGS=0x20;
     // public static final int REQUEST_IGNORE_BATTERY_OPTIMIZATIONS=0x300;
-    Openfile openfile = null;
+    static boolean showintro = false;
 
     private void savekey(FileInputStream input, String outkeystr) {
         File outkey = new File(getFilesDir(), outkeystr);
@@ -1718,12 +1695,6 @@ public class MainActivity extends AppCompatActivity implements NfcAdapter.Reader
                 if (!isWearable) {
                     Battery.batteryscreen(this, null);
                 }
-            }
-                ;
-                return;
-            case REQUEST_LIB: {
-                if (resultCode == Activity.RESULT_OK && openfile != null)
-                    openfile.getlib(data, this);
             }
                 ;
                 return;

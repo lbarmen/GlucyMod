@@ -43,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +55,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,8 +72,11 @@ import tk.glucodata.ui.components.IconTile
 import tk.glucodata.Libre3NfcSettings
 import tk.glucodata.Natives
 import tk.glucodata.R
+import tk.glucodata.ui.Libre3SettingsScreen
 import tk.glucodata.ui.components.SensorType
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.components.CardPosition
 import tk.glucodata.ui.components.MasterSwitchCard
 import tk.glucodata.ui.components.SettingsItem
@@ -94,6 +97,7 @@ fun LibreSetupWizard(
     val initialAccountId = remember { Natives.getlibreAccountIDnumber() }
     val initialManualAccountId = remember { Natives.manualLibreAccountIDnumber() }
     var currentStep by remember { mutableIntStateOf(0) }
+    var showLibre3Settings by rememberSaveable { mutableStateOf(false) }
 
     var email by remember { mutableStateOf(Natives.getlibreemail() ?: "") }
     var password by remember { mutableStateOf(Natives.getlibrepass() ?: "") }
@@ -216,14 +220,23 @@ fun LibreSetupWizard(
     // Restricted again with the LibreView account step open (an adult left it a minute):
     // back to the scan step, which is all a restricted phone gets.
     LaunchedEffect(restrictedSetup) {
-        if (restrictedSetup && currentStep == 1) currentStep = 0
+        if (restrictedSetup) {
+            currentStep = 0
+            showLibre3Settings = false
+        }
+    }
+
+    if (showLibre3Settings && !restrictedSetup) {
+        BackHandler { showLibre3Settings = false }
+        Libre3SettingsScreen(onBack = { showLibre3Settings = false })
+        return
     }
 
     BackHandler {
         if (currentStep > 0) currentStep-- else onDismiss()
     }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.libre_setup_title),
@@ -243,6 +256,16 @@ fun LibreSetupWizard(
                         }
                     }
                 },
+                below = {
+                    LinearWavyProgressIndicator(
+                        progress = { (currentStep + 1f) / 2f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ui.horizontalPadding, vertical = ui.spacerSmall),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
+                },
             )
         }
     ) { padding ->
@@ -251,22 +274,13 @@ fun LibreSetupWizard(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            LinearWavyProgressIndicator(
-                progress = { (currentStep + 1f) / 2f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = ui.horizontalPadding, vertical = ui.spacerSmall),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-
             when (currentStep) {
                 0 -> {
                     val accountReady = accountIdValue > 0L
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(rememberScrollState().scrollsUnderTopBar())
                             .padding(horizontal = ui.horizontalPadding, vertical = ui.spacerSmall),
                         verticalArrangement = Arrangement.spacedBy(ui.spacerMedium)
                     ) {
@@ -314,6 +328,14 @@ fun LibreSetupWizard(
                                 onClick = { currentStep = 1 }
                             )
 
+                            SettingsItem(
+                                title = stringResource(R.string.libre3_managed_title),
+                                subtitle = stringResource(R.string.libre3_managed_settings_desc),
+                                icon = Symbols.NfcFilled,
+                                iconTint = MaterialTheme.colorScheme.primary,
+                                onClick = { showLibre3Settings = true }
+                            )
+
                             LibreSetupAdvancedSection(
                                 expanded = showAdvancedNfc,
                                 onExpandedChange = { showAdvancedNfc = it },
@@ -341,7 +363,7 @@ fun LibreSetupWizard(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(rememberScrollState().scrollsUnderTopBar())
                             .padding(horizontal = ui.horizontalPadding, vertical = ui.spacerSmall),
                         verticalArrangement = Arrangement.spacedBy(ui.spacerMedium)
                     ) {

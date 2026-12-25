@@ -351,18 +351,18 @@ class ModSnoozeTest {
         val root = generateSequence(File("").absoluteFile) { it.parentFile }
             .first { File(it, "src/mobile/java/tk/glucodata/ui/ExpressiveSettingsScreen.kt").exists() }
         val text = File(root, "src/mobile/java/tk/glucodata/ui/ExpressiveSettingsScreen.kt").readText()
-        val hook = "tk.glucodata.mod.snooze.ModSnoozeEntry(everydayColor) // MOD-HOOK:snooze-settings"
+        // since their 1.3.4 each row is an item of their list (a row of its own, their gap between rows)
+        val hook = "item(key = \"mod_snooze\", contentType = \"settings_row\") { tk.glucodata.mod.snooze.ModSnoozeEntry(rowGapModifier) } // MOD-HOOK:snooze-settings"
         assertEquals(1, text.split(hook).size - 1)
         val at = text.indexOf(hook)
         val alerts = text.indexOf("R.string.glucose_alerts_title")
         val calibration = text.indexOf("R.string.settings_calibration_title")
         assertTrue(alerts in 0 until at)
         assertTrue(at < calibration)
-        // at the level of their items of the section, not inside one of them or an `if`
+        // at the level of their items of the list, not inside one of them or an `if`: the calibration item's indent
         val lines = text.lines()
         val hookLine = lines.first { hook in it }
-        val calibrationItem = lines[lines.indexOfFirst { "R.string.settings_calibration_title" in it } - 1]
-        assertTrue(calibrationItem.trim() == "SettingsNavSwitchItem(")
+        val calibrationItem = lines.first { "item(key = \"everyday_calibration\"" in it }
         assertEquals(calibrationItem.takeWhile { it == ' ' }, hookLine.takeWhile { it == ' ' })
         assertEquals(1, File(root, "../mod/HOOKS.md").readText().split("| snooze-settings |").size - 1)
     }

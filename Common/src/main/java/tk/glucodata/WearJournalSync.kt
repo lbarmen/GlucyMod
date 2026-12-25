@@ -106,8 +106,9 @@ object WearJournalSync {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Entry) return false
+            // The wire uses NaN for amountless entries such as notes.
             return timestampMs == other.timestampMs && id == other.id && type == other.type &&
-                amount == other.amount && title == other.title && presetId == other.presetId &&
+                amount.compareTo(other.amount) == 0 && title == other.title && presetId == other.presetId &&
                 entryIdentity == other.entryIdentity && pending == other.pending &&
                 absorptionMinutes == other.absorptionMinutes &&
                 curveMinutes.contentEquals(other.curveMinutes) &&
@@ -125,12 +126,11 @@ object WearJournalSync {
         val curveMinutes: IntArray = IntArray(0),
         val curveActivity: FloatArray = FloatArray(0),
     ) {
-        // Arrays compare by identity, and a decode allocates fresh ones every
-        // time, so a generated equals would call every payload a change.
+        // A resend allocates new arrays, and the phone sends NaN for preset units.
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
             if (other !is Preset) return false
-            return id == other.id && units == other.units && name == other.name &&
+            return id == other.id && units.compareTo(other.units) == 0 && name == other.name &&
                 curveMinutes.contentEquals(other.curveMinutes) &&
                 curveActivity.contentEquals(other.curveActivity)
         }
@@ -149,6 +149,10 @@ object WearJournalSync {
          * has not been updated, and the two APKs are updated separately.
          */
         val identityEcho: Boolean = false,
+        /** Local decoding metadata; not an additional wire field. */
+        val wireVersion: Int = VERSION,
+        /** Local optimistic list omits deleted rows until the phone confirms them. */
+        val hasPendingDeletion: Boolean = false,
     )
 
     // ---------------------------------------------------------------- phone
@@ -189,7 +193,7 @@ object WearJournalSync {
     @JvmStatic
     fun onJournalChanged() {
         if (Applic.isWearable) return
-        if (!MessageSender.outgoingAllowed()) return
+        if (!MessageSender.outgoingAllowed() || MessageSender.getMessageSender()?.nodes.isNullOrEmpty()) return
         onRequest(0L)
     }
 
@@ -209,6 +213,16 @@ object WearJournalSync {
         Log.i(LOG_ID, "journal requested sent=$sent pending=${outbox().size}")
     }
 
+    /** Watch: a configured complication needs a fresh serve, including at cold start. */
+    internal suspend fun requestComplicationSync(): Boolean {
+        if (!Applic.isWearable) return false
+        val data = ByteBuffer.allocate(9)
+            .put(VERSION.toByte())
+            .putLong(System.currentTimeMillis() - HISTORY_MS)
+            .array()
+        return MessageSender.getMessageSender()?.sendJournalComplicationRequest(data) == true
+    }
+
     /** Watch: the phone served the journal. */
     @JvmStatic
     fun onServed(data: ByteArray?) {
@@ -219,6 +233,7 @@ object WearJournalSync {
             return
         }
         val journal = runCatching { decode(data) }.getOrNull() ?: return
+        val servedAtMillis = System.currentTimeMillis()
         store(data)
         cached = journal
         // What a serve proves, out of the queue, before what is left goes out again: a serve is
@@ -228,6 +243,8 @@ object WearJournalSync {
         // Publish, do not assign: the served journal is what the phone holds, and what the screen
         // shows is that plus whatever is still only on the watch.
         publish()
+        complicationServe = ComplicationSnapshot(journal, servedAtMillis)
+        refreshJournalComplications()
         Log.i(
             LOG_ID,
             "journal received: enabled=${journal.enabled} entries=${journal.entries.size} " +
@@ -391,7 +408,12 @@ object WearJournalSync {
      */
     private fun publish() {
         val served = cached ?: cached()
-        val stillPending = outbox().filter { it.command == CMD_ADD }
+        _journal.value = displayJournal(served, outbox())
+    }
+
+    /** Project the persisted outbox into screen state, including after process restart. */
+    internal fun displayJournal(served: Journal, queued: List<Pending>): Journal {
+        val stillPending = queued.filter { it.command == CMD_ADD }
         val pendingEntries = stillPending.map { item ->
             Entry(
                 timestampMs = item.timestampMs,
@@ -408,12 +430,12 @@ object WearJournalSync {
         // A queued delete hides its row straight away, because the serve that proves it has not
         // arrived yet. It reappears if that serve still lists it.
         val deleting = stillPending.map { it.entryId }.toSet() +
-            outbox().filter { it.command == CMD_DELETE }.map { it.entryId }
+            queued.filter { it.command == CMD_DELETE }.map { it.entryId }
         val merged = (
             served.entries.filterNot { it.id in deleting && it.id > 0L } +
                 pendingEntries.filterNot { it.entryIdentity in confirmed }
             ).sortedByDescending { it.timestampMs }
-        _journal.value = served.copy(entries = merged)
+        return served.copy(entries = merged, hasPendingDeletion = queued.any { it.command == CMD_DELETE })
     }
 
     /**
@@ -495,6 +517,7 @@ object WearJournalSync {
         )
         synchronized(outboxLock) { storeOutbox(outbox() + item) }
         flushPending()
+        refreshJournalComplications()
         return true
     }
 
@@ -513,6 +536,7 @@ object WearJournalSync {
         )
         synchronized(outboxLock) { storeOutbox(outbox() + item) }
         flushPending()
+        refreshJournalComplications()
         return true
     }
 
@@ -542,6 +566,24 @@ object WearJournalSync {
         return MessageSender.sendSyncMessage(WearMessagePath.SYNC2_JOURNAL_CMD, buffer.array())
     }
 
+    /**
+     * A watch-face value may remain visible without the app open. It must come
+     * from an actual phone serve, not an untimed persisted cache. On process
+     * restart the selected provider will ask for a new snapshot.
+     * Pending adds and deletes cannot be represented as a confirmed total.
+     */
+    internal data class ComplicationSnapshot(val journal: Journal, val servedAtMillis: Long)
+
+    @Volatile private var complicationServe: ComplicationSnapshot? = null
+
+    internal fun complicationSnapshot(): ComplicationSnapshot? = synchronized(outboxLock) {
+        complicationServe?.takeIf { outbox().isEmpty() }
+    }
+
+    private fun refreshJournalComplications() {
+        runCatching { GlucoseValueRefreshAccess.get()?.updateJournal() }
+    }
+
     @Volatile private var cached: Journal? = null
 
     private val _journal = kotlinx.coroutines.flow.MutableStateFlow<Journal?>(null)
@@ -555,7 +597,7 @@ object WearJournalSync {
      */
     @JvmStatic
     val journal: kotlinx.coroutines.flow.StateFlow<Journal> by lazy {
-        _journal.value = cached()
+        synchronized(outboxLock) { publish() }
         @Suppress("UNCHECKED_CAST")
         (_journal as kotlinx.coroutines.flow.StateFlow<Journal>)
     }
@@ -667,6 +709,7 @@ object WearJournalSync {
             withIdentity.sortedByDescending { it.timestampMs },
             presets,
             identityEcho = buffer.position() > identityBlockStart,
+            wireVersion = version,
         )
     }
 

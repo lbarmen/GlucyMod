@@ -17,10 +17,11 @@ internal fun resolveSensorHandoffUiState(
     releasedLocally: Boolean,
     peerOwns: Boolean,
     peerReportFresh: Boolean,
+    peerHasReading: Boolean,
 ): SensorHandoffUiState = when {
     !companionEnabled -> SensorHandoffUiState.NONE
     !releasedLocally -> SensorHandoffUiState.NONE
-    peerOwns && peerReportFresh -> SensorHandoffUiState.STREAMING_FROM_WATCH
+    peerOwns && peerReportFresh && peerHasReading -> SensorHandoffUiState.STREAMING_FROM_WATCH
     else -> SensorHandoffUiState.HANDING_TO_WATCH
 }
 
@@ -308,7 +309,8 @@ object SensorOwnershipRuntime {
      * and only fit for comparing with the peer; freshness is judged on this.
      * Cleared on release, so a device taking a sensor back has to prove it anew.
      */
-    private val localReadingSeenAt = ConcurrentHashMap<String, Long>()
+    internal data class LocalReadingReceipt(val sampleTimeMs: Long, val arrivalTimeMs: Long)
+    private val localReadingSeenAt = ConcurrentHashMap<String, LocalReadingReceipt>()
     private val releaseState = SensorOwnershipReleaseState(::key)
     private val yieldStartedAt = ConcurrentHashMap<String, Long>()
 
@@ -373,11 +375,26 @@ object SensorOwnershipRuntime {
         val stamp = if (timestampMs > 0L) timestampMs else now
         val id = key(target)
         localReadings[id] = stamp
-        val previousSeenAt = localReadingSeenAt.put(id, now)
+        val previousSeenAt = localReadingSeenAt.put(id, LocalReadingReceipt(stamp, now))?.arrivalTimeMs
         // First reading since a release, or after the proof had gone stale,
         // changes what we would announce, so say so now rather than at the tick.
         val wasStale = previousSeenAt == null || now - previousSeenAt > PER_READING_OWNERSHIP_FRESH_MS
         if (wasStale) executor.execute { runCatching { announceAndReconcile() } }
+    }
+
+    /** Wear's wire drops milliseconds; do not identify a different row in the same minute. */
+    internal fun hasRecentLocalReadingAtWireTime(serial: String, sampleSec: Long, maxAgeMs: Long): Boolean {
+        val receipt = localReadingSeenAt[key(serial)] ?: return false
+        return receipt.sampleTimeMs / 1000L == sampleSec &&
+            System.currentTimeMillis() - receipt.arrivalTimeMs in 0L..maxAgeMs
+    }
+
+    /** Receipt for the same reading, allowing Room's minute-aligned timestamp. */
+    internal fun localReadingArrivalMs(serial: String?, sampleTimeMs: Long): Long? {
+        val id = serial?.takeIf { it.isNotBlank() } ?: return null
+        return localReadingSeenAt[key(id)]
+            ?.takeIf { it.sampleTimeMs / 60_000L == sampleTimeMs / 60_000L }
+            ?.arrivalTimeMs
     }
 
     /**
@@ -433,6 +450,7 @@ object SensorOwnershipRuntime {
             releasedLocally = releaseState.isReleased(target),
             peerOwns = peer?.owns == true,
             peerReportFresh = !peerGone && peer != null && now - peer.receivedAtMs <= silentAfter,
+            peerHasReading = peer != null && peer.lastReadingMs > 0L,
         )
     }
 
@@ -613,9 +631,12 @@ object SensorOwnershipRuntime {
             val id = key(serial)
             // The reading time changes every minute by nature, so it is not part
             // of what counts as a change; only ownership is.
+            // The first accepted reading after a GATT-only report changes
+            // what the peer can show, even when ownership itself is unchanged.
+            val announced = owns to (newest > 0L)
             val previous = lastAnnounced[id]
             val dueForHeartbeat = now - (lastAnnouncedAt[id] ?: 0L) >= heartbeat
-            if (previous == owns && !dueForHeartbeat) return@forEach
+            if (previous == announced && !dueForHeartbeat) return@forEach
             val payload = encode(serial, owns, newest)
             if (autoSwitch && !probed) {
                 probed = true
@@ -631,7 +652,7 @@ object SensorOwnershipRuntime {
             } else {
                 MessageSender.sendSyncMessage(WearMessagePath.SYNC2_OWN, payload)
             }
-            lastAnnounced[id] = owns
+            lastAnnounced[id] = announced
             lastAnnouncedAt[id] = now
         }
     }
@@ -700,7 +721,7 @@ object SensorOwnershipRuntime {
     }
 
     /** What was last put on the wire per sensor, so a repeat stays silent. */
-    private val lastAnnounced = ConcurrentHashMap<String, Boolean>()
+    private val lastAnnounced = ConcurrentHashMap<String, Pair<Boolean, Boolean>>()
     private val lastAnnouncedAt = ConcurrentHashMap<String, Long>()
 
     private fun reconcile() {
@@ -1005,7 +1026,7 @@ object SensorOwnershipRuntime {
             released = releaseState.isReleased(serial),
             gattConnected = matching.any { it.hasLocallyConnectedGatt() },
             connectsPerReading = matching.any { it.connectsPerReading() },
-            lastLocalReadingSeenAtMs = localReadingSeenAt[key(serial)],
+            lastLocalReadingSeenAtMs = localReadingSeenAt[key(serial)]?.arrivalTimeMs,
             nowMs = nowMs,
             perReadingFreshMs = PER_READING_OWNERSHIP_FRESH_MS,
             connectedStaleMs = CONNECTED_OWNERSHIP_STALE_MS,

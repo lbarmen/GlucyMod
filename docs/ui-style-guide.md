@@ -76,7 +76,9 @@ Corner radii come from the M3 Expressive scale: **4, 8, 12, 16, 20, 28, 32, full
   a group of choices is `ConnectedButtonGroup`; both bring their own shapes and press morph.
 - **Statistics cards** use the one leaf shape, `StatsCardShape` (28 / 16).
 - **The dashboard hero** morphs its corners with the trend direction. That is the app's
-  signature shape and the one deliberate exception to the scale.
+  signature shape and the one deliberate exception to the scale. The reading card and the
+  sensor panel are buttons too: pressed, every corner tightens by 40%, so they squeeze like
+  the app's buttons while the trend shape stays readable.
 
 ---
 
@@ -149,7 +151,8 @@ Reach for these before building a surface by hand.
 
 | Need | Use | File |
 |---|---|---|
-| Top bar of a pushed screen | `AppTopBar(title, onNavigateBack, subtitle?, actions)` | `components/AppTopBar.kt` |
+| Frame of a pushed screen | `AppScaffold` + `scrollsUnderTopBar()` on its scroller; see Pushed screens | `components/AppScaffold.kt` |
+| Top bar of a pushed screen | `AppTopBar(title, onNavigateBack, subtitle?, actions, below?)` | `components/AppTopBar.kt` |
 | Title of a top-level tab | `TabScreenHeader` + `TabScreenDefaults.contentPadding()` | `components/TabScreenHeader.kt` |
 | A setting or a destination | `SettingsItem`, `SettingsSwitchItem`, `SettingsNavSwitchItem` | `components/SettingsComponents.kt` |
 | A setting that reveals more | `ExpandableSettingsCard`, `DisclosingSwitchCard` | same |
@@ -167,7 +170,7 @@ Reach for these before building a surface by hand.
 | A short wait with no progress to show | `LoadingIndicator` | material3 |
 | A progress bar | `LinearWavyProgressIndicator` | material3 |
 | An icon-only button | the button inside `IconButtonTooltip(label)`, label = its content description | `components/IconButtonTooltip.kt` |
-| A "+" that offers several kinds of thing | `FloatingActionButtonMenu` + `ToggleFloatingActionButton` | material3; journal items 44dp, 8dp apart, labelLarge, 16dp ends; FABs keep the spec 16dp corner and 16dp inset; bottom-centre on the dashboard with centred pills, between timestamps and right-aligned glucose values; primaryContainer/onPrimaryContainer at rest, surfaceContainerHighest/onSurface when open; opaque semantic tints over a dismissible bottom-up gradient scrim, transparent through the top 35%, 55% black at 70%, and 78% black at the bottom; use Glucose in action labels and entry-sheet titles; press and slide off the button, or hold it, and lift on an item to pick it, as in a menu (`JournalExpandableFab`) |
+| A "+" that offers several kinds of thing | `FloatingActionButtonMenu` + `ToggleFloatingActionButton` | material3; journal items 44dp, 8dp apart, labelLarge, 16dp ends; FABs keep the spec 16dp corner and 16dp inset; bottom-centre on the dashboard with centred pills, between timestamps and right-aligned glucose values; primaryContainer/onPrimaryContainer at rest, primary/onPrimary when open (the spec default); opaque semantic tints over a dismissible bottom-up scrim that fades into `surface`, never black (black over a light theme reads as a grey smear): transparent through the top 35%, 80% at 70%, and 92% at the bottom; use Glucose in action labels and entry-sheet titles; press and slide off the button, or hold it, and lift on an item to pick it, as in a menu (`JournalExpandableFab`) |
 | Add at a point on the chart | `JournalFloatingActionMenu` | One column of the FAB menu's 44dp items, one width, centred on the tapped time's dot (where the chart draws it, followed as the screen moves) and 24dp beside it, left past the middle, inside the plot (top to time chip) whenever it fits; only a column taller than the plot rises past it, never past the window. Items spring out of the dot, middle first, (`motionScheme.fastSpatialSpec`) and fold back into it; corners on the dot's side sharpen with nearness to it; the long-pressing finger can slide onto an item, pressed under it, and lift there to pick it |
 | Actions on a multi-selection | `HorizontalFloatingToolbar`; the screen keeps its top bar | material3 |
 | Pick one value from a short list | `DropdownMenuPopup` + `DropdownMenuGroup` + `SelectableDropdownMenuItem` | material3 |
@@ -179,6 +182,18 @@ Waiting: `LoadingIndicator` for a few seconds with nothing to count (a network c
 loading). Work that can run longer or knows its progress keeps a progress indicator. A spinner
 inside a button stays a small `CircularProgressIndicator`; the loading indicator's shapes don't
 read at 18dp.
+
+### Pushed screens
+
+- A pushed screen, wizards included, is an `AppScaffold` with an `AppTopBar`, never a bare
+  `Scaffold`. The bar is transparent at rest and takes `surfaceContainer` while content is under
+  it. It stays put: no bar collapses or scrolls away.
+- The scroller whose top edge meets the bar says so: `rememberLazyListState().scrollsUnderTopBar()`
+  or `rememberScrollState().scrollsUnderTopBar()`, inside the step that owns it. A list pinned
+  below something else doesn't.
+- Padding goes inside the scroller (`contentPadding`, or `padding` after `verticalScroll`). Between
+  the scroller and the bar or the navigation bar it is an empty strip that content is cut off at.
+- Progress right under the bar belongs to it: pass it as `below`.
 
 ### Sensor art and wizard heroes
 
@@ -352,7 +367,7 @@ as one more setting of its group, and the value is the same style made emphasize
 `Glucose` lets the number outrank its label, because there the number is a reading.
 
 - **The value is never written into the label.** No "Opacity: 100%" strings: the label is
-  its own resource and the value is formatted on its own (`percentage_format`, `dp_value`,
+  its own resource and the value is formatted on its own (`formatDisplayPercent`, `dp_value`,
   `sp_value`, a plural). The value then sits at the same end of every slider in a card, and
   translations don't have to place a colon.
 - Values are tabular (`tnum`) and rounded, not truncated: 1.4999 is 150%, not 149%.
@@ -422,7 +437,11 @@ what the rows around a slider already use.
   `≥ ≤` not `>= <=`; ` · ` between items on one line.
 - **Numbers are formatted per locale:** `String.format(Locale.getDefault(), …)` or
   `NumberFormat`. A decimal written into a string ("<7.0%") is wrong in half the languages
-  the app ships.
+  the app ships. For a displayed percentage, use `formatDisplayPercent` (0–100 units) rather than
+  appending `%`, using `%%` with a numeric format, or relying on a translated numeric
+  percentage pattern. Regional variants of the same language can have different spacing;
+  keep the formatted value intact for layout measurement and accessibility.
+  Machine-readable formats must keep their protocol-defined locale.
 - **Every string is a resource**, in `values/strings.xml` and translated into every
   `values-*` locale. No `Text("…")` literals; product names are the only exception.
 - One or two sentences on a card. Implementation details (hosts, protocols, services) belong
@@ -455,7 +474,17 @@ what the rows around a slider already use.
 - Headings use `semantics { heading() }` (`TabScreenHeader` does).
 - Text scales with the system font size, up to the system's 2×. Dense surfaces whose
   layout is arithmetic (the dashboard header, chart and stat strip, sensor cards,
-  Statistics, the nav labels) wrap themselves in `FontScaleCap`, which stops them at 1.3×.
+  Statistics, the tab titles, the nav labels) wrap themselves in `FontScaleCap`, which stops
+  them at 1.3×.
+- Larger text never selects the Compact layout density, and neither does a display size above
+  the device's own: Compact means smaller type, the opposite of what was asked for. Only a window
+  that is small at the device's own density is Compact (`rememberAdaptiveWindowMetrics`). Where a
+  layout must give a fixed-size neighbour's room to the text, use `hasCompactRoom`. Take window
+  sizes from those metrics, not from `LocalConfiguration`: the theme limits how far display size
+  enlarges dp, so the configuration's dp are not the ones the screen lays out in.
+- A label that has to stay on one line may shrink, but never below its own size at the default
+  font size (`TextUnit.withoutEnlargement`; `labelSizes` steps down to it): enlarged text gives its
+  extra size back before it loses its end. Labels that share a size share it only down to there.
 - Anything holding text gets a minimum height, not a height: `heightIn(min = 56.dp)` on a
   button or a text field, never `height(56.dp)`. A fixed height cuts the text off at large
   font sizes.
@@ -464,7 +493,8 @@ what the rows around a slider already use.
   the longest word) and moves the action below when needed. Its slots must support
   intrinsic measurement; keep lazy lists and `BoxWithConstraints` outside them. Sibling
   action buttons that share a line equally use `AdaptiveButtonRow`: equal widths while
-  every label fits on one line, one full-width line each when one would wrap. Don't use a
+  every label fits on one line, one full-width line each when one would wrap (`lastFills` for a
+  natural-width button beside one that takes the rest). Don't use a
   `FlowRow` of weighted buttons for this; it breaks lines on the shortest word, so the
   labels wrap inside the buttons instead.
 - Journal menus share the chart's 1.3× font cap because their positions follow the chart
@@ -490,7 +520,8 @@ what the rows around a slider already use.
 
 `scripts/ui-guardrails.py` counts the patterns above that can be checked mechanically
 (off-grid spacing, off-scale radii, hex colours, `isSystemInDarkTheme()`, `collectAsState()`,
-literal `Text("…")` and content descriptions, hand-built top bars, weight overrides, buttons
+literal `Text("…")` and content descriptions, English literals handed to a row or state as
+`title =` / `subtitle =` / `summary =` / `error =` and the like, hand-built top bars, weight overrides, buttons
 without the press-morph `shapes`) and
 compares each count with `scripts/ui-guardrails-baseline.json`. A count may go down; it may
 not go up. When you remove debt, lower the baseline in the same change:

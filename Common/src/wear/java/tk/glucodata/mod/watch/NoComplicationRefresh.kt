@@ -66,6 +66,14 @@ object NoComplicationRefresh : GlucoseValueRefresh {
         }
     }
 
+    /** Their 1.3.4 journal complications (insulin, carbs): passed on as [updateAll] is, none while our face is drawn. */
+    override fun updateJournal() {
+        try {
+            if (faces.get() == 0) displaced?.updateJournal()
+        } catch (_: Throwable) {
+        }
+    }
+
     /** Their tile is asked at [nowMs]: never yet ([lastMs] [Long.MIN_VALUE]) or [TILE_MIN_GAP_MS] since, or the clock went back. */
     internal fun tileDue(lastMs: Long, nowMs: Long): Boolean =
         lastMs == Long.MIN_VALUE || nowMs - lastMs !in 0 until TILE_MIN_GAP_MS

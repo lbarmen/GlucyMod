@@ -2,6 +2,8 @@
 
 package tk.glucodata.ui
 
+import tk.glucodata.ui.util.formatUiPercent
+
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.Intent
@@ -35,7 +37,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,8 +50,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -56,7 +63,12 @@ import androidx.navigation.NavController
 import tk.glucodata.R
 import tk.glucodata.accessibility.AODOverlayService
 import tk.glucodata.data.settings.FloatingSettingsRepository
+import tk.glucodata.service.FloatingGlucoseService
+import tk.glucodata.ui.overlay.FloatingLayoutOrder
+import tk.glucodata.ui.overlay.rememberFloatingOverlayStyle
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.components.CardPosition
 import tk.glucodata.ui.components.MasterSwitchCard
 import tk.glucodata.ui.components.SectionLabel
@@ -65,6 +77,7 @@ import tk.glucodata.ui.components.SettingsItem
 import tk.glucodata.ui.components.SettingsChoice
 import tk.glucodata.ui.components.SettingsControlsCard
 import tk.glucodata.ui.components.SettingsSlider
+import tk.glucodata.ui.components.cardShape
 import tk.glucodata.ui.viewmodel.DashboardViewModel
 import kotlin.math.roundToInt
 import tk.glucodata.ui.symbols.Symbols
@@ -105,7 +118,6 @@ fun NotificationSettingsScreen(
     var showIob by rememberSaveable { mutableStateOf(prefs.getBoolean("notification_show_iob", false)) }
     var showCob by rememberSaveable { mutableStateOf(prefs.getBoolean("notification_show_cob", false)) }
     var showDelta by rememberSaveable { mutableStateOf(prefs.getBoolean("notification_show_delta", false)) }
-    var widgetShowDelta by rememberSaveable { mutableStateOf(prefs.getBoolean(tk.glucodata.DisplayDeltaSource.WIDGET_ENABLED, false)) }
     var iobCobRiskColored by rememberSaveable { mutableStateOf(prefs.getBoolean("notification_iob_cob_risk_colored", false)) }
     var iobRiskWithoutCob by rememberSaveable { mutableStateOf(prefs.getBoolean("notification_iob_risk_without_cob", false)) }
     var statusIconScale by rememberSaveable { mutableFloatStateOf(prefs.getFloat("notification_status_icon_scale", 1.0f)) }
@@ -124,7 +136,6 @@ fun NotificationSettingsScreen(
             .putBoolean("notification_show_iob", showIob)
             .putBoolean("notification_show_cob", showCob)
             .putBoolean("notification_show_delta", showDelta)
-            .putBoolean(tk.glucodata.DisplayDeltaSource.WIDGET_ENABLED, widgetShowDelta)
             .putBoolean("notification_iob_cob_risk_colored", iobCobRiskColored)
             .putBoolean("notification_iob_risk_without_cob", iobRiskWithoutCob)
             .putFloat("notification_status_icon_scale", statusIconScale)
@@ -160,9 +171,9 @@ fun NotificationSettingsScreen(
                     searchAnchor = SettingsSearchAnchors.forRow(R.string.font_weight_label),
                     options = listOf(300, 400, 500),
                     labels = listOf(
-                        stringResource(R.string.theme_light),
-                        stringResource(R.string.regular),
-                        stringResource(R.string.medium)
+                        stringResource(R.string.font_weight_light),
+                        stringResource(R.string.font_weight_regular),
+                        stringResource(R.string.font_weight_medium)
                     ),
                     selectedOption = fontWeight,
                     onOptionSelected = { fontWeight = it; save() }
@@ -170,14 +181,14 @@ fun NotificationSettingsScreen(
             }
             SettingsSlider(
                 title = stringResource(R.string.font_size_label),
-                valueText = stringResource(R.string.percentage_format, (fontSize * 100).roundToInt()),
+                valueText = formatUiPercent((fontSize * 100).roundToInt().toFloat()),
                 value = fontSize,
                 onValueChange = { fontSize = it; save() },
                 range = 0.6f..1.5f
             )
             SettingsSlider(
                 title = stringResource(R.string.status_bar_icon_size_label),
-                valueText = stringResource(R.string.percentage_format, (statusIconScale * 100).roundToInt()),
+                valueText = formatUiPercent((statusIconScale * 100).roundToInt().toFloat()),
                 value = statusIconScale,
                 onValueChange = { statusIconScale = it; save() },
                 range = 0f..1.25f
@@ -216,7 +227,7 @@ fun NotificationSettingsScreen(
                 SettingsControlsCard(position = CardPosition.BOTTOM) {
                     SettingsSlider(
                         title = stringResource(R.string.arrow_size_label),
-                        valueText = stringResource(R.string.percentage_format, (arrowSize * 100).roundToInt()),
+                        valueText = formatUiPercent((arrowSize * 100).roundToInt().toFloat()),
                         value = arrowSize,
                         onValueChange = { arrowSize = it; save() },
                         range = 0.5f..1.5f
@@ -294,17 +305,6 @@ fun NotificationSettingsScreen(
                 searchAnchor = SettingsSearchAnchors.NOTIFICATION_DELTA
             )
             SettingsSwitchItem(
-                title = stringResource(R.string.widget_show_delta_title),
-                searchAnchor = SettingsSearchAnchors.forRow(R.string.widget_show_delta_title),
-                checked = widgetShowDelta,
-                onCheckedChange = {
-                    widgetShowDelta = it
-                    save()
-                    tk.glucodata.GlucoseUpdateBroadcaster.sendNow(context)
-                },
-                position = CardPosition.MIDDLE
-            )
-            SettingsSwitchItem(
                 title = stringResource(R.string.notification_show_iob_title),
                 subtitle = stringResource(R.string.notification_show_iob_desc),
                 checked = showIob,
@@ -365,6 +365,15 @@ fun DisplayAndColorSettingsScreen(
     val dashboardRowsDeltaEnabled by viewModel.dashboardRowsShowDelta.collectAsStateWithLifecycle()
     val dashboardReadingAgeEnabled by viewModel.dashboardShowReadingAge.collectAsStateWithLifecycle()
     val previewWindowMode by viewModel.previewWindowMode.collectAsStateWithLifecycle()
+    val heartRateChartView by viewModel.heartRateChartView.collectAsStateWithLifecycle()
+    val heartRatePermissionNeeded by viewModel.heartRatePermissionNeeded.collectAsStateWithLifecycle()
+    val showHeartRateChartStyle = HealthConnectSettings.isSupported && heartRateChartView != HeartRateChartView.OFF
+    if (showHeartRateChartStyle) {
+        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+            viewModel.refreshHeartRatePermission()
+            onPauseOrDispose { }
+        }
+    }
     var showPreviewWindowDialog by rememberSaveable { mutableStateOf(false) }
     val previewWindowLabel = when (previewWindowMode) {
         1 -> stringResource(R.string.preview_window_always)
@@ -409,12 +418,56 @@ fun DisplayAndColorSettingsScreen(
                 position = CardPosition.MIDDLE
             )
             SettingsSwitchItem(
+                title = stringResource(R.string.sensor_line_labels),
+                searchAnchor = SettingsSearchAnchors.forRow(R.string.sensor_line_labels),
+                checked = SensorLineLabels.enabled,
+                onCheckedChange = SensorLineLabels::set,
+                position = CardPosition.MIDDLE,
+            )
+            GlucoseChartDotSettings()
+            SettingsSwitchItem(
                 title = stringResource(R.string.glucose_app_chart_range_colors_title),
                 subtitle = stringResource(R.string.glucose_app_chart_range_colors_desc),
                 checked = appChartRangeColorsEnabled,
                 onCheckedChange = { viewModel.setGlucoseAppChartRangeColorsEnabled(it) },
-                position = CardPosition.BOTTOM
+                position = if (showHeartRateChartStyle) CardPosition.MIDDLE else CardPosition.BOTTOM
             )
+            if (showHeartRateChartStyle) {
+                SettingsControlsCard(position = CardPosition.BOTTOM) {
+                    SettingsChoice(
+                        title = stringResource(R.string.heart_rate_chart_title),
+                        options = listOf(
+                            HeartRateChartView.LINE,
+                            HeartRateChartView.STRIP,
+                            HeartRateChartView.TOOLTIP,
+                        ),
+                        labels = listOf(
+                            stringResource(R.string.heart_rate_chart_line),
+                            stringResource(R.string.heart_rate_chart_strip),
+                            stringResource(R.string.heart_rate_chart_tooltip),
+                        ),
+                        selectedOption = heartRateChartView,
+                        onOptionSelected = { viewModel.setHeartRateChartView(it) },
+                        searchAnchor = SettingsSearchAnchors.JOURNAL_HEART_RATE,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (heartRatePermissionNeeded) {
+                                R.string.heart_rate_chart_permission_needed
+                            } else {
+                                R.string.heart_rate_chart_desc
+                            }
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (heartRatePermissionNeeded) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+            }
         }
 
         SectionLabel(
@@ -475,6 +528,51 @@ fun DisplayAndColorSettingsScreen(
 }
 
 @Composable
+private fun GlucoseChartDotSettings() {
+    val enabled = GlucoseChartDots.enabled
+    val resizeSpec = MotionScheme.standard().fastSpatialSpec<IntSize>()
+    val effects = MaterialTheme.motionScheme
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = cardShape(CardPosition.MIDDLE),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column {
+            SettingsSwitchItem(
+                title = stringResource(R.string.dashboard_glucose_chart_dots),
+                searchAnchor = SettingsSearchAnchors.forRow(R.string.dashboard_glucose_chart_dots),
+                checked = enabled,
+                onCheckedChange = GlucoseChartDots::set,
+                position = CardPosition.MIDDLE,
+                containerColor = Color.Transparent,
+            )
+            AnimatedVisibility(
+                visible = enabled,
+                enter = expandVertically(resizeSpec, expandFrom = Alignment.Top) +
+                    fadeIn(effects.defaultEffectsSpec()),
+                exit = shrinkVertically(resizeSpec, shrinkTowards = Alignment.Top) +
+                    fadeOut(effects.fastEffectsSpec()),
+            ) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+                    val scale = GlucoseChartDots.scale
+                    SettingsSlider(
+                        title = stringResource(R.string.dashboard_glucose_chart_dot_size),
+                        searchAnchor = SettingsSearchAnchors.forRow(R.string.dashboard_glucose_chart_dot_size),
+                        valueText = formatUiPercent((scale * 100).roundToInt().toFloat()),
+                        value = scale,
+                        onValueChange = GlucoseChartDots::setScale,
+                        range = GlucoseChartDots.scaleRange,
+                        steps = 14,
+                        enabled = enabled,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun FloatingGlucoseSettingsScreen(
     navController: NavController,
     viewModel: DashboardViewModel
@@ -493,9 +591,12 @@ fun FloatingGlucoseSettingsScreen(
     val cornerRadius by repository.cornerRadius.collectAsStateWithLifecycle(initialValue = 28f)
     val opacity by repository.backgroundOpacity.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_BACKGROUND_OPACITY)
     val isDynamicIsland by repository.isDynamicIslandEnabled.collectAsStateWithLifecycle(initialValue = false)
-    val verticalOffset by repository.islandVerticalOffset.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_ISLAND_VERTICAL_OFFSET)
+    val islandNudge by repository.islandNudge.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_ISLAND_NUDGE)
+    val islandManualOffset by repository.islandManualOffset.collectAsStateWithLifecycle(initialValue = FloatingSettingsRepository.DEFAULT_ISLAND_MANUAL_OFFSET)
     val manualGap by repository.islandGap.collectAsStateWithLifecycle(initialValue = 0f)
     val useSubtleOutline by repository.useSubtleOutline.collectAsStateWithLifecycle(initialValue = false)
+    val layoutOrder by repository.layoutOrder.collectAsStateWithLifecycle(initialValue = FloatingLayoutOrder.DEFAULT)
+    val unit by viewModel.unit.collectAsStateWithLifecycle()
     var hasPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -563,7 +664,7 @@ fun FloatingGlucoseSettingsScreen(
                     )
                     SettingsSlider(
                         title = stringResource(R.string.background_opacity_label),
-                        valueText = stringResource(R.string.percentage_format, (opacity * 100).roundToInt()),
+                        valueText = formatUiPercent((opacity * 100).roundToInt().toFloat()),
                         value = opacity,
                         onValueChange = { repository.setBackgroundOpacity(it) },
                         range = 0.1f..1.0f,
@@ -599,14 +700,23 @@ fun FloatingGlucoseSettingsScreen(
                 searchAnchor = SettingsSearchAnchors.FLOATING_ISLAND
             )
             if (isDynamicIsland) {
+                val display = LocalView.current.display
+                val automaticOffset = remember(display, display?.rotation, LocalConfiguration.current) {
+                    FloatingGlucoseService.displayCutoutBounds(display) != null
+                }
+                val islandOffset = if (automaticOffset) islandNudge else islandManualOffset
                 SettingsControlsCard(position = CardPosition.BOTTOM) {
                     SettingsSlider(
                         title = stringResource(R.string.offset),
-                        valueText = stringResource(R.string.dp_value, verticalOffset.toInt()),
-                        value = verticalOffset,
-                        onValueChange = { repository.setIslandVerticalOffset(it) },
-                        range = 0f..50f,
-                        steps = 50
+                        valueText = stringResource(R.string.dp_value, islandOffset.roundToInt()),
+                        value = islandOffset,
+                        onValueChange = {
+                            val offset = it.roundToInt().toFloat()
+                            if (automaticOffset) repository.setIslandNudge(offset)
+                            else repository.setIslandManualOffset(offset)
+                        },
+                        range = if (automaticOffset) -20f..20f else 0f..50f,
+                        steps = if (automaticOffset) 39 else 49
                     )
                     val gapDisplay = if (manualGap == 0f) stringResource(R.string.auto) else stringResource(R.string.dp_value, manualGap.toInt())
                     SettingsSlider(
@@ -639,6 +749,28 @@ fun FloatingGlucoseSettingsScreen(
                 )
             }
         }
+
+        FloatingLayoutEditor(
+            order = layoutOrder,
+            island = isDynamicIsland,
+            gap = manualGap,
+            showSecondary = showSecondary,
+            showArrow = showArrow,
+            showDelta = showDelta,
+            style = rememberFloatingOverlayStyle(
+                isTransparent = isTransparent,
+                darkBackdrop = isAppInDarkTheme(),
+                fontSource = fontSource,
+                fontSize = fontSize,
+                fontWeightSetting = fontWeight,
+                cornerRadius = cornerRadius,
+                opacity = opacity,
+                useSubtleOutline = useSubtleOutline,
+            ),
+            mmol = unit == "mmol/L",
+            onOrderChange = repository::setLayoutOrder,
+            modifier = Modifier.padding(start = screenHorizontalPadding, end = screenHorizontalPadding, top = 16.dp)
+        )
 
         SectionLabel(
             stringResource(R.string.metrics),
@@ -697,9 +829,9 @@ fun FloatingGlucoseSettingsScreen(
                 searchAnchor = SettingsSearchAnchors.forRow(R.string.font_weight_label),
                 options = listOf("LIGHT", "REGULAR", "MEDIUM"),
                 labels = listOf(
-                    stringResource(R.string.theme_light),
-                    stringResource(R.string.regular),
-                    stringResource(R.string.medium)
+                    stringResource(R.string.font_weight_light),
+                    stringResource(R.string.font_weight_regular),
+                    stringResource(R.string.font_weight_medium)
                 ),
                 selectedOption = fontWeight,
                 onOptionSelected = { repository.setFontWeight(it) }
@@ -814,9 +946,9 @@ fun AodSettingsScreen(navController: NavController) {
                 searchAnchor = SettingsSearchAnchors.forRow(R.string.font_weight_label),
                 options = listOf(300, 400, 500),
                 labels = listOf(
-                    stringResource(R.string.theme_light),
-                    stringResource(R.string.regular),
-                    stringResource(R.string.medium)
+                    stringResource(R.string.font_weight_light),
+                    stringResource(R.string.font_weight_regular),
+                    stringResource(R.string.font_weight_medium)
                 ),
                 selectedOption = fontWeight,
                 onOptionSelected = { fontWeight = it; save() }
@@ -901,14 +1033,14 @@ fun AodSettingsScreen(navController: NavController) {
             SettingsControlsCard(position = CardPosition.BOTTOM) {
                 SettingsSlider(
                     title = stringResource(R.string.opacity_label),
-                    valueText = stringResource(R.string.percentage_format, (opacity * 100).roundToInt()),
+                    valueText = formatUiPercent((opacity * 100).roundToInt().toFloat()),
                     value = opacity,
                     onValueChange = { opacity = it; save() },
                     range = 0.1f..1.0f
                 )
                 SettingsSlider(
                     title = stringResource(R.string.text_size_label),
-                    valueText = stringResource(R.string.percentage_format, (textScale * 100).roundToInt()),
+                    valueText = formatUiPercent((textScale * 100).roundToInt().toFloat()),
                     value = textScale,
                     onValueChange = { textScale = it; save() },
                     range = 0.5f..6.0f
@@ -916,7 +1048,7 @@ fun AodSettingsScreen(navController: NavController) {
                 if (showChart) {
                     SettingsSlider(
                         title = stringResource(R.string.chart_size_label),
-                        valueText = stringResource(R.string.percentage_format, (chartScale * 100).roundToInt()),
+                        valueText = formatUiPercent((chartScale * 100).roundToInt().toFloat()),
                         value = chartScale,
                         onValueChange = { chartScale = it; save() },
                         range = 0.5f..2.0f
@@ -925,7 +1057,7 @@ fun AodSettingsScreen(navController: NavController) {
                 if (showArrow) {
                     SettingsSlider(
                         title = stringResource(R.string.arrow_size_label),
-                        valueText = stringResource(R.string.percentage_format, (arrowScale * 100).roundToInt()),
+                        valueText = formatUiPercent((arrowScale * 100).roundToInt().toFloat()),
                         value = arrowScale,
                         onValueChange = { arrowScale = it; save() },
                         range = 0.5f..2.0f
@@ -942,7 +1074,7 @@ private fun SettingsScreenScaffold(
     title: String,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Scaffold(
+    AppScaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             AppTopBar(
@@ -955,7 +1087,7 @@ private fun SettingsScreenScaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState().scrollsUnderTopBar())
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.Top,
             content = content

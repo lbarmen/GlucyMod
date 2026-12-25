@@ -17,6 +17,7 @@ import tk.glucodata.Log
 import tk.glucodata.Natives
 import tk.glucodata.NotificationChartDrawer
 import tk.glucodata.NotificationChartModelSource
+import tk.glucodata.NotificationMultiSensorSource
 import tk.glucodata.NotificationPredictionAccess
 import tk.glucodata.NotificationPredictionSeries
 import tk.glucodata.Notify
@@ -38,8 +39,10 @@ import tk.glucodata.mod.iob.ModPumpIobLine
  * Samsung's always-on display keeps the screen in DOZE_SUSPEND and takes a new frame only when the system wakes it for
  * a moment (probe 26.11: about 2 s every one to a few minutes). So the small line
  * shows the reading's clock time, not its age - a frozen frame must not claim to be fresh - and a refresh that would
- * draw the same picture is skipped ([sameDrawing]). A changed block, while the screen dozes, also puts upstream's
- * window up again at most once a minute ([ModAodWindow]): a window added anew is what Samsung shows (as for xDrip+).
+ * draw the same picture is skipped ([sameDrawing]). Putting the window up again while the screen dozes (a window added
+ * anew is what Samsung shows, as for xDrip+) was ours until their 1.3.4 (`ModAodWindow`); now their
+ * `AodDozeWindowReattacher`, adapted from it, does it after the hook (`applyBurnInProtection`), and ours is gone so the
+ * window is not put up twice.
  */
 object ModAodBlock {
 
@@ -123,7 +126,9 @@ object ModAodBlock {
                 subLine(delta, readingTime(shown.timeMillis, zone, pattern, locale), iob)
             } else iob
             val value = ModAodPainter.Value(
-                text = numberText(valueText),
+                // since their 1.3.4 the text of a stale reading is "— 5 min": an age a frozen Samsung screen would keep
+                // showing; ours says the time in [stale] instead
+                text = numberText(if (fresh) valueText else NotificationMultiSensorSource.UNAVAILABLE_VALUE),
                 rate = if (fresh && showArrow) rate else Float.NaN,
                 sub = sub,
                 stale = stale,
@@ -150,7 +155,6 @@ object ModAodBlock {
             textRow?.visibility = View.GONE
             lastKey = key
             lastBitmap = WeakReference(bitmap)
-            ModAodWindow.reattachIfDozing(context, view)
             true
         } catch (t: Throwable) {
             Log.stack(TAG, "block failed, upstream's look", t)

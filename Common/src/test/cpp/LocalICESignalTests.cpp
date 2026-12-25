@@ -81,6 +81,7 @@ struct Peer {
     std::atomic_int winner{0};
     std::atomic_int candidates{0};
     std::atomic_bool gatheringDone{false};
+    std::atomic_int gatheringDoneCount{0};
     std::atomic_int restarts{0};
     std::string lastCandidate;
     std::mutex candidateMutex;
@@ -259,6 +260,7 @@ void applyLocalICECandidate(int index, juice_agent_t *, uint64_t, std::string_vi
 
 void applyLocalICEGatheringDone(int index, juice_agent_t *, uint64_t) {
     Link::active->peers[index].gatheringDone = true;
+    ++Link::active->peers[index].gatheringDoneCount;
 }
 
 void localICEPeerGenerationChanged(int index, juice_agent_t *, uint64_t) {
@@ -654,7 +656,8 @@ static void candidateRetriesDoNotAccumulateBeforeDescription() {
     std::this_thread::sleep_for(1200ms);
     {
         std::lock_guard lock(link.sessions[1]->impl->stateMutex);
-        require(link.sessions[1]->impl->pendingRemoteCandidates.size() == 1,
+        require(link.sessions[1]->impl->pendingRemoteGenerations.size() == 1 &&
+                    link.sessions[1]->impl->pendingRemoteGenerations.front().candidates.size() == 1,
                 "retries accumulate duplicate candidates while waiting for SDP");
     }
     link.sessions[0]->publishDescription("offer");
@@ -962,6 +965,30 @@ static void candidateBodiesAreBoundedBeforeIceParsing() {
             "malformed HTTP 200 completed a connected checklist");
 }
 
+static void lateCandidateRejectionCannotReplaceConnectedTransport() {
+    std::atomic_bool endConnect{false};
+    bool current = true;
+    bool connected = false;
+    const auto rejectedCandidate = [&] {
+        return claimIceRestart(endConnect, IceRestartScope::BeforeTransportConnected,
+                               [&] { return current; }, [&] { return connected; });
+    };
+    // A PUT begins while connecting; the 400 arrives after nomination.
+    connected = true;
+    require(!rejectedCandidate() && !endConnect, "late 400 tore down a live ICE transport");
+    connected = false;
+    current = false;
+    require(!rejectedCandidate() && !endConnect, "stale 400 altered a new generation");
+    current = true;
+    require(rejectedCandidate() && endConnect, "pre-connect rejection no longer recovers");
+    require(!rejectedCandidate(), "restart already in progress was claimed again");
+    endConnect = false;
+    connected = true;
+    require(claimIceRestart(endConnect, IceRestartScope::AnyState,
+                            [] { return true; }, [&] { return connected; }),
+            "explicit peer/network replacement was accidentally disabled");
+}
+
 static uint64_t wakeAcquires = 0, wakeReleases = 0;
 static uint64_t testAcquireWake() { return ++wakeAcquires; }
 static void testReleaseWake(uint64_t) { ++wakeReleases; }
@@ -998,6 +1025,108 @@ static void recoveryWakeRejectsStaleAndUnprotectedRequests() {
     require(wakeReleases == 2, "new recovery success leaked lease");
 }
 
+static void duplicateAndPostGatheringCandidatesAreIgnored() {
+    Link link;
+    auto *offerer = link.sessions[0]->impl.get();
+    auto *answerer = link.sessions[1]->impl.get();
+    const std::string offererGen(32, 'a');
+
+    auto deliver = [&](MessageType type, std::string_view payload,
+                       std::string_view senderGen) {
+        const auto savedGen = answerer->localGeneration;
+        answerer->localGeneration.assign(senderGen);
+        auto packet = answerer->makePacket(type, payload, offererGen);
+        answerer->localGeneration = savedGen;
+        offerer->handlePacket(packet.data(), packet.size());
+    };
+
+    const std::string firstPeerGen(32, 'b');
+    const std::string secondPeerGen(32, 'c');
+    // Interleaved candidates from another generation must neither discard the
+    // accepted generation's pending candidates nor leak into the accepted peer.
+    deliver(MessageType::Candidate, "a=candidate:1", firstPeerGen);
+    deliver(MessageType::Candidate, "a=candidate:stale", secondPeerGen);
+    deliver(MessageType::Description, "answer-1", firstPeerGen);
+    require(link.peers[0].winner == 1, "answer description was not accepted");
+    require(link.peers[0].candidates == 1, "buffered candidate for accepted peer was lost or leaked");
+    {
+        std::lock_guard lock(link.peers[0].candidateMutex);
+        require(link.peers[0].lastCandidate == "a=candidate:1",
+                "wrong generation's pending candidate was applied");
+    }
+    {
+        std::lock_guard lock(offerer->stateMutex);
+        require(offerer->pendingRemoteGenerations.empty(),
+                "unaccepted pending generations were not cleared after description acceptance");
+    }
+
+    // Retransmitted candidate from the same generation is deduplicated.
+    deliver(MessageType::Candidate, "a=candidate:1", firstPeerGen);
+    require(link.peers[0].candidates == 1, "duplicate candidate was re-applied to libjuice");
+
+    // New unique candidate before GatheringDone is still applied.
+    deliver(MessageType::Candidate, "a=candidate:2", firstPeerGen);
+    require(link.peers[0].candidates == 2, "new unique candidate was dropped");
+
+    // Candidate from a different answerer generation is ignored.
+    deliver(MessageType::Candidate, "a=candidate:foreign", secondPeerGen);
+    require(link.peers[0].candidates == 2, "foreign generation candidate leaked into active agent");
+
+    // GatheringDone is applied once; duplicate candidates are ignored while
+    // an unseen candidate from the accepted generation (e.g. reordered or
+    // recovered on retry) is still delivered once.
+    deliver(MessageType::GatheringDone, {}, firstPeerGen);
+    deliver(MessageType::GatheringDone, {}, firstPeerGen);
+    deliver(MessageType::GatheringDone, {}, secondPeerGen);
+    deliver(MessageType::Candidate, "a=candidate:1", firstPeerGen);
+    deliver(MessageType::Candidate, "a=candidate:3", firstPeerGen);
+    deliver(MessageType::Candidate, "a=candidate:3", firstPeerGen);
+    deliver(MessageType::Candidate, "a=candidate:foreign2", secondPeerGen);
+    require(link.peers[0].gatheringDoneCount == 1, "GatheringDone was applied more than once");
+    require(link.peers[0].candidates == 3, "unseen recovered candidate was lost or duplicates were re-applied");
+}
+
+static void answererGenerationChurnUsesRateLimitedNonHelloReplies() {
+    Link link;
+    auto *offerer = link.sessions[0]->impl.get();
+    auto *answerer = link.sessions[1]->impl.get();
+    link.sessions[0]->publishDescription("offer");
+    const std::string offererGen(32, 'a');
+    const std::string peerOne(32, 'b');
+    const std::string peerTwo(32, 'c');
+
+    // Seed initial peer generation and reset rate-limit window.
+    {
+        auto hello = answerer->makePacket(MessageType::Hello, {}, offererGen);
+        offerer->handlePacket(hello.data(), hello.size());
+        std::lock_guard lock(offerer->stateMutex);
+        offerer->nextSnapshot = {};
+    }
+
+    std::atomic_int replyHellos{0};
+    std::atomic_int replyDescriptions{0};
+    link.setDrop([&](int side, MessageType type) {
+        if (side == 0 && type == MessageType::Hello) ++replyHellos;
+        if (side == 0 && type == MessageType::Description) ++replyDescriptions;
+        return true;
+    });
+
+    for (int i = 0; i < 10; ++i) {
+        const auto &gen = (i % 2 == 0) ? peerTwo : peerOne;
+        const auto savedGen = answerer->localGeneration;
+        answerer->localGeneration.assign(gen);
+        auto packet = answerer->makePacket(MessageType::Hello, {}, offererGen);
+        answerer->localGeneration = savedGen;
+        offerer->handlePacket(packet.data(), packet.size());
+    }
+    link.setDrop({});
+
+    require(replyHellos == 0, "answerer generation change solicited another Hello broadcast loop");
+    // One reply snapshot sends 2 UDP copies over IPv4 broadcast.
+    require(replyDescriptions > 0 && replyDescriptions <= 4,
+            "answerer generation churn bypassed snapshot rate limiting");
+}
+
 static void recoveryWakeDestructionReleasesPendingLease() {
     wakeAcquires = wakeReleases = 0;
     {
@@ -1005,6 +1134,97 @@ static void recoveryWakeDestructionReleasesPendingLease() {
         lease.restart(1, true, [] { return true; });
     }
     require(wakeAcquires == 1 && wakeReleases == 1, "destruction leaked recovery lease");
+}
+
+static void concurrentTeardownWaitsForDiscoveryJoinBeforeAgentDestroy() {
+    struct FakeSession {
+        LocalICESignalSlot<FakeSession> &slot;
+        std::atomic_bool stopEntered{false};
+        std::atomic_bool allowWorkerExit{false};
+        std::atomic_bool callbackSawClearedSlot{false};
+        std::atomic_bool workerJoined{false};
+        std::atomic_bool multicastReleased{false};
+        std::atomic_bool stopping{false};
+        std::jthread worker;
+
+        explicit FakeSession(LocalICESignalSlot<FakeSession> &owner) : slot(owner) {
+            worker = std::jthread([this] {
+                stopEntered.wait(false);
+                // Discovery callbacks call current() while stop() is joining.
+                // This must not deadlock against lifecycleMutex.
+                callbackSawClearedSlot.store(slot.current() == nullptr,
+                                             std::memory_order_release);
+                allowWorkerExit.wait(false);
+            });
+        }
+        ~FakeSession() { stop(); }
+        void stop() {
+            if (stopping.exchange(true)) return;
+            stopEntered.store(true, std::memory_order_release);
+            stopEntered.notify_all();
+            if (worker.joinable()) worker.join();
+            workerJoined.store(true, std::memory_order_release);
+            multicastReleased.store(true, std::memory_order_release);
+        }
+    };
+
+    LocalICESignalSlot<FakeSession> slot;
+    auto session = std::make_shared<FakeSession>(slot);
+    slot.replace(session);
+
+    std::atomic_bool ownerEnteredCancel{false};
+    std::atomic_bool destroyedBeforeJoin{false};
+    std::atomic_bool ownerDone{false};
+
+    // Simulate endConnection() starting stop()/join() concurrently while
+    // failed initAgent() in newConnection() also runs cancel() before destroy.
+    std::jthread endConnectionThread([&] { slot.cancel(); });
+    session->stopEntered.wait(false);
+
+    std::jthread failedInitOwner([&] {
+        ownerEnteredCancel.store(true, std::memory_order_release);
+        ownerEnteredCancel.notify_all();
+        slot.cancel();
+        if (!session->workerJoined.load(std::memory_order_acquire) ||
+            !session->multicastReleased.load(std::memory_order_acquire))
+            destroyedBeforeJoin.store(true, std::memory_order_release);
+        ownerDone.store(true, std::memory_order_release);
+    });
+
+    ownerEnteredCancel.wait(false);
+    // Give failedInitOwner a moment to reach lifecycleMutex; it must stay
+    // blocked until endConnectionThread finishes joining worker.
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+if (ownerDone.load(std::memory_order_acquire)) {
+        session->allowWorkerExit.store(true, std::memory_order_release);
+        session->allowWorkerExit.notify_all();
+        throw std::runtime_error("failed initAgent teardown returned from cancelLocalSignal before discovery joined");
+    }
+
+    session->allowWorkerExit.store(true, std::memory_order_release);
+    session->allowWorkerExit.notify_all();
+    endConnectionThread.join();
+    failedInitOwner.join();
+
+    require(session->callbackSawClearedSlot.load(std::memory_order_acquire),
+            "discovery callback did not observe cleared slot without deadlocking");
+    require(!destroyedBeforeJoin.load(std::memory_order_acquire),
+            "agent destruction proceeded before discovery join and multicast release");
+    require(session->workerJoined.load(std::memory_order_acquire) &&
+                session->multicastReleased.load(std::memory_order_acquire),
+            "discovery thread or multicast lease was not cleaned up");
+
+    // Cancellation before initAgent() installs discovery: a late-installed
+    // session is still stopped and joined when failed/cancelled init cleans up.
+    slot.cancel();
+    auto lateSession = std::make_shared<FakeSession>(slot);
+    lateSession->allowWorkerExit.store(true, std::memory_order_release);
+    slot.replace(lateSession);
+    slot.cancel();
+    require(lateSession->workerJoined.load(std::memory_order_acquire) &&
+                lateSession->multicastReleased.load(std::memory_order_acquire) &&
+                slot.current() == nullptr,
+            "session installed after early endConnection() was not stopped and joined");
 }
 
 int main() {
@@ -1034,6 +1254,8 @@ int main() {
         {"first LAN contact preserves accepted ICE credentials", firstLanContactPreservesAcceptedCredentials},
         {"replacement requires authenticated complete credentials", replacementOffersRequireAuthenticatedCompleteCredentials},
         {"changed answer leaves offerer stable", changedAnswerDoesNotRestartOfferer},
+        {"duplicate and post-gathering candidates are ignored", duplicateAndPostGatheringCandidatesAreIgnored},
+        {"answerer generation churn uses rate-limited non-Hello replies", answererGenerationChurnUsesRateLimitedNonHelloReplies},
         {"generation watch retries past long outages with bounded backoff", generationWatchRetriesPastLongOutages},
         {"generation watch cancellation stops retries", generationWatchCancellationStopsRetries},
         {"empty replies do not finish pending candidates", emptyRepliesDoNotFinishPendingCandidates},
@@ -1041,9 +1263,11 @@ int main() {
         {"connected reader preserves queued candidates and legacy completion", connectedCandidateReaderPreservesLegacyCompletion},
         {"candidate reader HTTP failures return for recovery", candidateReaderErrorsRemainBounded},
         {"candidate bodies are bounded before ICE parsing", candidateBodiesAreBoundedBeforeIceParsing},
+        {"late candidate rejection preserves an established transport", lateCandidateRejectionCannotReplaceConnectedTransport},
         {"recovery wake spans replacement without retry renewal", recoveryWakeSpansReplacementWithoutRetryRenewal},
         {"recovery wake rejects stale and unprotected requests", recoveryWakeRejectsStaleAndUnprotectedRequests},
         {"recovery wake destruction releases pending lease", recoveryWakeDestructionReleasesPendingLease},
+        {"concurrent teardown waits for discovery join before agent destroy", concurrentTeardownWaitsForDiscoveryJoinBeforeAgentDestroy},
     };
     int failures = 0;
     for (const auto &[name, test] : tests) {

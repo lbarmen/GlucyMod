@@ -1,6 +1,6 @@
 # <img src="/mod/screenshots/app-icon.png" alt="" width="40" align="top"> JugglucoNGmod
 
-**Unofficial build of [JugglucoNG](https://github.com/ctqvva/JugglucoNG)** for Android phones and Wear OS watches:
+**Unofficial build of [JugglucoNG](https://github.com/ctqvva/Glucy)** for Android phones and Wear OS watches:
 the same app, plus a direct Bluetooth link to a MiniMed 7xx pump and an own watch face.
 It is not made by the author of JugglucoNG. Do not report problems of this build to the JugglucoNG or Juggluco authors.
 
@@ -109,19 +109,19 @@ Two apps on one sensor interfere with each other: connect a sensor to one of the
 
 ## Questions, bugs and ideas
 Write them in [Issues](https://github.com/lbarmen/JugglucoNGmod/issues) of this repository. If a problem also happens
-in the official app, report it to [JugglucoNG Issues](https://github.com/ctqvva/JugglucoNG/issues), checked with the
+in the official app, report it to [JugglucoNG Issues](https://github.com/ctqvva/Glucy/issues), checked with the
 official app. Issues are public: cut glucose values, insulin doses, sensor serial numbers and your Nightscout address
 out of logs and screenshots.
 
 ## More
 - [mod/CHANGES.md](/mod/CHANGES.md) — changes by version, with dates and checks.
-- [mod/README.md](/mod/README.md) — build, version number, closed-source vendor libraries in the APK.
+- [mod/README.md](/mod/README.md) — build, version number, libraries taken from the author's APK.
 - [mod/HOOKS.md](/mod/HOOKS.md) — the few marked lines in the author's files; everything else of ours lives in its
   own files, so JugglucoNG updates merge easily.
 - What the app itself can do — the [author's README](/README.md).
 
 ## Credits and license
-[JugglucoNG](https://github.com/ctqvva/JugglucoNG) — [ctqvva](https://github.com/ctqvva) and contributors;
+[JugglucoNG](https://github.com/ctqvva/Glucy) — [ctqvva](https://github.com/ctqvva) and contributors;
 [Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes, JugglucoNG grew out of it. Thanks to them for
 the open code. License: GPL-3.0, as the original ([LICENSE.txt](/LICENSE.txt)); the sources of each version are the
 tag `mod-…` in this repository.

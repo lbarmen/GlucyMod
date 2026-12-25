@@ -161,7 +161,7 @@ public:
 #ifdef LIBRENUMBERS
     const SensorGlucoseData *sens = getSensorData();
     extern void setlibrenum3(bool);
-    setlibrenum3(sens != nullptr && sens->isLibre3());
+    setlibrenum3(sens != nullptr && sens->libreviewLibre3());
 #endif
   }
   void setversions() {
@@ -187,7 +187,7 @@ public:
     int lastsens = last();
     for (int i = settings->data()->startlibreview; i <= lastsens; i++) {
       const SensorGlucoseData *sens = getSensorData(i);
-      if (sens && sens->isLibre2()) {
+      if (sens && sens->libreviewLibre2()) {
         settings->data()->startlibreview = i;
         if (!sens->getinfo()->libreviewsendall &&
             sens->getmaxtime() > sendfrom) {
@@ -205,7 +205,7 @@ public:
         LOGGER("ERROR getSensorData(i)==NULL\n", i);
         continue;
       }
-      if (sens->isLibre3()) {
+      if (sens->libreviewLibre3()) {
         settings->data()->startlibre3view = i;
 #ifndef NOLOG
         time_t tim = sens->getmaxtime();
@@ -439,6 +439,31 @@ public:
 #endif
     return lastpos;
   }
+  // The wear duration a direct-stream driver negotiated (setSensorWearDays).
+  // Only metadata moves: info->days is the shell's storage geometry, and
+  // data.dat/polls.dat/current.dat are all sized from it in the
+  // SensorGlucoseData constructor's initializer list, while maxpos() and
+  // maxstreampos() recompute from it on every call. Raising it mid-session
+  // would leave those bounds describing more than is mapped.
+  void setWearDays(const string_view name, int days) {
+    SensorGlucoseData *hist = ensureDirectStreamShell(name);
+    if (!hist || hist->error())
+      return;
+    auto *info = hist->getinfo();
+    if (!info)
+      return;
+    info->wearduration2 = static_cast<uint16_t>(days * 24 * 60);
+    // The roster keeps its own lifetime, 14.5 days while unset. Clone's live
+    // stream reads the record's own end as well (update()), so a longer
+    // activated lifetime is not cut off at the roster default. Writing it
+    // into the roster instead is not an option: at stdMaxDaysSI * 2 and
+    // beyond halfdays would mean Sibionics.
+    if (hist->isManagedLibre3())
+      getsensor(hist->sensorIndex)->halfdays = static_cast<uint8_t>(
+          std::min(2 * (days + 1), stdMaxDaysSI * 2 - 1));
+    LOGGER("setWearDays: %.*s days=%d wear=%u\n", (int)name.size(), name.data(),
+           days, info->wearduration2);
+  }
   SensorGlucoseData *ensureDirectStreamShell(
       const string_view name, uint32_t starttime = 0,
       size_t minimumPollRecords = 0) {
@@ -503,10 +528,12 @@ public:
     // A Dexcom's start comes from the sensor, and its slots are counted from
     // it. A start guessed from mirrored readings must not move it.
     if (starttime > 0 && !(info && info->dexcom)) {
-      if (info && (info->starttime == 0 || starttime < info->starttime)) {
-        info->starttime = starttime;
+      const std::lock_guard<std::recursive_mutex> writing(SensorGlucoseData::pollWriteMutex());
+      const bool temporary = hist[ind]->hasTemporaryStreamOrigin();
+      if (info && (temporary || info->starttime == 0 || starttime <= info->starttime)) {
+        info->setStreamStart(starttime);
       }
-      if (sensorlist()[ind].starttime == 0 || starttime < sensorlist()[ind].starttime) {
+      if (temporary || sensorlist()[ind].starttime == 0 || starttime < sensorlist()[ind].starttime) {
         sensorlist()[ind].starttime = starttime;
       }
     } else if (sensorlist()[ind].starttime == 0) {
@@ -1859,14 +1886,13 @@ public:
         std::string relpath = "mirror/calibration/";
         relpath += serial;
         relpath += ".json";
-        if (!connect->senddata(pass, 0,
-                      reinterpret_cast<const senddata_t *>(json.data()),
-                      static_cast<int>(json.size()), relpath)) {
+        const int pushed = connect->pushMirrorCalibrationProfile(pass, relpath, json);
+        if (!pushed) {
           LOGGER("sendCalibrates: failed sending Kotlin profile for %s\n",
                  serial);
           return 0;
         }
-        did |= 1;
+        did |= pushed;
       }
       // Pull even when this device cannot export a profile for the sensor.
       if (!connect->pullMirrorCalibrationProfile(pass, id))
@@ -2030,18 +2056,32 @@ public:
     int did = 2;
     for (int i = last(); i >= firstsensor; i--) {
       auto &sensor = sensorlist()[i];
-      if (sensor.maxtime() < now)
-        break;
-      if (!sensor.finished) {
-        if (SensorGlucoseData *hist = getSensorData(i)) {
-          alignMirrorRemoteBase(hist, i);
-          if (hist->error())
-            continue;
-          int subdid = (hist->*proc)(pass, connect, ind, i, otheralso);
-          if (!subdid)
-            return 0;
-          did |= subdid;
-        }
+      if (sensor.finished)
+        continue;
+      if (SensorGlucoseData *hist = getSensorData(i)) {
+        // The roster end is only a default (14.5 days while unset): a
+        // direct-stream sensor whose activated lifetime is longer, such as
+        // a 28-day iCan, carries the real end in its own record
+        // (wearduration2, via getmaxtime()). Gating on the roster alone
+        // stopped Clone's live values at day 14.5 while the sensor kept
+        // running on the sending phone. Take the later end, and skip an
+        // expired sensor instead of breaking, so a newer short-lived entry
+        // cannot stop live updates for an older long-lived one. The record
+        // end is taken before getmaxtime()'s rolling custom-calibration
+        // extension (now + 7 days after expiry): that extension keeps an
+        // expired record alive for history backfill, and must not keep it
+        // eligible for live sending indefinitely.
+        const uint32_t effectiveEnd =
+            std::max(sensor.maxtime(), hist->getmaxtime(false));
+        if (effectiveEnd < now)
+          continue;
+        alignMirrorRemoteBase(hist, i);
+        if (hist->error())
+          continue;
+        int subdid = (hist->*proc)(pass, connect, ind, i, otheralso);
+        if (!subdid)
+          return 0;
+        did |= subdid;
       }
     }
     return did;

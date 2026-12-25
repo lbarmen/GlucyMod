@@ -3,6 +3,7 @@ package tk.glucodata.data.journal
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.Keep
+import androidx.room.withTransaction
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -13,9 +14,11 @@ import tk.glucodata.JournalTreatmentUploadBridge
 import tk.glucodata.Log
 import tk.glucodata.Natives
 import tk.glucodata.NightPost
+import tk.glucodata.NightscoutUploadWake
 import tk.glucodata.UiRefreshBus
 import tk.glucodata.data.HistoryDatabase
 import tk.glucodata.drivers.nightscout.NightscoutFollowerRegistry
+import tk.glucodata.ui.util.GlucoseFormatter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -59,7 +62,9 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
         val code: Int,
         val remoteId: String? = null,
         /** What the server said when it refused, so a 403 can name the missing permission. */
-        val message: String = ""
+        val message: String = "",
+        /** A v1 lookup by local identifier can find an older document or another install's. */
+        val confirmedRemoteId: String? = remoteId,
     )
 
     /**
@@ -90,21 +95,15 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
      * refused (a token without api:treatments:update answers 403) the delete had already gone
      * through, and the entry was not stale on Nightscout but gone. So the new document is
      * written first, and only once it has been accepted is the old copy surplus -- and only
-     * when it is a different document. On v3 the re-upload carries the old identifier and is
-     * an update of that document, so there is nothing old left to delete; on v1 the server
-     * answers with the _id it stored under, which is the old one when it upserted.
+     * when it is a different document. On v3 a mutable edit keeps the identifier and updates
+     * the document in place. On v1 the server answers with the _id it stored under.
      */
     internal enum class OldCopyAction { KEEP, DELETE }
 
     /** Whether a v3 write creates a document or changes one the server already holds. */
     internal enum class TreatmentWrite { CREATE, UPDATE }
 
-    /**
-     * What a v3 document is named. The time is part of the name because v3 will not let a
-     * client move a document's date: an entry whose time was corrected is a different
-     * document, and saying so in the identifier is what turns that write into a create the
-     * server accepts, after which the old copy is deleted as any other stale copy is.
-     */
+    /** The date is part of the identifier because Nightscout v3 locks it on creation. */
     internal fun datedIdentifier(entryId: Long, timestampMillis: Long): String =
         ID_PREFIX + entryId.toString(16) + "-" + timestampMillis.toString(16)
 
@@ -118,6 +117,10 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
 
     internal fun oldCopyAction(oldRemoteId: String?, acceptedRemoteId: String?): OldCopyAction =
         if (oldRemoteId == null || oldRemoteId == acceptedRemoteId) OldCopyAction.KEEP else OldCopyAction.DELETE
+
+    private fun JournalEntryEntity.isSameEntryAs(other: JournalEntryEntity): Boolean =
+        if (recoveryId != null && other.recoveryId != null) recoveryId == other.recoveryId
+        else createdAt == other.createdAt
 
     /**
      * Holds off a re-attempt of an entry that just failed. The uploader is woken by every
@@ -266,12 +269,8 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
     internal fun endpointPath(endpoint: String): String =
         runCatching { URL(endpoint).path }.getOrNull()?.takeIf { it.isNotBlank() } ?: endpoint
 
-    // Mirrors writetreatment(V3) acceptance: 200/201 always; 409 only on V3 (POST conflict).
-    private fun isUploadOk(code: Int, useV3: Boolean): Boolean {
-        if (code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_CREATED) return true
-        if (useV3 && code == HttpURLConnection.HTTP_CONFLICT) return true
-        return false
-    }
+    internal fun isUploadOk(code: Int): Boolean =
+        code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_CREATED
 
     /**
      * One pass at a time, whichever side asked. Two at once would both read the same pending
@@ -283,7 +282,9 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
     override fun uploadAll(useV3: Boolean): Boolean = runBlocking {
         try {
             passLock.withLock {
-                uploadInternal(useV3, Natives.getpostTreatments(), getReceiveTreatments())
+                // Both switches are journal options, hidden while the journal is off.
+                val journal = tk.glucodata.JournalEnabled.isOn(Applic.app)
+                uploadInternal(useV3, journal && Natives.getpostTreatments(), journal && getReceiveTreatments())
             }
         } catch (th: Throwable) {
             Log.e(LOG_ID, "uploadAll failed: ${Log.stackline(th)}")
@@ -317,6 +318,7 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
 
     private suspend fun sendAsFollowerLocked() {
         if (!tk.glucodata.NightscoutUploadWake.followerSendsTreatments()) return
+        if (!tk.glucodata.JournalEnabled.isOn(Applic.app)) return
         val config = NightscoutFollowerRegistry.loadConfig(Applic.app)
         // The v3 write path authenticates with the uploader's URL and secret. The settings
         // screen keeps them the same as the follower's; if something else changed one, do not
@@ -327,7 +329,7 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
             return
         }
         NightscoutJournalFollowerImporter.followerSendLock.withLock {
-            uploadInternal(config.useV3, sendEnabled = true, receiveEnabled = false)
+            uploadInternal(config.useV3, sendEnabled = true, receiveEnabled = false, followedSensorId = config.sensorId)
         }
     }
 
@@ -370,25 +372,37 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
         return uploader.isNotEmpty() && uploader == key(followedUrl)
     }
 
-    private suspend fun uploadInternal(useV3: Boolean, sendEnabled: Boolean, receiveEnabled: Boolean): Boolean {
+    private suspend fun uploadInternal(
+        useV3: Boolean,
+        sendEnabled: Boolean,
+        receiveEnabled: Boolean,
+        followedSensorId: String? = null,
+    ): Boolean {
         val sendLongInsulin = getSendLongInsulin()
         if (!sendEnabled && !receiveEnabled) return true
+        val useMmol = GlucoseFormatter.isMmolApp()
         val baseUrl = Natives.getnightuploadurl()?.takeIf { it.isNotBlank() } ?: return true
         val secretHashed = if (useV3) null else hashedSecret(Natives.getnightuploadsecret())
         val rawSecret = Natives.getnightuploadsecret().orEmpty()
-        val dao = HistoryDatabase.getInstance(Applic.app).journalDao()
+        val database = HistoryDatabase.getInstance(Applic.app)
+        val dao = database.journalDao()
         val presetCache = HashMap<Long, JournalInsulinPresetEntity?>()
         val foodCache = HashMap<Long, JournalFoodEntity?>()
         var uploadOk = true
         var acceptedDocument = false
         var deleteFailureCode: Int? = null
         var uploadFailureCode: Int? = null
+        var followUpNeeded = false
 
         // Deletes and creates are independent, so a refused delete must not cost us the
         // pending entries: it used to break out of the whole run and, since the tombstone
         // was never cleared, wedge every later cycle at the same document (issue #191).
         if (sendEnabled) {
             for (tomb in dao.getPendingNightscoutDeletes()) {
+                // An edit can restore the identifier of a copy whose deletion was queued.
+                if (dao.clearReusedNightscoutDelete(tomb.entryId, tomb.nsRemoteId) > 0) {
+                    continue
+                }
                 val deleteRemoteId = resolveDeleteRemoteId(baseUrl, rawSecret, tomb.nsRemoteId, useV3)
                 val deleteUrl = treatmentDeleteUrl(baseUrl, deleteRemoteId, useV3)
                 val code = NightPost.deleteUrlCode(deleteUrl, secretHashed)
@@ -425,14 +439,18 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
         val sinceMillis = System.currentTimeMillis() - LOOKBACK_MILLIS
         if (sendEnabled) {
             val pending = dao.getEntriesNeedingNightscoutUpload(sinceMillis)
-            for (entry in pending) {
+            for (candidate in pending) {
+                val entry = dao.getEntryById(candidate.id) ?: continue
+                if (!entry.isSameEntryAs(candidate) || entry.timestamp < sinceMillis ||
+                    entry.nsUploadedAt?.let { it >= entry.updatedAt } == true
+                ) continue
                 if (!isSendableType(entry.entryType)) continue
                 if (isExternalMirrorSource(entry.source)) continue
 
                 val preset = entry.insulinPresetId?.let { id ->
                     presetCache.getOrPut(id) { dao.getInsulinPresetById(id) }
                 }
-                if (!shouldUploadTreatment(entry.entryType, preset, sendLongInsulin)) continue
+                if (!shouldUploadTreatment(entry.entryType, preset, sendLongInsulin, entry.insulinCurveProfileId)) continue
 
                 if (sendBackoff.shouldHold(entry.id, System.currentTimeMillis())) {
                     // Same entry, same refusal a moment ago: reported then, not again now.
@@ -440,44 +458,34 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
                     break
                 }
 
-                val localIdentifier = ID_PREFIX + entry.id.toString(16)
-                val remoteId = if (useV3) {
-                    datedIdentifier(entry.id, entry.timestamp)
-                } else {
-                    localIdentifier
-                }
-                // A re-upload writes first; the old copy is dealt with after the server has
-                // accepted the new document (see oldCopyAction). It used to be deleted here,
-                // before the POST, and a refused POST then left the entry gone from Nightscout.
-
                 val food = entry.foodId?.let { id ->
                     foodCache.getOrPut(id) { dao.getFoodById(id) }
                 }
-                val json = JournalTreatmentTransfer.buildTreatmentJson(
+                val json = JournalTreatmentTransfer.buildNightscoutTreatmentJson(
                     entry = entry,
-                    remoteId = remoteId,
                     preset = preset,
                     food = food,
-                    useV3 = useV3,
-                    includeRemoteId = useV3
-                )
-                    ?: continue
+                    useMmol = useMmol
+                ) ?: continue
+                val localIdentifier = ID_PREFIX + entry.id.toString(16)
+                val remoteId = when {
+                    !useV3 -> localIdentifier
+                    entry.entryType == JournalEntryType.INSULIN.storageValue -> NightscoutInsulinIdentity.forUpload(
+                        datedIdentifier(entry.id, entry.timestamp),
+                        entry.nsRemoteId,
+                        json.optBoolean("isBasalInsulin")
+                    )
+                    else -> datedIdentifier(entry.id, entry.timestamp)
+                }
                 val result = if (useV3) {
-                    // A partial update belongs at the concrete document endpoint. Collection
-                    // POST is only for a create and requires date, while PATCH deliberately
-                    // omits the immutable time and identity fields.
                     val write = treatmentWrite(tk.glucodata.mod.nightscout.ModTreatmentRepair.remoteIdOnServer(entry), remoteId) // MOD-HOOK:ns-retry-gone
-                    if (write == TreatmentWrite.UPDATE) {
-                        JournalTreatmentTransfer.stripImmutableForUpdate(json)
-                    }
-                    uploadViaNightPost(baseUrl, json, secretHashed, useV3, remoteId, write)
+                    uploadV3Treatment(baseUrl, json, secretHashed, remoteId, write)
                 } else {
-                    json.remove("_id")
                     json.put("identifier", localIdentifier)
                     postV1Treatment(baseUrl, rawSecret, json, localIdentifier, entry.timestamp, entry.nsRemoteId)
                 }
                 val now = System.currentTimeMillis()
-                if (!isUploadOk(result.code, useV3)) {
+                if (!isUploadOk(result.code)) {
                     Log.e(LOG_ID, "upload failed entry id=${entry.id} code=${failureText(result.code, result.message)}")
                     if (tk.glucodata.mod.nightscout.ModTreatmentRepair.holdAfterFailure(entry, remoteId, useV3, result.code)) // MOD-HOOK:ns-retry-hold
                         sendBackoff.recordFailure(entry.id, now)
@@ -487,9 +495,41 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
                 }
                 sendBackoff.reset()
                 val acceptedRemoteId = result.remoteId ?: remoteId
-                dao.markEntryUploadedToNightscout(entry.id, acceptedRemoteId, now)
                 acceptedDocument = true
-                if (oldCopyAction(entry.nsRemoteId, acceptedRemoteId) == OldCopyAction.DELETE) {
+                val canCleanOldCopy = database.withTransaction {
+                    val current = dao.getEntryById(entry.id)
+                    if (current == null || !current.isSameEntryAs(entry)) {
+                        val documentId = result.confirmedRemoteId
+                        if (documentId == null) {
+                            Log.w(LOG_ID, "entry id=${entry.id} deleted during upload with no confirmed remote ID")
+                        } else {
+                            val tombstone = JournalPendingDeleteEntity(entry.id, documentId, now)
+                            if (dao.enqueuePendingNightscoutDeleteIfAbsent(tombstone) == -1L) {
+                                Log.w(LOG_ID, "entry id=${entry.id} already has a queued Nightscout delete")
+                            }
+                            followUpNeeded = true
+                        }
+                        return@withTransaction false
+                    }
+                    // Two edits can share updatedAt. Compare the row apart from sync metadata.
+                    val unchanged = entry.copy(
+                        nsUploadedAt = current.nsUploadedAt,
+                        nsRemoteId = current.nsRemoteId,
+                        lvUploadedAt = current.lvUploadedAt,
+                    ) == current
+                    val uploadedAt = if (unchanged) now else minOf(entry.updatedAt, current.updatedAt - 1)
+                    val storedId = if (unchanged) acceptedRemoteId else result.confirmedRemoteId ?: current.nsRemoteId
+                    dao.markEntryUploadedToNightscout(entry.id, storedId, uploadedAt)
+                    if (!unchanged) {
+                        followUpNeeded = true
+                        if (!useV3 && result.confirmedRemoteId == null) {
+                            val sensorId = followedSensorId ?: NightscoutFollowerRegistry.deriveSensorId(baseUrl)
+                            NightscoutJournalFollowerImporter.rememberV1UploadEcho(sensorId, json)
+                        }
+                    }
+                    unchanged || result.confirmedRemoteId != null
+                }
+                if (canCleanOldCopy && oldCopyAction(entry.nsRemoteId, acceptedRemoteId) == OldCopyAction.DELETE) {
                     val oldRemoteId = entry.nsRemoteId!!
                     if (!NightPost.deleteUrl(treatmentDeleteUrl(baseUrl, oldRemoteId, useV3), secretHashed)) {
                         // The new document is on the server; the stale one is a duplicate, not a
@@ -499,13 +539,20 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
                             "old copy of entry id=${entry.id} remoteId=$oldRemoteId not deleted: " +
                                 serverMessage(NightPost.getLastPrimaryResponseBody()) + "; queued"
                         )
-                        dao.enqueuePendingNightscoutDelete(
-                            JournalPendingDeleteEntity(entryId = entry.id, nsRemoteId = oldRemoteId, deletedAt = now)
-                        )
+                        val tombstone = JournalPendingDeleteEntity(entry.id, oldRemoteId, now)
+                        database.withTransaction {
+                            // A concurrent local deletion may already have queued the new copy.
+                            if (dao.getEntryById(entry.id)?.isSameEntryAs(entry) == true) {
+                                dao.enqueuePendingNightscoutDelete(tombstone)
+                            } else {
+                                dao.enqueuePendingNightscoutDeleteIfAbsent(tombstone)
+                            }
+                        }
                     }
                 }
             }
         }
+        if (followUpNeeded) NightscoutUploadWake.afterJournalChange()
 
         if (sendEnabled) {
             recordSendStatus(uploadFailureCode, deleteFailureCode, acceptedDocument)
@@ -554,15 +601,13 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
     internal fun shouldUploadTreatment(
         entryType: String,
         preset: JournalInsulinPresetEntity?,
-        sendLongInsulin: Boolean
+        sendLongInsulin: Boolean,
+        recordedProfile: String? = null
     ): Boolean {
         if (sendLongInsulin || JournalEntryType.fromStorage(entryType) != JournalEntryType.INSULIN) {
             return true
         }
-        // Basal presets deliberately do not count toward IOB. Unknown/deleted
-        // presets remain sendable so this preference never silently drops an
-        // insulin entry whose classification cannot be recovered.
-        return preset?.countsTowardIob != false
+        return !JournalTreatmentTransfer.isNightscoutBasalInjection(recordedProfile, preset)
     }
 
     internal fun isExternalMirrorSource(source: String): Boolean {
@@ -618,22 +663,38 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
             "/api/v1/treatments/$remoteId"
         }
 
-    private fun uploadViaNightPost(
+    private fun uploadV3Treatment(
         baseUrl: String,
         json: JSONObject,
         secretHashed: String?,
-        useV3: Boolean,
         remoteId: String,
-        write: TreatmentWrite = TreatmentWrite.CREATE
+        write: TreatmentWrite
     ): UploadResult {
-        val payload = json.toString().toByteArray(Charsets.UTF_8)
-        val code = if (useV3 && write == TreatmentWrite.UPDATE) {
-            NightPost.uploadPatch(treatmentWriteUrl(baseUrl, remoteId, write), payload, secretHashed)
-        } else {
-            NightPost.upload(treatmentWriteUrl(baseUrl, remoteId, write), payload, secretHashed, false)
+        val code = writeV3Treatment(json, remoteId, write) { operation, body ->
+            val url = treatmentWriteUrl(baseUrl, remoteId, operation)
+            val payload = body.toString().toByteArray(Charsets.UTF_8)
+            when (operation) {
+                TreatmentWrite.CREATE -> NightPost.upload(url, payload, secretHashed, false)
+                TreatmentWrite.UPDATE -> NightPost.uploadPatch(url, payload, secretHashed)
+            }
         }
-        val message = if (isUploadOk(code, useV3)) "" else serverMessage(NightPost.getLastPrimaryResponseBody())
+        val message = if (isUploadOk(code)) "" else serverMessage(NightPost.getLastPrimaryResponseBody())
         return UploadResult(code = code, remoteId = remoteId, message = message)
+    }
+
+    internal fun writeV3Treatment(
+        json: JSONObject,
+        remoteId: String,
+        write: TreatmentWrite,
+        send: (TreatmentWrite, JSONObject) -> Int
+    ): Int {
+        if (write == TreatmentWrite.CREATE) {
+            val code = send(write, json.put("_id", remoteId).put("identifier", remoteId))
+            if (code != HttpURLConnection.HTTP_CONFLICT) return code
+            // The identifier can belong to a surviving copy after a failed delete.
+            // A conflict alone gives no confirmation that this edit was saved.
+        }
+        return send(TreatmentWrite.UPDATE, JournalTreatmentTransfer.stripImmutableForUpdate(json))
     }
 
     internal fun treatmentWriteUrl(baseUrl: String, remoteId: String, write: TreatmentWrite): String =
@@ -673,7 +734,8 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
                 ?.bufferedReader()
                 ?.use { it.readText() }
                 .orEmpty()
-            val responseId = extractCreatedRemoteId(body)
+            val createdId = extractCreatedRemoteId(body)
+            val responseId = createdId
                 ?: if (code in 200..299) findRemoteIdByIdentifier(baseUrl, secret, localIdentifier, timestamp, previousRemoteId) else null
             if (code !in 200..299) {
                 Log.e(LOG_ID, "postV1Treatment ResponseCode=$code\n${body.take(512)}")
@@ -683,7 +745,7 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
             } else {
                 Log.i(LOG_ID, "postV1Treatment ResponseCode=$code remoteId=$responseId")
             }
-            return UploadResult(code = code, remoteId = responseId ?: localIdentifier)
+            return UploadResult(code = code, remoteId = responseId ?: localIdentifier, confirmedRemoteId = createdId)
         } catch (th: Throwable) {
             Log.e(LOG_ID, "postV1Treatment failure:\n${Log.stackline(th)}")
             return UploadResult(-1)

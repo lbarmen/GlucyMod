@@ -1,6 +1,9 @@
 package tk.glucodata
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlin.math.abs
 
 /**
@@ -21,6 +24,7 @@ object SensorVisuals {
      * peers are identifiable, still far from the raw palette color.
      */
     const val PEER_TEXT_BLEND = 0.45f
+    const val UNAVAILABLE_AGE_ALPHA = 0.76f
 
     /**
      * Blend fraction of the identity colour mixed into the theme grey of a
@@ -36,6 +40,8 @@ object SensorVisuals {
 
     @Volatile
     private var cachedOverrides: Map<String, Int>? = null
+    private val _colorRevision = MutableStateFlow(0L)
+    val colorRevision = _colorRevision.asStateFlow()
 
     private val palette = intArrayOf(
         0xFF6750A4.toInt(), // Primary purple
@@ -126,6 +132,7 @@ object SensorVisuals {
                 .apply()
         }
         cachedOverrides = updated
+        _colorRevision.update { it + 1 }
         // The watch paints peer traces in these colours too.
         if (!Applic.isWearable) runCatching { WearPrefsSync.push() }
     }
@@ -134,6 +141,7 @@ object SensorVisuals {
     @JvmStatic
     fun invalidateOverrides() {
         cachedOverrides = null
+        _colorRevision.update { it + 1 }
     }
 
     private fun normalizedSensorId(sensorId: String?): String? =
@@ -183,6 +191,18 @@ object SensorVisuals {
         return selectedColors.entries.firstOrNull { (selected, _) ->
             SensorIdentity.matches(selected, normalized)
         }?.value ?: colorArgb(normalized)
+    }
+
+    /** Keep single-sensor and unknown readings neutral. Reuse the selected palette,
+     * including collision handling, so the value follows its sensor after a swap. */
+    @JvmStatic
+    fun primaryValueColor(base: Int, sensorId: String?, selectedSensorIds: List<String?>): Int {
+        if (sensorId.isNullOrBlank() || selectedSensorIds.size < 2) return base
+        val colors = distinctColorArgbMap(selectedSensorIds)
+        if (colors.size < 2) return base
+        val identityColor = colors.entries.firstOrNull { SensorIdentity.matches(it.key, sensorId) }?.value
+            ?: return base
+        return blendArgb(base, identityColor, PRIMARY_TEXT_BLEND)
     }
 
     /**

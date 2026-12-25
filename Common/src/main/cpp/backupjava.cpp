@@ -1,3 +1,4 @@
+#include "net/clarity/clarity.hpp"
 /*      This file is part of Juggluco, an Android app to receive and display */
 /*      glucose values from Freestyle Libre 2 and 3 sensors. */
 /*                                                                                   */
@@ -231,12 +232,9 @@ extern "C" JNIEXPORT jstring JNICALL fromjava(getbackuphostport)(JNIEnv *envin,
 extern "C" JNIEXPORT jboolean JNICALL fromjava(isWearOS)(JNIEnv *envin,
                                                          jclass cl, jint pos) {
   if (!backup || pos < 0 || pos >= backup->gethostnr()) {
-    LOGGER("isWearos(%d)=false\n", pos);
     return false;
   }
-  auto ret = backup->getupdatedata()->allhosts[pos].wearos;
-  LOGGER("isWearos(%d)=%d\n", pos, ret);
-  return ret;
+  return backup->getupdatedata()->allhosts[pos].wearos;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -478,6 +476,7 @@ extern "C" JNIEXPORT void JNICALL fromjava(networkpresent)(JNIEnv *env,
   wakeuploader();
 #if !defined(WEAROS) && !defined(TESTMENU)
   wakeaftermin(0);
+  wakeclarity();
 #endif
   LOGAR("end networkpresend");
 }

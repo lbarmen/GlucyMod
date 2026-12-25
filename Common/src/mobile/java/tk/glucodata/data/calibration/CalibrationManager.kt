@@ -16,6 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import tk.glucodata.Applic
 import tk.glucodata.Natives
+import tk.glucodata.R
 import tk.glucodata.SensorIdentity
 import tk.glucodata.UiRefreshBus
 import tk.glucodata.WearSync2
@@ -48,11 +49,13 @@ object CalibrationManager {
         (tk.glucodata.chart.MainSensorOwnership.DEFAULT_SEAL_GRACE_MS / 3_600_000L).toInt()
     private const val KEY_VISUAL_CONTINUITY = "calibration_visual_continuity"
     private const val KEY_CALIBRATE_FROM_JOURNAL = "calibration_from_journal_bg"
+    private const val KEY_AUTO_METER_CALIBRATION = "calibration_auto_meter_stable"
     private const val KEY_JOURNAL_DISMISSED_TIMESTAMPS = "calibration_journal_dismissed_timestamps"
     private const val KEY_KEEP_DISABLED_HISTORY = "calibration_keep_disabled_history"
     private const val KEY_WEIGHT_MODE = "calibration_weight_mode"
     private const val KEY_PROFILE_REVISION_PREFIX = "calibration_profile_revision_"
     private const val KEY_POINT_ADDED_AT_PREFIX = "calibration_point_added_at_"
+    private const val KEY_HISTORICAL_COPY_ARRIVALS_PREFIX = "historical_calibration_copy_arrivals_"
     private const val KEY_POINT_SWITCHES_PREFIX = "calibration_point_switches_"
     private val calibrationLoadOrder = CalibrationLoadOrder()
     private const val HOUR_MS = 3_600_000.0
@@ -61,35 +64,45 @@ object CalibrationManager {
     private const val LEGACY_SENSOR_RESOLUTION_WINDOW_MS = 15L * 60L * 1000L
     private const val MAX_MANAGED_CALIBRATION_ANCHORS = 12
 
+    /**
+     * [storageValue] is what preferences and export packages hold, and [logName] what the log
+     * says; neither is translated. The UI shows [titleRes] and [descriptionRes].
+     */
     enum class CalibrationAlgorithm(
         val storageValue: String,
-        val title: String,
-        val description: String
+        val logName: String,
+        @androidx.annotation.StringRes val titleRes: Int,
+        @androidx.annotation.StringRes val descriptionRes: Int,
     ) {
         SANE_WEIGHTED_OLS(
             storageValue = "sane_weighted_ols",
-            title = "Sane Weighted OLS",
-            description = "Recency-weighted linear fit with slope guardrails"
+            logName = "Sane Weighted OLS",
+            titleRes = R.string.calibration_algorithm_sane_weighted_ols_title,
+            descriptionRes = R.string.calibration_algorithm_sane_weighted_ols_desc,
         ),
         XDRIP_MEDIAN_SLOPE(
             storageValue = "xdrip_median_slope",
-            title = "xDrip Median Slope",
-            description = "Median pair-slope fit (Theil-Sen style), robust to outliers"
+            logName = "xDrip Median Slope",
+            titleRes = R.string.calibration_algorithm_xdrip_median_slope_title,
+            descriptionRes = R.string.calibration_algorithm_xdrip_median_slope_desc,
         ),
         TIME_WEIGHTED_ROBUST_REGRESSION(
             storageValue = "time_weighted_robust_regression",
-            title = "Time-Weighted Robust Regression",
-            description = "Huber-style weighted regression with temporal decay"
+            logName = "Time-Weighted Robust Regression",
+            titleRes = R.string.calibration_algorithm_time_weighted_robust_title,
+            descriptionRes = R.string.calibration_algorithm_time_weighted_robust_desc,
         ),
         ELASTIC_TIME_WEIGHTED_INTERPOLATION(
             storageValue = "elastic_time_weighted_interpolation",
-            title = "Elastic Time-Weighted Point Interpolation",
-            description = "Local anchor interpolation blended with global trend"
+            logName = "Elastic Time-Weighted Point Interpolation",
+            titleRes = R.string.calibration_algorithm_elastic_interpolation_title,
+            descriptionRes = R.string.calibration_algorithm_elastic_interpolation_desc,
         ),
         ADAPTIVE_ENSEMBLE(
             storageValue = "adaptive_ensemble",
-            title = "Adaptive Ensemble (Recommended)",
-            description = "Blends robust, elastic and median-slope predictions"
+            logName = "Adaptive Ensemble (Recommended)",
+            titleRes = R.string.calibration_algorithm_adaptive_ensemble_title,
+            descriptionRes = R.string.calibration_algorithm_adaptive_ensemble_desc,
         );
 
         companion object {
@@ -167,6 +180,7 @@ object CalibrationManager {
         val revision: Long,
         val tuning: CalibrationTuning,
         val applyToPast: Boolean,
+        val historyGraceMs: Long?,
     )
 
     private data class IntegratedContextCacheKey(
@@ -242,6 +256,9 @@ object CalibrationManager {
     private val _calibrateFromJournal = MutableStateFlow(false)
     val calibrateFromJournal: StateFlow<Boolean> = _calibrateFromJournal
 
+    private val _autoMeterCalibration = MutableStateFlow(false)
+    val autoMeterCalibration: StateFlow<Boolean> = _autoMeterCalibration
+
     private val _weightMode = MutableStateFlow(CalibrationWeightMode.FRESH)
     val weightMode: StateFlow<CalibrationWeightMode> = _weightMode
 
@@ -265,6 +282,13 @@ object CalibrationManager {
     private var calibrationRevision = 0L
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision
+    // A changed calibration can reach live consumers immediately. Presentation
+    // needs both the new calibration and the matching display record cleanup.
+    private val _presentationRevision = MutableStateFlow<Long?>(0L)
+    internal val presentationRevision: StateFlow<Long?> = _presentationRevision
+
+    internal fun canPresent(revision: Long): Boolean =
+        revision == _presentationRevision.value && revision == _revision.value
     // Includes aliases and different connections: no receiver may compare against
     // a revision whose replacement is still being published by another receiver.
     private val mirrorProfileLock = Any()
@@ -305,7 +329,11 @@ object CalibrationManager {
             .takeIf { it in DISPLAY_SEAL_GRACE_HOURS_CHOICES }
             ?: DEFAULT_DISPLAY_SEAL_GRACE_HOURS
         _visualContinuity.value = prefs.getBoolean(KEY_VISUAL_CONTINUITY, true)
-        _calibrateFromJournal.value = prefs.getBoolean(KEY_CALIBRATE_FROM_JOURNAL, false)
+        _autoMeterCalibration.value = prefs.getBoolean(KEY_AUTO_METER_CALIBRATION, false)
+        // The two journal modes are exclusive (see setAutoMeterCalibration); if an
+        // older build or an import left both on, the narrower guarded mode wins.
+        _calibrateFromJournal.value = !_autoMeterCalibration.value &&
+            prefs.getBoolean(KEY_CALIBRATE_FROM_JOURNAL, false)
         _weightMode.value = CalibrationWeightMode.fromStorage(
             prefs.getString(KEY_WEIGHT_MODE, CalibrationWeightMode.FRESH.storageValue)
         )
@@ -380,6 +408,9 @@ object CalibrationManager {
     private fun dropComputations() {
         calibrationRevision++
         _revision.value = calibrationRevision
+        synchronized(boundaryLock) {
+            if (_presentationRevision.value != null) _presentationRevision.value = calibrationRevision
+        }
         synchronized(calibrationCache) {
             calibrationCache.clear()
         }
@@ -553,10 +584,12 @@ object CalibrationManager {
 
     private fun readSensorIdSet(key: String): Set<String> {
         if (!::prefs.isInitialized) return emptySet()
+        // The stored ID also keys the preview cutoff. A driver can learn a
+        // different canonical ID later. Resolve aliases when matching the
+        // switch and keep the original key for both lookup and removal.
         return prefs.getStringSet(key, emptySet())
             .orEmpty()
-            .mapNotNull { normalizeSensorId(it).takeIf(String::isNotBlank) }
-            .toSet()
+            .filterTo(linkedSetOf()) { it.isNotBlank() }
     }
 
     private fun updateDisabledSensorSet(
@@ -568,13 +601,35 @@ object CalibrationManager {
             disabledSensorIds = current,
             sensorId = sensorId,
             disabled = disabled,
-            matches = SensorIdentity::matches
+            matches = SensorIdentity::sharesCalibrations
         )
     }
 
-    private fun persistDisabledSensorSet(isRawMode: Boolean, sensorIds: Set<String>) {
-        val key = if (isRawMode) KEY_DISABLED_RAW_SENSOR_IDS else KEY_DISABLED_AUTO_SENSOR_IDS
-        prefs.edit().putStringSet(key, sensorIds.toSet()).apply()
+    private fun disabledSetKey(raw: Boolean) =
+        if (raw) KEY_DISABLED_RAW_SENSOR_IDS else KEY_DISABLED_AUTO_SENSOR_IDS
+
+    private fun previewEndKey(raw: Boolean, sensor: String) = "${disabledSetKey(raw)}_preview_end_$sensor"
+
+    /**
+     * Disabling calibration can reveal previously unseen history. For minutes
+     * already past grace when the switch moved, keep that comparison reversible.
+     * A lane disabled before we tracked the switch has no known boundary and
+     * keeps its usual behaviour.
+     */
+    internal fun disabledHistoryPreview(raw: Boolean, sensor: String): LongRange {
+        val end = synchronized(boundaryLock) {
+            val disabled = if (raw) _disabledRawSensorIds.value else _disabledAutoSensorIds.value
+            val owner = disabled.firstOrNull { SensorIdentity.sharesCalibrations(it, sensor) }
+                ?: return LongRange.EMPTY
+            prefs.getLong(previewEndKey(raw, owner), 0L)
+        }
+        if (end <= 0L) return LongRange.EMPTY
+        // A temporary load failure cannot establish that the lane has no points.
+        if (!ensureCalibrationStateLoaded()) return 0L..end
+        val first = getHistoryAwarePointsForSensor(raw, sensor).minOfOrNull { it.timestamp }
+            ?: return LongRange.EMPTY
+        val start = if (_applyToPast.value) 0L else first - PAST_BLEND_WINDOW_MS
+        return tk.glucodata.data.ReadingDisplay.minuteOf(start)..end
     }
 
     private fun migrateLegacyEnablementIfPossible() {
@@ -590,7 +645,7 @@ object CalibrationManager {
                 raw = _disabledRawSensorIds.value,
                 auto = _disabledAutoSensorIds.value
             ),
-            matches = SensorIdentity::matches
+            matches = SensorIdentity::sharesCalibrations
         )
         val rawDisabled = migrated.raw
         val autoDisabled = migrated.auto
@@ -686,7 +741,7 @@ object CalibrationManager {
         val calibrationSensor = normalizeSensorId(calibrationSensorId)
         val targetSensor = normalizeSensorId(sensorId)
         if (calibrationSensor.isBlank() || targetSensor.isBlank()) return false
-        return SensorIdentity.matches(calibrationSensor, targetSensor)
+        return SensorIdentity.sharesCalibrations(calibrationSensor, targetSensor)
     }
 
     fun isLegacyUnresolvedCalibration(calibration: CalibrationEntity): Boolean {
@@ -840,25 +895,48 @@ object CalibrationManager {
         return getValidPoints(isRawMode = isRawMode, sensorId = sensorId)
     }
 
-    private fun getHistoryAwarePointsForSensor(isRawMode: Boolean, sensorId: String): List<CalPoint> {
-        if (!_lockPastHistory.value || !_keepDisabledHistory.value) {
+    private fun getHistoryAwarePointsForSensor(
+        isRawMode: Boolean, sensorId: String, includeArrival: Boolean = false,
+    ): List<CalPoint> {
+        val includeDisabled = _lockPastHistory.value && _keepDisabledHistory.value
+        if (!includeArrival && !includeDisabled) {
             return getValidPoints(isRawMode = isRawMode, sensorId = sensorId)
         }
 
         ensureCalibrationStateLoaded()
         val normalizedSensorId = normalizeSensorId(sensorId)
-        return _calibrations.value
-            .asSequence()
+        val copiesByEffect = HashMap<String, List<Long>>()
+        val copiesSeen = HashMap<String, Int>()
+        val matchingPoints = _calibrations.value.asSequence()
             .filter { matchesMode(it, isRawMode) && sensorMatches(it.sensorId, normalizedSensorId) }
-            .map { p ->
+        // Identical effects share a timestamp. Visit the oldest inserted copy first;
+        // Room does not guarantee tie order when loading rows by timestamp alone.
+        val points = if (includeArrival) {
+            matchingPoints.sortedWith(compareByDescending<CalibrationEntity> { it.timestamp }.thenBy { it.id })
+        } else matchingPoints
+        return points
+            .mapNotNull { p ->
+                val arrivedAt = if (includeArrival) {
+                    val key = historicalCopyArrivalsKey(p)
+                    val arrivals = copiesByEffect.getOrPut(key) {
+                        CalibrationPointSwitches.parse(prefs.getString(key, null))
+                    }
+                    val index = copiesSeen.getOrDefault(key, 0)
+                    copiesSeen[key] = index + 1
+                    arrivals.getOrNull(index) ?: prefs.getLong(pointAddedAtKey(p), 0L)
+                } else 0L
+                // Disabled copies still own their occurrence slot, even when excluded
+                // from this fit. Skipping one earlier would backdate the next copy.
+                if (!includeDisabled && !p.isEnabled) return@mapNotNull null
                 CalPoint(
                     x = (if (isRawMode) p.sensorValueRaw else p.sensorValue).toDouble(),
                     y = p.userValue.toDouble(),
                     timestamp = p.timestamp,
-                    isEnabled = p.isEnabled
+                    isEnabled = p.isEnabled,
+                    arrivedAtMs = arrivedAt,
                 )
             }
-            .filter { it.x.isFinite() && it.x > 0.0 && it.y.isFinite() && it.y > 0.0 }
+            .filter { !includeDisabled || (it.x.isFinite() && it.x > 0.0 && it.y.isFinite() && it.y > 0.0) }
             .toList()
     }
     
@@ -871,16 +949,24 @@ object CalibrationManager {
             return
         }
         migrateLegacyEnablementIfPossible()
-        val current = if (isRawMode) _disabledRawSensorIds.value else _disabledAutoSensorIds.value
-        val updated = updateDisabledSensorSet(current, sensorId, disabled = !enabled)
-        if (updated == current) return
-        if (isRawMode) {
-            _disabledRawSensorIds.value = updated
-        } else {
-            _disabledAutoSensorIds.value = updated
+        synchronized(boundaryLock) {
+            val disabled = if (isRawMode) _disabledRawSensorIds else _disabledAutoSensorIds
+            val current = disabled.value
+            val updated = updateDisabledSensorSet(current, sensorId, disabled = !enabled)
+            if (updated == current) return
+            // Persist the boundary with the switch. Reopening the app or using
+            // another alias must not turn a comparison into a permanent lock.
+            val edit = prefs.edit().putStringSet(disabledSetKey(isRawMode), updated)
+            for (removed in current - updated) edit.remove(previewEndKey(isRawMode, removed))
+            if (!enabled) {
+                edit.putLong(previewEndKey(isRawMode, sensorId), System.currentTimeMillis() - displaySealGraceMs())
+            }
+            edit.apply()
+            disabled.value = updated
+            dropComputations()
         }
-        persistDisabledSensorSet(isRawMode, updated)
-        invalidateComputationCache("setEnabledForMode(${if (isRawMode) "raw" else "auto"})")
+        announceRevision("setEnabledForMode(${if (isRawMode) "raw" else "auto"})")
+        tk.glucodata.data.HistoryRepository.refreshEditableCalibration(sensorId, isRawMode)
         deferGlucoseAlertsUntilNextReading()
         requestUiRefreshAfterCalibrationChange()
         requestMirrorCalibrationSync(sensorId)
@@ -903,7 +989,7 @@ object CalibrationManager {
         return SensorCalibrationEnablementPolicy.isEnabled(
             disabledSensorIds = disabled,
             sensorId = sensorId,
-            matches = SensorIdentity::matches
+            matches = SensorIdentity::sharesCalibrations
         )
     }
 
@@ -931,6 +1017,7 @@ object CalibrationManager {
         }
         runCatching { Natives.setCalibratePast(enabled) }
         invalidateComputationCache("setApplyToPast")
+        tk.glucodata.data.HistoryRepository.refreshEditableCalibration()
         requestUiRefreshAfterCalibrationChange()
         requestMirrorCalibrationSyncForCurrentOrKnownSensors()
         Log.i(TAG, "Apply calibration to past: $enabled")
@@ -948,6 +1035,7 @@ object CalibrationManager {
             prefs.edit().putBoolean(KEY_LOCK_PAST_HISTORY, enabled).apply()
         }
         invalidateComputationCache("setLockPastHistory")
+        tk.glucodata.data.HistoryRepository.refreshEditableCalibration()
         requestUiRefreshAfterCalibrationChange()
         requestMirrorCalibrationSyncForCurrentOrKnownSensors()
         Log.i(TAG, "Lock past history calibration rewrite: $enabled")
@@ -965,6 +1053,7 @@ object CalibrationManager {
             prefs.edit().putBoolean(KEY_KEEP_DISABLED_HISTORY, enabled).apply()
         }
         invalidateComputationCache("setKeepDisabledHistory")
+        tk.glucodata.data.HistoryRepository.refreshEditableCalibration()
         requestUiRefreshAfterCalibrationChange()
         requestMirrorCalibrationSyncForCurrentOrKnownSensors()
         Log.i(TAG, "Keep disabled calibrations for locked history: $enabled")
@@ -997,7 +1086,12 @@ object CalibrationManager {
         if (::prefs.isInitialized) {
             prefs.edit().putBoolean(KEY_FREEZE_DISPLAYED_VALUES, enabled).apply()
         }
-        requestUiRefreshAfterCalibrationChange()
+        UiRefreshBus.requestDataRefresh()
+        UiRefreshBus.requestStatusRefresh()
+        // Turning freeze off clears all seals on the watch from a single tail chunk; turning it
+        // on needs the full horizon so existing sealed minutes mirror over.
+        val fromSec = if (enabled) 0L else (System.currentTimeMillis() / 1000L) - 3600L
+        tk.glucodata.WearSync2.onSealPolicyChanged(fromSec)
         Log.i(TAG, "Freeze displayed values: $enabled")
     }
 
@@ -1007,12 +1101,18 @@ object CalibrationManager {
     }
 
     fun setDisplaySealGraceHours(hours: Int) {
-        if (hours !in DISPLAY_SEAL_GRACE_HOURS_CHOICES || _displaySealGraceHours.value == hours) return
+        val previousHours = _displaySealGraceHours.value
+        if (hours !in DISPLAY_SEAL_GRACE_HOURS_CHOICES || previousHours == hours) return
         _displaySealGraceHours.value = hours
         if (::prefs.isInitialized) {
             prefs.edit().putInt(KEY_DISPLAY_SEAL_GRACE_HOURS, hours).apply()
         }
-        requestUiRefreshAfterCalibrationChange()
+        UiRefreshBus.requestDataRefresh()
+        UiRefreshBus.requestStatusRefresh()
+        // Only minutes inside max(previous, new) grace window can cross the seal boundary.
+        val windowMs = maxOf(previousHours, hours) * 3_600_000L + 300_000L
+        val fromSec = ((System.currentTimeMillis() - windowMs) / 1000L).coerceAtLeast(0L)
+        tk.glucodata.WearSync2.onSealPolicyChanged(fromSec)
         Log.i(TAG, "Display seal grace: ${hours}h")
     }
 
@@ -1075,18 +1175,77 @@ object CalibrationManager {
      * are untouched either way.
      */
     fun setCalibrateFromJournal(enabled: Boolean) {
-        if (_calibrateFromJournal.value == enabled) return
-        _calibrateFromJournal.value = enabled
+        setJournalCalibrationModes(
+            calibrateFromJournal = enabled,
+            autoMeterCalibration = if (enabled) false else _autoMeterCalibration.value
+        )
+    }
+
+    /**
+     * Sets both journal-derived modes as one change and only then decides
+     * whether derived points are reconciled or purged. Restoring the two
+     * switches one after the other would pass through "both off" and queue
+     * a purge even when the restored state ends with a mode on; points
+     * older than the sync lookback could not be recreated afterwards.
+     *
+     * The modes are exclusive: with both on, the journal-wide mode would
+     * silently bypass the meter-only mode's stability and deviation
+     * guards, so a request for both resolves to the narrower mode, as
+     * restoring the switches in journal-then-meter order did before.
+     */
+    fun setJournalCalibrationModes(
+        calibrateFromJournal: Boolean,
+        autoMeterCalibration: Boolean
+    ) {
+        val journal = calibrateFromJournal && !autoMeterCalibration
+        if (_calibrateFromJournal.value == journal &&
+            _autoMeterCalibration.value == autoMeterCalibration
+        ) return
+        _calibrateFromJournal.value = journal
+        _autoMeterCalibration.value = autoMeterCalibration
         if (::prefs.isInitialized) {
-            prefs.edit().putBoolean(KEY_CALIBRATE_FROM_JOURNAL, enabled).apply()
+            prefs.edit()
+                .putBoolean(KEY_CALIBRATE_FROM_JOURNAL, journal)
+                .putBoolean(KEY_AUTO_METER_CALIBRATION, autoMeterCalibration)
+                .apply()
         }
-        Log.i(TAG, "Calibrate from journal BG: $enabled")
-        JournalCalibrationSync.onSettingChanged(enabled)
+        Log.i(
+            TAG,
+            "Journal calibration modes: journal=$journal, autoMeter=$autoMeterCalibration"
+        )
+        JournalCalibrationSync.onSettingChanged(journal || autoMeterCalibration)
     }
 
     fun shouldCalibrateFromJournal(): Boolean {
         ensureInitialized()
         return _calibrateFromJournal.value
+    }
+
+    /**
+     * The narrower companion to [setCalibrateFromJournal]: a reading pushed in
+     * by a connected Bluetooth meter becomes a calibration point on its own,
+     * but only when the CGM curve was stable at that moment and the meter and
+     * sensor values are not implausibly far apart (see
+     * [JournalCalibrationPolicy]). Anything else stays a journal entry only and
+     * can still be calibrated by hand. Off by default; switching it off removes
+     * the points it derived unless "calibrate from BG entries" still wants them.
+     */
+    fun setAutoMeterCalibration(enabled: Boolean) {
+        setJournalCalibrationModes(
+            calibrateFromJournal = if (enabled) false else _calibrateFromJournal.value,
+            autoMeterCalibration = enabled
+        )
+    }
+
+    fun shouldAutoMeterCalibration(): Boolean {
+        ensureInitialized()
+        return _autoMeterCalibration.value
+    }
+
+    /** Either journal-derived calibration mode is on, so sync passes must run. */
+    fun shouldSyncJournalCalibrations(): Boolean {
+        ensureInitialized()
+        return _calibrateFromJournal.value || _autoMeterCalibration.value
     }
 
     /**
@@ -1123,7 +1282,7 @@ object CalibrationManager {
     }
 
     private fun dismissJournalTimestamps(timestamps: Collection<Long>) {
-        if (timestamps.isEmpty() || !shouldCalibrateFromJournal()) return
+        if (timestamps.isEmpty() || !shouldSyncJournalCalibrations()) return
         persistDismissedJournalTimestamps(readDismissedJournalTimestamps() + timestamps)
     }
 
@@ -1144,6 +1303,7 @@ object CalibrationManager {
             prefs.edit().putString(KEY_WEIGHT_MODE, mode.storageValue).apply()
         }
         invalidateComputationCache("setWeightMode")
+        tk.glucodata.data.HistoryRepository.refreshEditableCalibration()
         refreshDiagnosticsPreview(isRawMode = true, force = true)
         refreshDiagnosticsPreview(isRawMode = false, force = true)
         deferGlucoseAlertsUntilNextReading()
@@ -1172,11 +1332,12 @@ object CalibrationManager {
             }
         }
         invalidateComputationCache("setAlgorithmForMode(${if (isRawMode) "raw" else "auto"})")
+        tk.glucodata.data.HistoryRepository.refreshEditableCalibration(raw = isRawMode)
         refreshDiagnosticsPreview(isRawMode = isRawMode, force = true)
         deferGlucoseAlertsUntilNextReading()
         requestUiRefreshAfterCalibrationChange()
         requestMirrorCalibrationSyncForCurrentOrKnownSensors()
-        Log.i(TAG, "Calibration algorithm for ${if (isRawMode) "Raw" else "Auto"}: ${algorithm.title}")
+        Log.i(TAG, "Calibration algorithm for ${if (isRawMode) "Raw" else "Auto"}: ${algorithm.logName}")
     }
 
     /** The settings snapshot handed to the shared computation, and to the watch. */
@@ -1218,7 +1379,10 @@ object CalibrationManager {
             .distinct().sorted().toTypedArray()
     }
 
-    fun exportProfileForSensorAsJson(sensorId: String): String? = synchronized(mirrorProfileLock) {
+    fun exportProfileForSensorAsJson(
+        sensorId: String,
+        forMirror: Boolean = false,
+    ): String? = synchronized(mirrorProfileLock) {
         val normalizedSensorId = normalizeSensorId(sensorId)
         if (normalizedSensorId.isBlank()) return null
         ensureCalibrationStateLoaded()
@@ -1235,8 +1399,11 @@ object CalibrationManager {
         root.put("version", 2)
         root.put("units", if (exportUnit == 1) "mmol/L" else "mg/dL")
         root.put("sensorId", normalizedSensorId)
-        root.put("createdAt", System.currentTimeMillis())
-        root.put("revision", localProfileRevision(normalizedSensorId))
+        val revision = localProfileRevision(normalizedSensorId)
+        // The wire profile's creation stamp follows the revision, not the
+        // serialization time. Explicit user exports retain the current time.
+        root.put("createdAt", if (forMirror) revision else System.currentTimeMillis())
+        root.put("revision", revision)
         root.put("rawEnabled", isEnabledForMode(isRawMode = true, sensorIdOverride = normalizedSensorId))
         root.put("autoEnabled", isEnabledForMode(isRawMode = false, sensorIdOverride = normalizedSensorId))
         root.put("hideInitialWhenCalibrated", _hideInitialWhenCalibrated.value)
@@ -1356,7 +1523,11 @@ object CalibrationManager {
                     if (ids.isNotEmpty()) dao.deleteByIds(ids)
                     ids.size
                 }
-                else -> dao.deleteForSensor(targetSensorId)
+                else -> {
+                    val ids = dao.getAllSync().filter { sensorMatches(it.sensorId, targetSensorId) }.map { it.id }
+                    if (ids.isNotEmpty()) dao.deleteByIds(ids)
+                    ids.size
+                }
             }
 
             val existing = if (replaceExisting) emptyList() else dao.getAllSync().filter {
@@ -1434,7 +1605,10 @@ object CalibrationManager {
                 if (!calibrationLoadOrder.mayApply(load)) return@synchronized false
                 val relabeled = relabelBeforeBoundaries(list)
                 if (calibrationStateLoaded && _calibrations.value == relabeled) return@synchronized false
-                if (calibrationStateLoaded) unsettledChanges.addLast(_calibrations.value to relabeled)
+                if (calibrationStateLoaded) {
+                    _presentationRevision.value = null
+                    unsettledChanges.addLast(_calibrations.value to relabeled)
+                }
                 _calibrations.value = relabeled
                 calibrationStateLoaded = true
                 // The revision moves with the table: from here on a chart still
@@ -1470,9 +1644,17 @@ object CalibrationManager {
      * Every queued change already has its revision, since both move together.
      */
     private suspend fun settleInOrder() = settleMutex.withLock {
-        while (true) {
-            val (before, after) = synchronized(boundaryLock) { unsettledChanges.removeFirstOrNull() } ?: break
-            settleRecordsOfChangedPoints(before, after)
+        try {
+            while (true) {
+                val (before, after) = synchronized(boundaryLock) { unsettledChanges.removeFirstOrNull() } ?: break
+                settleRecordsOfChangedPoints(before, after)
+            }
+        } finally {
+            // Check the queue and reopen presentation under the same lock
+            // as publication. A later load may already be waiting here.
+            synchronized(boundaryLock) {
+                if (unsettledChanges.isEmpty()) _presentationRevision.value = calibrationRevision
+            }
         }
     }
 
@@ -1480,6 +1662,41 @@ object CalibrationManager {
         "${normalizeSensorId(point.sensorId)}_${CalibrationPointChanges.identity(point)}"
 
     private fun pointAddedAtKey(point: CalibrationEntity) = KEY_POINT_ADDED_AT_PREFIX + pointKey(point)
+
+    private fun historicalCopyArrivalsKey(point: CalibrationEntity) =
+        KEY_HISTORICAL_COPY_ARRIVALS_PREFIX + normalizeSensorId(point.sensorId) +
+            "_" + CalibrationPointChanges.historicalEffectKey(point)
+
+    /** Identical copies are interchangeable to the fit, but their weights
+     * only accrue when each copy arrives. Keep the existing shared arrival
+     * untouched for record cleanup. Track counts, not Room IDs, which can
+     * all change during a profile replacement. Legacy copies keep their
+     * existing arrival; a reduction drops the most recent copy first. */
+    private fun updateHistoricalCopyArrivals(
+        editor: android.content.SharedPreferences.Editor,
+        before: List<CalibrationEntity>,
+        after: List<CalibrationEntity>,
+        now: Long,
+    ) {
+        val oldGroups = before.groupBy(::historicalCopyArrivalsKey)
+        val newGroups = after.groupBy(::historicalCopyArrivalsKey)
+        for (key in oldGroups.keys + newGroups.keys) {
+            val old = oldGroups[key].orEmpty()
+            val newCount = newGroups[key]?.size ?: 0
+            if (old.size == newCount) continue
+            val stored = prefs.getString(key, null)
+            if (newCount == 0) {
+                if (stored != null) editor.remove(key)
+            } else if (stored != null || newCount > 1) {
+                val prior = CalibrationPointSwitches.parse(stored)
+                val legacyArrival = old.firstOrNull()?.let { prefs.getLong(pointAddedAtKey(it), 0L) } ?: 0L
+                val arrivals = List(newCount) { index ->
+                    if (index < old.size) prior.getOrNull(index) ?: legacyArrival else now
+                }
+                editor.putString(key, CalibrationPointSwitches.encode(arrivals))
+            }
+        }
+    }
 
     private fun pointSwitchesKey(point: CalibrationEntity) = KEY_POINT_SWITCHES_PREFIX + pointKey(point)
 
@@ -1505,6 +1722,7 @@ object CalibrationManager {
         val switches = changes.gone.associateWith { pointSwitches(it) }
         val now = System.currentTimeMillis()
         prefs.edit().apply {
+            updateHistoricalCopyArrivals(this, before, after, now)
             // A second point at the same moment still needs the entry.
             val stillHeld = after.mapTo(HashSet()) { pointAddedAtKey(it) }
             changes.gone.filterNot { pointAddedAtKey(it) in stillHeld }.forEach {
@@ -1535,10 +1753,11 @@ object CalibrationManager {
         }.apply()
 
         var released = 0
+        var earliestReleasedMinuteMs = Long.MAX_VALUE
         addedAt.forEach { (point, since) ->
             if (since <= 0L) return@forEach
-            released += runCatching {
-                tk.glucodata.data.HistoryRepository().releaseRecordsMadeUnderCalibration(
+            val outcome = runCatching {
+                tk.glucodata.data.HistoryRepository().releaseRecordsMadeUnderCalibrationWithSpan(
                     sensorId = point.sensorId,
                     addedAt = since,
                     rawLane = matchesMode(point, isRawMode = true),
@@ -1547,11 +1766,35 @@ object CalibrationManager {
                 )
             }.onFailure {
                 Log.w(TAG, "Failed releasing records of calibration ${point.id}", it)
-            }.getOrDefault(0)
+            }.getOrNull()
+            if (outcome != null && outcome.count > 0) {
+                released += outcome.count
+                if (outcome.earliestMinuteMs > 0L) {
+                    earliestReleasedMinuteMs = minOf(earliestReleasedMinuteMs, outcome.earliestMinuteMs)
+                }
+            }
+        }
+        // Match the sensor and lane of the recorded presentation, even if
+        // another sensor is now primary. A driver-owned lane is refreshed
+        // when its replacement source actually reaches Room.
+        val changedPoints = changes.gone + changes.arrived + changes.switched
+        tk.glucodata.data.EditableDisplayHistory(HistoryDatabase.getInstance(Applic.app)).recalibrate { owner, raw ->
+            changedPoints.any { matchesMode(it, raw) && sensorMatches(it.sensorId, owner) } &&
+                !tk.glucodata.drivers.ManagedSensorRuntime.integratesUserCalibration(owner, raw)
         }
         // A released minute may come back with the very value this guard
         // remembers, and it would never be recorded again in this process.
-        if (released > 0) tk.glucodata.ui.PresentedMinuteRecorder.reset()
+        // Scope the WearSync2 seal update to the earliest released minute so the watch drops
+        // stale seals promptly without forcing an unnecessary 14-day backfill.
+        if (released > 0) {
+            tk.glucodata.ui.PresentedMinuteRecorder.reset()
+            val fromSec = if (earliestReleasedMinuteMs != Long.MAX_VALUE) {
+                ((earliestReleasedMinuteMs / 1000L) - 60L).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            tk.glucodata.WearSync2.onSealPolicyChanged(fromSec)
+        }
     }
 
     @JvmOverloads
@@ -1833,6 +2076,7 @@ object CalibrationManager {
         synchronized(boundaryLock) {
             if (!keepBoundaries) sessionBoundaries.clear()
             unsettledChanges.clear()
+            _presentationRevision.value = calibrationRevision
             calibrationStateLoaded = false
             _calibrations.value = emptyList()
         }
@@ -2087,7 +2331,16 @@ object CalibrationManager {
      * The instance is reused across rebuilds until a calibration or setting
      * changes, so a rebuild that adds one reading calibrates one reading.
      */
-    internal fun seriesCalibrator(isRawMode: Boolean, sensorIdOverride: String?): SeriesCalibrator? {
+    internal fun seriesCalibrator(
+        isRawMode: Boolean,
+        sensorIdOverride: String?,
+        historyGraceMs: Long? = null,
+    ): SeriesCalibrator? {
+        // Arrival metadata is written during settlement, not when the table is
+        // published. Never cache a partial cut of that metadata.
+        val historyRevision = if (historyGraceMs != null) {
+            _presentationRevision.value ?: return null
+        } else null
         val currentSensor = resolveSensorId(sensorIdOverride)
         if (!isEnabledForMode(isRawMode, currentSensor)) return null
         if (tk.glucodata.drivers.ManagedSensorRuntime.integratesUserCalibration(currentSensor, isRawMode)) {
@@ -2100,16 +2353,20 @@ object CalibrationManager {
             revision = calibrationRevision,
             tuning = tuning,
             applyToPast = _applyToPast.value,
+            historyGraceMs = historyGraceMs,
         )
         synchronized(seriesCalibrators) { seriesCalibrators[key] }?.let { return it }
-        val context = resolveCalibrationContext(isRawMode, currentSensor) ?: return null
+        val context = resolveCalibrationContext(isRawMode, currentSensor, includeArrival = historyGraceMs != null) ?: return null
         val calibrator = SeriesCalibrator(
             allPoints = context.allPoints,
             earliestPoint = context.earliestPoint,
             algorithm = context.algorithm.storageValue,
             tuning = tuning,
             applyToPast = key.applyToPast,
+            historyGraceMs = historyGraceMs,
         )
+        if (historyRevision != null &&
+            (historyRevision != key.revision || _presentationRevision.value != historyRevision)) return null
         synchronized(seriesCalibrators) {
             // Anything from an older revision is stale by definition; a handful
             // of (mode, sensor) instances is all that ever belongs here.
@@ -2371,11 +2628,12 @@ object CalibrationManager {
 
     private fun resolveCalibrationContext(
         isRawMode: Boolean,
-        sensorIdOverride: String?
+        sensorIdOverride: String?,
+        includeArrival: Boolean = false,
     ): CalibrationContext? {
         val currentSensor = resolveSensorId(sensorIdOverride)
         if (!isEnabledForMode(isRawMode, currentSensor)) return null
-        val allPoints = getHistoryAwarePointsForSensor(isRawMode = isRawMode, sensorId = currentSensor)
+        val allPoints = getHistoryAwarePointsForSensor(isRawMode = isRawMode, sensorId = currentSensor, includeArrival = includeArrival)
         val activePoints = allPoints.filter { it.isEnabled }
         if (activePoints.isEmpty()) {
             return null

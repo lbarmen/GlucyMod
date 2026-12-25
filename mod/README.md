@@ -1,6 +1,6 @@
 # JugglucoNGmod
 
-**Unofficial build of [JugglucoNG](https://github.com/ctqvva/JugglucoNG).** It is not made by the author of JugglucoNG.
+**Unofficial build of [JugglucoNG](https://github.com/ctqvva/Glucy).** It is not made by the author of JugglucoNG.
 Do not report problems of JugglucoNGmod to the JugglucoNG or Juggluco authors. Discussions (Issues) are switched off in
 this repository.
 
@@ -26,11 +26,11 @@ added there.
   releases of this repository. A candidate becomes a release only after a check on the owner's phone, with the
   very files of its build run (`mod/publish-candidate.py`, no rebuild).
 
-## Closed-source libraries
-The phone APK contains 34 closed-source vendor libraries (`.so`, ≈ 44 MB; for example, for FreeStyle Libre 3).
-Their sources are not available, each has its own license, and it is not GPL. As with the JugglucoNG author, they are
-not in git: the build downloads his published APK
-[1.2.3-Alpha](https://github.com/ctqvva/JugglucoNG/releases/tag/1.2.3-Alpha), checks its hash and takes only the needed
+## Libraries taken from the author's APK
+Since his 1.3.4 the author replaced the closed-source vendor libraries (Libre 3, CareSens Air, calibration) with open
+code: what is left are 2 files, `libc++_shared.so` for arm64-v8a and armeabi-v7a (the C++ runtime, ≈ 1.5 MB; 13
+files in 1.3.3). As with the author, they are not in git: the build downloads his published APK
+[1.2.3-Alpha](https://github.com/ctqvva/Glucy/releases/tag/1.2.3-Alpha), checks its hash and takes only the needed
 files out of it (`scripts/restore-build-inputs.sh`, the list and hashes are in `scripts/dist/build-inputs.json`).
 Details and the author's permission: `docs/distribution.md`, section "Private JNI inputs". The Sibionics driver is
 written in Kotlin, and the author's build does not put vendor libraries next to it.
@@ -60,7 +60,7 @@ the job, report, build, their tests, our golden alarm runs); the merge itself is
 without a build and tests, in about a minute.
 
 ## Credits and license
-- [JugglucoNG](https://github.com/ctqvva/JugglucoNG) — [ctqvva](https://github.com/ctqvva) and contributors.
+- [JugglucoNG](https://github.com/ctqvva/Glucy) — [ctqvva](https://github.com/ctqvva) and contributors.
 - [Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes; JugglucoNG grew out of it.
 - Thanks to them for the open code.
 

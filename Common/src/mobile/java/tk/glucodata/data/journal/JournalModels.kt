@@ -13,6 +13,7 @@ enum class JournalEntryType(val storageValue: String) {
     CARBS("carbs"),
     FINGERSTICK("fingerstick"),
     ACTIVITY("activity"),
+    BLOOD_PRESSURE("blood_pressure"),
     NOTE("note"),
 
     /**
@@ -24,8 +25,12 @@ enum class JournalEntryType(val storageValue: String) {
     TEMP_BASAL("temp_basal");
 
     companion object {
-        /** The types a person adds, edits and filters by; temp basal is imported chart data. */
-        val journalRowTypes: List<JournalEntryType> = entries.filterNot { it == TEMP_BASAL }
+        /** The types a person adds and orders in the quick-add menus. */
+        val journalRowTypes: List<JournalEntryType> =
+            entries.filterNot { it == TEMP_BASAL || it == BLOOD_PRESSURE }
+
+        /** The types shown and filterable as journal rows (including imported blood pressure). */
+        val displayRowTypes: List<JournalEntryType> = entries.filterNot { it == TEMP_BASAL }
 
         fun fromStorage(value: String?): JournalEntryType {
             return entries.firstOrNull { it.storageValue == value } ?: NOTE
@@ -59,7 +64,9 @@ enum class JournalEntrySource(val storageValue: String) {
     API("api"),
     CLONE("clone"),
     CLONE_LOCAL_ICE("clone_local_ice"),
-    CLONE_TURN("clone_turn");
+    CLONE_TURN("clone_turn"),
+    /** FreeStyle Libre 2 handheld reader over USB. */
+    READER("libre_reader");
 
     companion object {
         fun fromStorage(value: String?): JournalEntrySource {
@@ -95,6 +102,9 @@ data class JournalEntry(
     val insulinCurveWasApproximated: Boolean = false,
     /** Where the content originated before it arrived through [source]. */
     val originSource: JournalEntrySource? = null,
+    val systolicMmHg: Int? = null,
+    val diastolicMmHg: Int? = null,
+    val pulseBpm: Int? = null,
 )
 
 data class JournalEntryInput(
@@ -290,6 +300,21 @@ data class JournalInsulinPresetInput(
     val curveEvidence: JournalCurveEvidence = JournalCurveEvidence.UNVERIFIED
 )
 
+/** Display-only values from the logged meal, not from its current food-library recipe. */
+data class JournalMealMacros(val proteinGrams: Float = 0f, val fatGrams: Float = 0f) {
+    operator fun plus(other: JournalMealMacros) =
+        JournalMealMacros(proteinGrams + other.proteinGrams, fatGrams + other.fatGrams)
+
+    companion object {
+        fun from(protein: Float?, fat: Float?): JournalMealMacros? {
+            fun positive(value: Float?) = value?.takeIf { it.isFinite() && it > 0f } ?: 0f
+            val p = positive(protein)
+            val f = positive(fat)
+            return if (p > 0f || f > 0f) JournalMealMacros(p, f) else null
+        }
+    }
+}
+
 data class JournalChartMarker(
     val entryId: Long,
     val timestamp: Long,
@@ -306,7 +331,9 @@ data class JournalChartMarker(
     /** What [curvePoints] were measured as; a steady-state curve isn't one injection's action. */
     val curveEvidence: JournalCurveEvidence? = null,
     val activeStartMillis: Long? = null,
-    val activeEndMillis: Long? = null
+    val activeEndMillis: Long? = null,
+    val mealMacros: JournalMealMacros? = null,
+    val loggedActivityIntensity: JournalIntensity? = null,
 )
 
 data class JournalActiveInsulinSummary(

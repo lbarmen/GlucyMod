@@ -51,6 +51,9 @@ object OutboundApiJournalSnapshot : JournalSnapshotBridge {
         }
     }
 
+    override fun webTreatments(legacy: ByteArray, query: WebTreatmentQuery): ByteArray? =
+        tk.glucodata.data.journal.JournalWebTreatments.read(legacy, query)
+
     private class BroadcastIobCache(val atMillis: Long, val values: FloatArray?)
 
     @Volatile
@@ -87,6 +90,7 @@ object OutboundApiJournalSnapshot : JournalSnapshotBridge {
 
     private fun scheduleJournalChanged(wakeCloneSender: Boolean) {
         broadcastIobCache = null
+        JournalSnapshotAccess.noteJournalChanged()
         synchronized(journalChangedLock) {
             pendingCloneWake = pendingCloneWake || wakeCloneSender
             journalRefreshRequested = true
@@ -102,6 +106,7 @@ object OutboundApiJournalSnapshot : JournalSnapshotBridge {
                     val values = runCatching { buildBroadcastIob(now) }.getOrNull()
                     broadcastIobCache = BroadcastIobCache(now, values)
                     JournalIobAccess.pushWatchserver(now)
+                    WearJournalSync.onJournalChanged()
                     if (values != null) JugglucoSend.rebroadcastIob()
                     Notify.showoldglucose()
                     if (shouldWakeClone) Natives.wakebackup()
@@ -777,6 +782,7 @@ object OutboundApiJournalSnapshot : JournalSnapshotBridge {
             JournalEntryType.CARBS -> "Meal Bolus"
             JournalEntryType.FINGERSTICK -> "BG Check"
             JournalEntryType.ACTIVITY -> "Exercise"
+            JournalEntryType.BLOOD_PRESSURE -> "Blood Pressure"
             JournalEntryType.NOTE -> "Note"
             JournalEntryType.TEMP_BASAL -> "Temp Basal"
         }

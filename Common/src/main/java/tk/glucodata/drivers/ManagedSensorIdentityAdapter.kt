@@ -21,6 +21,22 @@ interface ManagedSensorIdentityAdapter {
 
     fun resolveCanonicalSensorId(sensorId: String?): String? = null
 
+    /**
+     * Recover a superseded display-selection ID using verified persisted identity
+     * only. This is not a storage or calibration alias. Called under the selection
+     * preference write lock: implementations must not consult live callbacks,
+     * acquire driver locks, or perform writes.
+     */
+    fun resolvePromotedDisplaySelection(context: Context?, sensorId: String?): String? = null
+
+    /**
+     * The sensor whose calibrations [sensorId] shares, when an older driver kept the same physical
+     * sensor under a separate record. Only calibrations follow it: storage, history and removal
+     * still treat the two records as different sensors. Must depend on the id alone: calibration
+     * results are cached, and pairing or forgetting a sensor does not drop them.
+     */
+    fun resolveCalibrationOwnerId(sensorId: String?): String? = null
+
     fun resolveStableStorageSensorId(sensorId: String?): String? = resolveCanonicalSensorId(sensorId)
 
     fun resolveNativeSensorName(sensorId: String?): String? = null

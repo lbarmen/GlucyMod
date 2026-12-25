@@ -1,7 +1,7 @@
 <resources>
     <string name="language">so</string>
     <string name="languagename">Luuqad</string>
-    <string name="app_name">JugglucoNG</string>
+
 
     <string name="ok">OK</string>
     <string name="cancel">Ka noqo</string>
@@ -15,7 +15,7 @@
     <string name="kerfstok_missing_message">Kerfstok laguma rakibin saacadda. Waxaad ka heli kartaa dukaanka Garmin Connect IQ.</string>
 
     <string name="alarm_description">Gulukoos aad u hooseeya ama aad u sareysa</string>
-    <string name="loss_description">Juggluco waxa lumiyay xidhiidhkii dareenka</string>
+    <string name="loss_description">Glucy waxa lumiyay xidhiidhkii dareenka</string>
     <string name="numalarm_description">Xusuusin ku saabsan qaadashada daawo, cunista ama jimicsiga</string>
     <string name="notification_description">Waxay ogeysiisaa qiimaha gulukooska ee hadda jira</string>
     <string name="ongoing_description">Barnaamijka socda</string>
@@ -225,7 +225,7 @@
     <string name="xdrip_follower_desc">U dir akhriska gulukoosta xDrip+ ee taleefankan</string>
     <string name="health_connect_title">Health Connect</string>
     <string name="sensorpermission">Oggolaanshaha dareemayaasha</string>
- <string name="sensorpermissionmessage">Waxaa loo baahan yahay si loo muujiyo garaaca wadnaha. Ka daar Dejimaha qalabka > Apps > Oggolaanshaha > Juggluco.</string>
+ <string name="sensorpermissionmessage">Waxaa loo baahan yahay si loo muujiyo garaaca wadnaha. Ka daar Dejimaha qalabka > Apps > Oggolaanshaha > Glucy.</string>
  <string name="floatglucose">Gulukoos sabaynaysa</string>
  <string name="floatglucoseshort">@string/floatglucose</string>
 
@@ -247,7 +247,7 @@
 
  <string name="finish">Xiriirka ka jar</string>
  <string name="finishsensormessage">Jooji isticmaalka dareemahan baahinta?</string>
- 
+
  <string name="email">Iimayl:</string>
  <string name="getaccountid">Hel aqoonsiga Koontada</string>
 
@@ -345,7 +345,7 @@
 <string name="resendwarning">Dhammaan xogta dib ayaa loo soo diri doonaa taas oo waqti qaadanaysa oo cawaaqib u yeelan karta Libreview iyo Kerfstok</string>
 <string name="parseip">Khalad kala saarida IP</string>
 <string name="toomanyhosts">Tirada ugu badan ee martigaliyayaasha ayaa dhaaftay</string>
-<string name="senthosts">Juggluco waxay u dirtaa ugu badnaan 6 martigaliyayaasha</string>
+<string name="senthosts">Glucy waxay u dirtaa ugu badnaan 6 martigaliyayaasha</string>
     <string name="hostname">Magaca martida</string>
    <string name="clampnow">Hadda isku dheji</string>
     <string name="sendfrom">"Ka soo dir:"</string>
@@ -380,10 +380,10 @@
    <string name="notalldata">DIGNIIN: "Ka hel" lama dejin, laakiin noocyada xogta qaarkood lama dirin.</string>
   <string name="libresetalllabels">Marka hore u sheeg calaamad kasta waxa lagu samaynayo.</string>
    <string name="photo">Sawir</string>
-   <string name="photomessage">Sawir shaxanka xogta Dexcom G7/ONE+ ama Sibionics GS1 ama muraayadda QR code.</string>
+   <string name="photomessage">Sawir shaxanka xogta Dexcom G7/ONE+/Flex ama Sibionics GS1 ama muraayadda QR code.</string>
    <string name="dexfuture">Saadaal (Dexcom)</string>
    <string name="initializing">Bilaabida</string> 
-   <string name="startjuggluco">Juggluco ku shaqeeya telifoonka?\n\nWIFI iyo Bluetooth ma shaqeeyaa?</string> 
+   <string name="startjuggluco">Glucy ku shaqeeya telifoonka?\n\nWIFI iyo Bluetooth ma shaqeeyaa?</string>
    <string name="connected">Ku xidhan!</string> 
    <string name="useclose">Xir badhanka</string> 
    <string name="alarmclock">\u23F0</string> 
@@ -402,12 +402,14 @@
     <string name="hematonix">Hematonix</string>
     <string name="sibionics2">Sibionics 2</string>
     <string name="gs3">Sibionics GS3</string>
+    <string name="gs1procn">Sibionics GS1 Pro</string>
+    <string name="gs3cn">Sibionics GS3 Shiinaha</string>
     <string name="datapresent">"Xogta ayaa jirta:"</string>
     <string name="overwrite">Dib u qor?</string>
     <string name="autoqr">Si toos ah QR</string>
     <string name="autoqrmessage">U soo dir xogta taleefankan talefan kale ee shabakada gurigaaga.
 Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo bandhigi doontaa koodka QR kaas oo lagu sawiri karo qalab kale oo Android ah. Sawirka QR code ee leh menu bidix → Sawirka taleefanka kale wuxuu dhalin doonaa xiriir, kaas oo uu ka heli doono dhammaan xogta taleefankan.</string>
-    
+
     <string name="googlescan">Sawirka Google</string>
     <string name="usedweight">DIGNIIN: Miisaanka (%.1f) maaha 0</string>
 
@@ -596,7 +598,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="scans">Iskaanada</string>
     <string name="stream">Gudbin</string>
     <string name="exchanges">Xog-isweydaarsiga</string>
-    
+
     <!-- Main UI Strings -->
     <string name="dashboard">Dashboard-ka</string>
     <string name="stats">Tirakoobka</string>
@@ -609,9 +611,9 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="add_sensor">Kudar Sensor</string>
     <string name="sensors_title">Dareemayaasha</string>
     <string name="add_sensor_title">Kudar Sensor</string>
-    
+
     <!-- Sensor Screen Strings -->
-    <string name="calibration_algorithm">Calibration Algorithm</string>
+    <string name="calibration_algorithm">Habraaca habaynta cabbirka</string>
     <string name="restart_autocal_title">Dib u bilow toosinta tooska ah?</string>
     <string name="restart_autocal_desc">Nadiifi dhammaan xogta is-habaynta-in-app-ka, dib u bilaw algorithm oo dib u xidh?</string>
     <string name="restart">Dib u bilow</string>
@@ -626,23 +628,23 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="trend_rising">Isbeddelka ayaa kor u kacaya boqolkiiba %1$s.</string>
     <string name="trend_falling">Isbeddelku wuxuu hoos u dhacayaa boqolkiiba %1$s.</string>
     <string name="trend_unchanged">Isbeddelku weli waxba kama beddelin.</string>
-    
+
     <!-- Duration Strings (ViewModel) -->
     <string name="in_use">%1$s oo la isticmaalo</string>
     <string name="remaining">%1$s haray</string>
     <string name="expired">dhacay</string>
     <string name="days_short">%1$dd</string>
     <string name="hours_short">%1$dh</string>
-    
+
     <!-- Settings Strings -->
     <string name="theme_title">Dulucda</string>
-    <string name="theme_system">Nidaamka Default</string>
+    <string name="theme_system">Sida nidaamka</string>
     <string name="theme_light">Iftiin</string>
     <string name="theme_dark">Madow</string>
-    
+
     <string name="advanced_title">Sareeye</string>
     <string name="debug_logs">Diiwaanka qaladka</string>
-    
+
     <!-- LibreView Settings -->
     <string name="libreview_config">LibreView</string>
     <string name="libreview_desc">Ku xidh Abbott LibreView</string>
@@ -662,10 +664,10 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="libreview_russia">Gobolka Ruushka</string>
     <string name="libreview_official_end">Ku jooji dhammaadka rasmiga ah ee sensor-ka</string>
     <string name="libreview_official_end_desc">Ka tag saacadaha dheeraadka ah ee ka dambeeya dhammaadka rasmiga ah ee sensor-ka Libre 2</string>
-    
+
     <string name="low_label">Hoose</string>
     <string name="high_label">Sare</string>
-    
+
     <!-- Sensor Management Strings -->
     <string name="disconnect_sensor_title">Isku xirka Sensor?</string>
     <string name="disconnect_sensor_desc">Tani waxay si joogto ah u joojin doontaa fadhiga dareemayaasha.</string>
@@ -685,21 +687,21 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="reconnect_sensor_desc">Tani waxay dib u dajin doontaa isku xidhka waxayna isku dayi doontaa in dib loo xidho.</string>
     <string name="reconnect">Dib u xidhidh</string>
     <string name="ican_reset_bluetooth_binding">Dib u deji xiriirka Bluetooth (xogta way sii socotaa)</string>
-    
+
     <string name="forget_sensor_title">Ma ilowdaa Dareemka?</string>
     <string name="forget_sensor_desc">Tani waxay ka saari doontaa dareenka liiska. Waxaa laga yaabaa inay dib u soo baxdo haddii mar kale la sawiro.</string>
-    
+
     <string name="reset_sensor_title">Dareemka dib u deji?</string>
     <string name="reset_sensor_desc">Tani waxay dib u dajin doontaa dareenka Sibionics 2. Sii wad?</string>
     <string name="reset_sensor">Dib u dabee dareen</string>
-    
+
     <string name="reset_all_title">Dib u deji dhammaan?</string>
     <string name="reset_all_desc">Nadiifi dhammaan xogtii hore, habaynta, oo dib u deji shideeyaha?</string>
     <string name="reset_all">Dib u habeyn dhammaan</string>
-    
+
     <string name="unified_reset_desc">Tani waxay dib u bilaabi doontaa dareemayaasha oo dib u dajin doona algorithm-kalibration-ka.</string>
     <string name="keep_auto_calibration">Hayso xogta is-habaynta</string>
-    
+
     <string name="enabled_status">Hawl gal</string>
     <string name="disabled_status">Dansan</string>
     <string name="last_ble_status">Heerka BLE ee u dambeeyay</string>
@@ -713,12 +715,12 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="auto_reset_title">Dib u dejin toos ah</string>
     <string name="auto_reset_days">%1$d maalmood</string>
     <string name="auto_reset_never">Marna</string>
-    
+
     <!-- Sensor Onboarding Strings -->
     <string name="no_sensor_title">Ma jiro Sensor ku xidhan</string>
     <string name="no_sensor_description">Ku xidh kormeeraha gulukoosta ee joogtada ah si aad u bilowdo la socodka heerarka gulukoostaada.</string>
 
-    
+
     <!-- Sibionics Setup Wizard -->
     <string name="sibionics_setup_title">Dejinta Sibionics</string>
     <string name="scan_sensor_qr">Sawirka Sensor code QR</string>
@@ -728,7 +730,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
 
     <string name="connecting">Isku xidhka…</string>
     <string name="setup_complete">Dejinta oo Dhamaystiran</string>
-    
+
     <!-- Libre Setup Wizard -->
     <string name="libre_setup_title">Habaynta Libre</string>
     <string name="libre_nfc_instruction">Ku hay taleefankaaga meel u dhow dareenka si aad u sawirto</string>
@@ -742,7 +744,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="libre_setup_libreview_note_title">Libre 3 + LibreView</string>
     <string name="libre_setup_advanced_options_desc">Hagaajin dabeecadda iskaanka ee tijaabada ah ee Libre 3 ka hor inta aanad lammaanin.</string>
     <string name="libre3_nfc_command_title">Libre 3 NFC</string>
-    <string name="libre3_nfc_command_desc">Dooro amarka uu soo diro Juggluco inta lagu jiro iskaanka Libre 3 NFC</string>
+    <string name="libre3_nfc_command_desc">Dooro amarka uu soo diro Glucy inta lagu jiro iskaanka Libre 3 NFC</string>
     <string name="libre3_nfc_command_auto">Baabuur</string>
     <string name="libre3_nfc_command_auto_desc">Adeegso hab-dhaqanka iskaanka Libre 3 ee caadiga ah ee Juggluco</string>
     <string name="libre3_nfc_command_activate">A0 Daar</string>
@@ -755,7 +757,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="libreview_account_missing_desc">Geli waraaqaha aqoonsiga oo codso aqoonsiga Koontada ee dareemayaasha Libre 3</string>
     <string name="libre_setup_account_id_obtained">Aqoonsiga xisaabta ee la helay</string>
     <string name="libre_setup_account_id_timeout">Waqtigu dhamaaday Hubi aqoonsiga oo isku day mar kale.</string>
-    
+
     <!-- Dexcom Setup Wizard -->
     <string name="dexcom_setup_title">Dexcom Dejinta</string>
     <string name="dexcom_sensor_desc">G7, ONE+, Flex</string>
@@ -840,7 +842,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="scheduled_backup_acknowledge">Xaqiiji oo kaydka ugu cusub u adeegso saldhigga isbarbardhigga</string>
     <string name="backup_integrity_channel">Digniinaha saxnaanta kaydka</string>
     <string name="backup_integrity_channel_desc">Digniino halis ah marka kayd otomaatig ahi yeelan karo xog aad uga yar</string>
-    <string name="backup_integrity_notification_title">Hubi kaydkaaga JugglucoNG</string>
+    <string name="backup_integrity_notification_title">Hubi kaydkaaga Glucy</string>
     <string name="backup_integrity_notification_text">Kaydka ugu cusub si lama filaan ah ayuu u yar yahay. Kaydkii hore waa la hayay. Fur dejinta kaydka si aad u hubiso.</string>
     <string name="export_everything">Wax walba</string>
     <string name="export_history_data_desc">Taariikhda gulukooska, gelida joornaalka, iyo horudhaca insulinta</string>
@@ -856,7 +858,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="import_data">Soo dejinta Xogta</string>
     <string name="import_data_desc">Soo deji kaydinta ama faylka Libreview</string>
     <string name="import_data_settings">Soo dejinta Xogta/Dejinta</string>
-    <string name="import_data_settings_desc">Soo celi taariikhda CSV ama dhoofinta JugglucoNG</string>
+    <string name="import_data_settings_desc">Soo celi taariikhda CSV ama dhoofinta Glucy</string>
     <string name="settings_import_confirm_title">Dejinta soo dejinta?</string>
     <string name="settings_import_confirm_message">Tani waxay beddeshaa habaynta abka, aqoonsiga, furayaasha aaladaha, iyo qaabaynta muraayadda, ka dib waxay dib u bilaabataa abka.</string>
     <string name="settings_import_successful">Dejinta waa la soo dejiyay Dib u bilaabaya…</string>
@@ -869,7 +871,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="patient_id_label">Aqoonsiga bukaanka</string>
     <string name="patient_dob_label">Taariikhda dhalashada</string>
     <string name="patient_clinician_label">Kooxda daryeelka</string>
-    
+
     <string name="danger_zone">Aagga Khatarta</string>
     <string name="clear_history">Nadiifi Taariikhda</string>
     <string name="factory_reset">Dib u habaynta Warshada</string>
@@ -885,7 +887,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="clear_history_scope_both">Waxay ka saaraysaa dhammaan akhriska gulukooska iyo qoraallada joornaalka, iyo Nightscout haddii halkaas lagu diray, lamana soo celin karo. Dareemayaasha, noocyada insulin iyo dejinta way hadhayaan.</string>
     <string name="clear_history_done">Taariikhda waa la nadiifiyay</string>
     <string name="clear_history_failed">Taariikhda lama nadiifin karin</string>
-    
+
     <string name="graph_smoothing_title">Simidda xogta</string>
     <string name="graph_smoothing_desc">Xogta jaantuska jilicsan iyo, ilaa garaaf kaliya oo siman aan la damin, qiimayaasha gulukoosta la xaliyay</string>
     <string name="graph_smoothing_none">Dansan</string>
@@ -908,7 +910,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="preview_window_never">Marna</string>
     <string name="debug_logs_desc">Eeg trace.log iyo logcat</string>
 
-    
+
     <string name="unit_mg">mg/dL</string>
     <string name="unit_mmol">mmol/L</string>
     <string name="alert_mode">Habka Feejignaanta</string>
@@ -922,6 +924,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="alert_very_high">Aad u Sareeya</string>
     <string name="alert_forecast_low">Saadaasha Hoose</string>
     <string name="alert_forecast_high">Saadaasha Sare</string>
+    <string name="alert_forecast_detail">%1$s %2$d daq gudahood</string>
     <string name="alert_loss">Signal lumay</string>
     <string name="alert_missed_reading">Akhris Seegtay</string>
     <string name="alert_persistent_high">Sare Joogto ah</string>
@@ -933,14 +936,14 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
 
     <!-- Hardcoded Strings Extracted -->
     <string name="import_history">Soo dejinta Taariikhda</string>
-    <string name="import_history_desc">Ka soo deji xogta gulukooska dhoofinta JugglucoNG ama faylka CSV</string>
+    <string name="import_history_desc">Ka soo deji xogta gulukooska dhoofinta Glucy ama faylka CSV</string>
     <string name="continue_without_sensor">Ku sii wad sensor la\'aan</string>
     <string name="continue_without_sensor_desc">Ku diiwaangeli insulinta, cuntada iyo cabbirka farta joornaalka</string>
     <string name="get_started_desc">Ku bilow adiga oo ku dara dareenkaaga</string>
     <string name="select_sensor">Dooro Nooca Sensor</string>
     <string name="or_divider">"ama"</string>
     <string name="no_sensors_connected">Ma jiro dareemayaal ku xiran</string>
-    
+
     <string name="enter_sensor_codes">Geli codes Sensor</string>
     <string name="enter_sensor_label_desc">Geli koodka ku daabacan calaamadda dareemayaasha</string>
     <string name="batch_code_label">Koodhka Dufcaddii (10)</string>
@@ -948,22 +951,24 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="serial_number_label">Lambarka Taxanaha ah</string>
     <string name="serial_number_supporting">Koodhka labaad (10-20 chars), tusaale. %1$s</string>
     <string name="confirm">Xaqiiji</string>
-    
+
     <string name="enter_transmitter_code">Geli Koodhka Gudbinta</string>
     <string name="enter_transmitter_desc">Ka geli aqoonsiga gudbiyaha ee summada</string>
     <string name="transmitter_id_label">Aqoonsiga gudbiyaha</string>
     <string name="transmitter_id_supporting">8-12 xaraf oo ka soo jeeda calaamadda gudbiyaha</string>
-    
+
     <string name="scan_sensor_title">Sawir code-ka QR</string>
     <string name="scan_sensor_instruction">Ka sawir koodka QR ee sanduuqa dareenka guud ee Sibionics.</string>
     <string name="scan_sensor_instruction_sibionics2">Sawir koodhka isku xirka ee ku yaal gudbiyaha Sibionics 2, ama hoos kaga dooro gudbiyaha Bluetooth-ka.</string>
+    <string name="scan_sensor_instruction_gs1procn">Skan gareyso koodhka summada GS1 Pro ama ka dooro dareemaha Bluetoothka hoose.</string>
+    <string name="scan_sensor_instruction_gs3cn">Sibionics GS3 (Shiinaha) waxaa lagu xiriiriyaa Bluetooth. Dareemaha u dhowee oo hoos kaga dooro liiska.</string>
     <string name="scan_qr_button">Sawir code-ka QR</string>
     <string name="select_gallery_button">Ka dooro Gallery</string>
     <string name="skip_fake_sensor">Ka bood (Isticmaal sensor been abuur ah)</string>
     <string name="enter_code_manually">Gacanta u geli Koodhka</string>
-    
+
     <string name="continue_action">Sii wad</string>
-    
+
     <string name="sensor_init_failed">Dareemida bilawga waa fashilantay</string>
     <string name="sensor_lost_restart">Khalad: Dareemuhu waa lumay Fadlan dib u bilow habaynta</string>
     <string name="invalid_device_name">"Magaca aaladda aan sax ahayn:"</string>
@@ -975,7 +980,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="sibionics_code_not_for_type">Koodkan kuma eka %1$s. Dib u noqo oo dooro nooca dareemaha ku habboon.</string>
     <string name="sibionics_serial_wrong_type">Lambarkan taxanaha lama mid aha %1$s. Dib u noqo oo dooro nooca dareemaha ku habboon.</string>
     <string name="no_qr_found">Ma jiro summada QR ee sawirka laga helay</string>
-    
+
     <!-- ComposeHost Strings -->
     <string name="go">Tag</string>
     <string name="filter_by_date">Ku sifee taariikhda</string>
@@ -988,14 +993,15 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="export_history_title">Taariikhda dhoofinta</string>
     <string name="export_history_sub">Ku keydi akhrinta gulukooska CSV ama faylka qoraalka</string>
     <string name="import_history_title">Soo dejinta Taariikhda</string>
-    <string name="import_history_sub">Soo celi akhrinta gulukooska dhoofinta JugglucoNG ama faylka CSV</string>
-    
+    <string name="import_history_sub">Soo celi akhrinta gulukooska dhoofinta Glucy ama faylka CSV</string>
+
     <string name="delete_reading_title">Ma tirtirtaa Akhriska?</string>
     <string name="delete_reading_confirmation">Ka saar akhriska gulukoosta taariikhda deegaanka.</string>
-    
-    
-    
+
+
+
     <string name="alert_sound">Digniin Dhawaaq</string>
+    <string name="glucy_former_name">Horay JugglucoNG</string>
     <string name="about_text">GPL-3.0 • Fargeeto Juggluco</string>
     <string name="refreshing">Dib u cusbooneysiin…</string>
     <!-- Missing UI Strings -->
@@ -1003,20 +1009,29 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="juggluco_native">Juggluco u dhashay</string>
     <string name="window_label">daaqada</string>
     <string name="auto_restart_algorithm">Algorithm dib u bilow otomaatig ah</string>
-    
+
     <string name="status_bluetooth_off">Bluetooth dansan</string>
     <string name="status_connection_failed">Xidhiidhku wuu fashilmay</string>
     <string name="status_connected">Ku xidhan</string>
     <string name="sensor_error">Khalad sensor</string>
     <string name="sensor_replace">Beddel sensor</string>
+    <string name="sensor_scan_needed">Iskaan garee sensor-ka</string>
     <string name="sensor_ended">Sensor-ku wuu dhamaaday</string>
     <string name="sensor_warming_up">Diirimaad</string>
     <string name="sensor_error_code">Lambarka khaladka sensor-ka</string>
     <string name="status_disconnected">Go\'ay</string>
     <string name="status_waiting_for_data">Ku xidhan, sugitaanka xogta…</string>
+    <string name="status_sensor_not_found">Sensor-ka lagama helin agagaarka</string>
+    <string name="status_auth_failed">Xaqiijintu way fashilantay</string>
+    <string name="status_sensor_not_responding">Sensor-ku ma jawaabayo</string>
+    <string name="sensor_out_of_reach_title">Calaamad kama imanayso dareemaha</string>
+    <string name="sensor_out_of_reach_title_short">Calaamad ma jirto</string>
+    <string name="sensor_out_of_reach_body">Weli waa la isku dayayaa in la xidho</string>
+    <string name="sensor_out_of_reach_battery">Batariga dareemaha waa yar yahay (%1$d%%)</string>
+    <string name="sensor_waiting_for_reading">Sugaya akhris</string>
     <string name="status_raw_values_received">Ku xidhan, qiyam cayriin ayaa la helay</string>
     <string name="status_invalid_glucose_from_sensor">Gulukoos aan sax ahayn oo ka timaadda dareemayaasha</string>
-    
+
     <string name="select_sensor_type">Dooro nooca dareenka</string>
     <string name="choose_theme">Dooro mawduuc</string>
     <!-- Ottai Setup Wizard -->
@@ -1049,6 +1064,39 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="ottai_login_password">Furaha</string>
     <string name="ottai_account_hint">Email ama username</string>
     <string name="ottai_password_hint">Furaha</string>
+    <string name="syai_confirmed">La xaqiijiyey</string>
+    <string name="syai_pending">Sugaya xaqiijin</string>
+    <string name="syai_declined">La diiday</string>
+    <string name="syai_invite_expired">Wuu dhacay</string>
+    <string name="syai_sign_in">Mar kale gal Syai.</string>
+    <string name="syai_cloud">Syai Cloud</string>
+    <string name="syai_invitations">Casuumadaha wadaagga</string>
+    <string name="syai_cancel_invite">Ka noqo casuumadda</string>
+    <string name="syai_stop">Jooji wadaagga</string>
+    <string name="syai_summary">Soo koobid</string>
+    <string name="syai_duplicate">Casuumaddan hore ayay u jirtay</string>
+    <string name="syai_limit">Xadka casuumadaha waa la gaaray</string>
+    <string name="syai_reports">Warbixinnada gulukoosta Syai</string>
+    <string name="syai_reports_empty">Weli warbixin ma jirto.</string>
+    <string name="syai_more">Soo rar wax badan</string>
+    <string name="syai_reports_error">Warbixinnada lama soo rari karin. Mar kale isku day.</string>
+    <string name="syai_unavailable">PDF-kan lama heli karo.</string>
+    <string name="syai_history">Taariikhda dareemayaasha</string>
+    <string name="syai_history_start">Bilow</string>
+    <string name="syai_history_end">Dhammaad</string>
+    <string name="syai_history_duration">Muddada isticmaalka</string>
+    <string name="syai_history_model">Nooca</string>
+    <string name="syai_udi">UDI</string>
+    <string name="syai_mac">MAC</string>
+    <string name="syai_batch">Lambarka dufcadda</string>
+    <string name="syai_current">Dareemaha hadda</string>
+    <string name="syai_previous">Dareemayaashii hore</string>
+    <string name="syai_history_empty">Ma jiraan dareemayaal hore.</string>
+    <string name="syai_history_error">Taariikhda dareemayaasha lama soo rari karin. Mar kale isku day.</string>
+    <string name="syai_coefficients">Isirrada saxidda (C)</string>
+    <string name="syai_load_coefficients">Ka soo rar Syai Cloud</string>
+    <string name="syai_no_coefficients">Isirrada lama heli karo.</string>
+    <string name="syai_upload_glucose">Soo geli gulukoosta</string>
     <string name="ottai_region_syai">Syay</string>
     <string name="ottai_register_cta">Akoon samee</string>
     <string name="ottai_register_title">Akoon samee</string>
@@ -1135,13 +1183,13 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="aidex_not_recognized">%1$s • looma aqoonsan AiDex</string>
     <string name="aidex_selectable_unrecognized">%1$s • Qalabka AiDex-qoyska la dooran karo</string>
     <string name="aidex_detected_via_ff30">%1$s • lagu dooran karo ogaanshaha FF30</string>
-    
+
     <!-- Statistics Screen Strings -->
     <string name="statistics_title">Tirakoobka</string>
     <string name="statistics_subtitle">Falanqaynta gulukoostaada</string>
     <string name="time_in_range">Waqtiga Range</string>
     <string name="average_glucose">Celcelis ahaan</string>
-    <string name="a1c_gmi_label">A1C (GMI)</string>
+    <string name="a1c_gmi_label">HbA1c</string>
     <string name="in_range">In Range</string>
     <string name="low_range">Hoose</string>
     <string name="high_range">Sare</string>
@@ -1168,14 +1216,14 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="range">Range</string>
     <string name="start_tracking">Bilow la socoshada gulukoostaada si aad u aragto tirakoob</string>
     <string name="loading_data">Soodejinaya…</string>
-    
+
     <!-- Variability Labels -->
     <string name="variability_excellent">Aad u fiican</string>
     <string name="variability_very_good">Aad u Wanaagsan</string>
     <string name="variability_good">Wacan</string>
     <string name="variability_moderate">Dhexdhexaad</string>
     <string name="variability_high">Sare</string>
-    
+
     <!-- Insight Messages -->
     <string name="insight_excellent_control">Xakameyn heer sare ah!</string>
     <string name="insight_excellent_control_desc">Waxaad ku bixinaysaa %1$d%% inta u dhaxaysa - oo ka sarreeya 70%% bartilmaameedka!</string>
@@ -1191,22 +1239,22 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="insight_great_a1c_desc">Qiyaasta A1C (GMI): %1$.1f%% - waa inta la beegsanayo!</string>
     <string name="insight_a1c_estimate">Qiyaasta A1C</string>
     <string name="insight_a1c_estimate_desc">GMI: %1$.1f%%. Waxoogaa ka sarreeya 7%% bartilmaameedka.</string>
-    
+
     <!-- GVI and PSG (xDrip-style metrics) -->
     <string name="gvi_title">Tusaha Kala-duwanaanta Gulukoosta</string>
-    <string name="gvi_description">Wuxuu cabbiraa xasilloonida gulukooska iyo qaababka kala duwanaanshiyaha</string>
+    <string name="gvi_description">Tusaha Kala-duwanaanta Gulukoosta: wuxuu isku daraa fiditaanka iyo xawaaraha isbeddelka akhrinta. Qiimayaasha hoose waxay muujinayaan xasillooni wanaagsan.</string>
     <string name="psg_title">Gobolka Glycemic ee Shakhsi ahaaneed</string>
     <string name="psg_description">Gobolka Glycemic ee Shakhsi ahaaneed: gulukoostaada aasaasiga ah ee qiyaastan, oo leh kalsooni iyo jawi isbeddel.</string>
     <string name="iqr_description">Kala duwanaanshaha afar-geesoodka ah: fiditaanka 50% dhexe ee akhrinta gulukooska (P25-P75). Qiimayaasha hoose waxay la macno yihiin kala duwanaansho gulukoos oo adag.</string>
-    <string name="gvi_excellent">Xasilooni heer sare ah</string>
-    <string name="gvi_good">Degenaansho Wacan</string>
-    <string name="gvi_moderate">Kala duwanaansho dhexdhexaad ah</string>
-    <string name="gvi_poor">Kala duwanaansho sare</string>
-    <string name="psg_stable">Saldhig Xasilooni</string>
-    <string name="psg_elevated">Saldhig Sare</string>
-    <string name="psg_low">Saldhig Hoose</string>
-    <string name="psg_unstable">Qaabka Aan Degenayn</string>
-    
+    <string name="gvi_excellent">Aad u deggan</string>
+    <string name="gvi_good">Deggan</string>
+    <string name="gvi_moderate">Dhexdhexaad</string>
+    <string name="gvi_poor">Kala duwan</string>
+    <string name="psg_stable">Xasiloon</string>
+    <string name="psg_elevated">Sare</string>
+    <string name="psg_low">Hoose</string>
+    <string name="psg_unstable">Aan degganayn</string>
+
     <!-- Time Range Labels -->
     <string name="range_1d">1D</string>
     <string name="range_3d">3D</string>
@@ -1214,26 +1262,27 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="range_14d">14D</string>
     <string name="range_30d">30D</string>
     <string name="range_90d">90D</string>
-    
+
     <string name="range_all">DHAMMAAN</string>
     <!-- Time Labels -->
     <string name="time_12am">12 subaxnimo</string>
     <string name="time_6am">6 subaxnimo</string>
     <string name="time_12pm">12 duhurnimo</string>
     <string name="time_6pm">6 galabnimo</string>
-    
+
     <!-- Detail Modal -->
     <string name="view_details">Daawo Faahfaahinta</string>
     <string name="percentage_format">%1$d%%</string>
     <string name="value_with_unit">%1$s %2$s</string>
-    
+
     <!-- Additional Statistics Strings -->
     <string name="low">Hoose</string>
     <string name="high">Sare</string>
     <string name="min">Min</string>
     <string name="max">Max</string>
     <string name="gvi">GVI</string>
-    <string name="psg">PSG</string>
+    <string name="psg">PGS</string>
+    <string name="iqr">IQR</string>
     <string name="stability">Xasilooni</string>
     <string name="confidence">Kalsoonida</string>
     <string name="variability">Kala duwanaansho</string>
@@ -1243,7 +1292,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="tir">TIR</string>
     <string name="total_readings">Wadarta Akhriska</string>
     <string name="cv">CV</string>
-    
+
     <!-- Stats Screen Redesign -->
     <string name="lowest">Ugu hooseeya</string>
     <string name="highest">Ugu sarreeya</string>
@@ -1462,11 +1511,6 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="export_profile">Dhoofinta profile</string>
     <string name="export_readable_report">Dhoofinta Warbixinta la akhriyi karo</string>
     <string name="report_style_title">Ka warbixi qaabka muuqaalka</string>
-    <string name="report_style_current">Hadda</string>
-    <string name="report_style_minimal_swiss">Swiss ugu yar</string>
-    <string name="report_style_medical_journal">Joornaalka Caafimaadka</string>
-    <string name="report_style_dark_ink">Khad madow oo qaali ah</string>
-    <string name="report_style_elegant_typography">Qoraalka xarrago leh</string>
     <string name="export_successful">Dhoofinta guul</string>
     <string name="filled">Buuxsaday</string>
     <string name="firmware">Firmware</string>
@@ -1487,7 +1531,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="hours_remaining">%1$d saacadood ayaa hadhay</string>
     <string name="import_failed_with_error">Soo dejintu waa fashilantay: %1$s</string>
     <string name="import_no_glucose">Faylkan kuma jiro xog gulukoos</string>
-    <string name="import_unsupported_file">Faylkan lama taageero. Dooro dhoofinta JugglucoNG ama CSV taariikhda gulukooska.</string>
+    <string name="import_unsupported_file">Faylkan lama taageero. Dooro dhoofinta Glucy ama CSV taariikhda gulukooska.</string>
     <string name="import_profile_merge">Soo dejinta profile (ku biir)</string>
     <string name="import_profile_replace">Soo rar astaanta guud (bedel)</string>
     <string name="import_summary">La soo dejiyay: %1$d, la booday: %2$d, beddelay: %3$d</string>
@@ -1663,55 +1707,55 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="report_generated_page">La sameeyay %1$s · Bogga %2$d</string>
     <string name="report_patient_information">Macluumaadka bukaanka</string>
     <string name="report_not_enough_agp">Akhris ku filan kuma filna in la sameeyo astaanta AGP.</string>
-    <string name="report_p10_p90">P10-P90</string>
-    <string name="report_iqr_short">IQR</string>
+    <string name="report_p10_p90" formatted="false">10aad–90aad %</string>
+    <string name="report_iqr_short" formatted="false">25aad–75aad % (IQR)</string>
     <string name="report_not_enough_daily_trend">Xog maalmeed kuma filna in la sameeyo isbeddel.</string>
     <string name="report_no_readings_day">Akhris ma jiro maalintan.</string>
-    <string name="report_page1_title">JugglucoNG CGM Warbixinta Caafimaadka</string>
+    <string name="report_page1_title">Soo koobidda gulukooska &amp; AGP</string>
     <string name="report_page1_subtitle">Range %1$s · Akhriska %2$d · Daaqada %3$s ilaa %4$s</string>
     <string name="report_estimated_a1c">Qiyaasta A1C</string>
-    <string name="report_below_target">Hoosta bartilmaameedka</string>
+    <string name="report_below_target">Ka hooseeya</string>
     <string name="report_above_target">Bartilmaameedka ka sarreeya</string>
-    <string name="report_data_density">Cufnaanta xogta</string>
+    <string name="report_data_density">Waqtiga CGM firfircoon</string>
     <string name="report_capture_cadence">%1$s ee 5-daqiiqo cadence</string>
-    <string name="report_tir_distribution">Waqtiga kala qaybinta</string>
-    <string name="report_goal_met">Goolkii waa la kulmay</string>
-    <string name="report_below_goal">Goolka hoose</string>
-    <string name="report_tir_target">Bartilmaameedka TIR (70%):</string>
+    <string name="report_tir_distribution">Waqtiga xuduudaha</string>
+    <string name="report_goal_met">Yoolka la gaaray</string>
+    <string name="report_below_goal" formatted="false">Ka hooseeya yoolka 70%</string>
+    <string name="report_tir_target" formatted="false">Yool ≥ 70%</string>
     <string name="report_below_duration">Hoosta: %1$s</string>
     <string name="report_above_duration">Kor: %1$s</string>
-    <string name="report_agp_section_title">Xogta gulukooska ambalaaska ah (boqolkiiba 24)</string>
-    <string name="report_reference_targets">Tixraaca yoolalka: GMI &lt;7.0%%, CV &lt;= 36%%, Time in range&gt;= 70%%</string>
-    <string name="report_page2_title">JugglucoNG CGM Isbeddellada Maalinlaha ah iyo Fasiraadda</string>
-    <string name="report_page2_subtitle">Kala duwanaanshiyaha maalinlaha ah, burburka cabbirka, iyo qoraallada tarjumaada</string>
-    <string name="report_daily_average_trend">Dhaqdhaqaaqa celceliska maalinlaha ah</string>
-    <string name="report_detailed_metrics">Qiyaasta faahfaahsan</string>
+    <string name="report_agp_section_title">Astaanta gulukooska socda (24 saac)</string>
+    <string name="report_reference_targets" formatted="false">Yoolalka caalamiga ah: TIR ≥ 70%, GMI &lt; 7.0%, CV ≤ 36%, &lt; 70 mg/dL &lt; 4%, &lt; 54 mg/dL &lt; 1%.</string>
+    <string name="report_page2_title">Qaababka, Isbeddelka &amp; Khatarta</string>
+    <string name="report_page2_subtitle">Isbeddellada maalinlaha, waqtiyada maalinta, khatarta iyo qoraallada caafimaadka</string>
+    <string name="report_daily_average_trend">Celceliska iyo xadka maalinlaha</string>
+    <string name="report_detailed_metrics">Isbeddelka &amp; xasilloonida</string>
     <string name="report_std_deviation">leexashada Std</string>
-    <string name="report_psg_baseline">PSG asalka ah</string>
+    <string name="report_psg_baseline">PGS asalka ah</string>
     <string name="report_confidence_value">Kalsoonida %1$s</string>
     <string name="report_min_max_glucose">Ugu yaraan / ugu badnaan gulukoos</string>
-    <string name="report_target_low_high">Bartilmaameedka hoose/sare</string>
+    <string name="report_target_low_high">Xadka yoolka</string>
     <string name="report_very_low_high">Aad u hooseeya / aad u sarreeya</string>
     <string name="report_clinical_insights">Aragtida caafimaad</string>
-    <string name="report_no_generated_insights_title">Ma jiro fikrado la soo saaray</string>
+    <string name="report_no_generated_insights_title">Digniin qaab ma jirto</string>
     <string name="report_no_generated_insights_message">Ma jiraan digniino qaabaysan oo dheeraad ah oo loo sameeyay muddadan.</string>
     <string name="report_agp_consensus_title">Tixraaca la isku raacsan yahay ee AGP</string>
-    <string name="report_agp_consensus_body">Bartilmaameedyada lagu sheegay warbixintan waxay raacaan qaabka AGP-ga heshiis caalami ah: TIR 70-180 mg/dL (3.9-10.0 mmol/L), TBR &lt;70 iyo &lt;54 mg/dL, TAR&gt;180 and&gt;250 mg/dL, with CV goal &lt;=36%%.</string>
-    <string name="report_page3_title">JugglucoNG Lifaaqa I - AGP iyo Miisaska maalinlaha ah</string>
-    <string name="report_page3_subtitle">Boqolleyda saacadle ah iyo natiijooyinka heerka maalinta</string>
-    <string name="report_hourly_agp_table">Shaxda profile AGP ee saacadle ah</string>
+    <string name="report_agp_consensus_body" formatted="false">Yoolalka caalamiga ah: TIR 70–180 mg/dL (3.9–10.0 mmol/L) ≥ 70%, TBR &lt; 70 mg/dL &lt; 4%, &lt; 54 mg/dL &lt; 1%, TAR &gt; 180 mg/dL &lt; 25%, &gt; 250 mg/dL &lt; 5%, CV ≤ 36%.</string>
+    <string name="report_page3_title">Jadwalka Xogta &amp; Soo-gaadhista</string>
+    <string name="report_page3_subtitle">Boqolleyda saacadle AGP, soo-gaadhista xadka iyo natiijooyinka maalinlaha</string>
+    <string name="report_hourly_agp_table">Boqolleyda saacadle ee AGP</string>
     <string name="report_hour">Saacada</string>
-    <string name="report_samples">Tusaalooyinka</string>
-    <string name="report_iqr">IQR (P25-P75)</string>
+    <string name="report_samples">N</string>
+    <string name="report_iqr">IQR (25–75)</string>
     <string name="report_no_hourly_agp">Ma jiraan sanduuqyo AGP-ga oo saacadle ah oo laga heli karo xadkan.</string>
-    <string name="report_daily_outcomes_table">Shaxda natiijooyinka maalinlaha ah</string>
-    <string name="report_showing_latest_days">Muujinaya %1$d ugu dambeeyay ee %2$d maalmood.</string>
-    <string name="report_page4_title">JugglucoNG Lifaaqa II - Dhacdooyinka iyo Xogaha Maalinlaha ah</string>
-    <string name="report_page4_subtitle">Halbeegyada muujinta Hypo/hyper iyo jaantusyada profile-heer-maalin</string>
-    <string name="report_hypo_hyper_events">Dhacdooyinka soo-gaadhista hypo/hyper</string>
+    <string name="report_daily_outcomes_table">Diiwaanka natiijooyinka maalinlaha</string>
+    <string name="report_showing_latest_days">Muuqinaya %1$d maalmood ee u dambeeyay %2$d leh akhrin.</string>
+    <string name="report_page4_title">Jaantusyada Gulukooska Maalinlaha</string>
+    <string name="report_page4_subtitle">Xariiqyada 24-saac maalin walba oo leh xadka yoolka iyo ka-baxyada</string>
+    <string name="report_hypo_hyper_events" formatted="false">Soo-gaadhista xadka (dhacdooyin ≥ 15 daqiiqo)</string>
     <string name="report_hours_per_day">Saacadaha/maalintii</string>
     <string name="report_events_per_day">Dhacdooyinka/maalintii</string>
-    <string name="report_avg_duration_h">Celceliska muddada (h)</string>
+    <string name="report_avg_duration_h">Celcelis muddo</string>
     <string name="report_daily_glucose_profiles">Tilmaamaha gulukooska ee maalinlaha ah</string>
     <string name="calibration_hide_initial_values">Qari qiyamka isha</string>
     <string name="calibration_hide_initial_values_subtitle">Muuji kaliya qiyamka la isku hagaajiyay marka cabbiriddu darto.</string>
@@ -1722,6 +1766,8 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="calibration_from_journal_title">Ku kalibree cabbirrada sonkorta</string>
     <string name="calibration_from_journal_subtitle">Sonkorta dhiigga ee ku duuban joornaalka, mishiin ama gacan lagu qoray, sidoo kale waxay noqotaa dhibic kalibrayn.</string>
     <string name="calibration_from_journal_badge">Joornaalka</string>
+    <string name="calibration_auto_meter_title">Si toos ah u cabbir qalabka ku xiran</string>
+    <string name="calibration_auto_meter_subtitle">Akhriska qalabka ku xiran si toos ah ayuu u cabbiraa, laakiin kaliya marka sonkortu deggan tahay oo ay u dhowdahay qiimaha dareemaha. Haddii kale, wuxuu ku harayaa xusuus-qorka oo keliya. Daarista tani waxay damisaa “Ku kalibree cabbirrada sonkorta”.</string>
     <string name="calibration_apply_past_subtitle">Marka la damiyo, is-habayntu waxay ka bilaabataa meel u dhow barta is-xajinta ee hore oo hore ayay u fidaysaa.</string>
     <string name="calibration_overwrite_values_title">Qor qiyamka la saxay</string>
     <string name="calibration_overwrite_values_subtitle">Ku qor DB statistics, warbixinnada, iyo dhoofinta</string>
@@ -1766,7 +1812,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="insight_unstable_days">Maalmo Aan degganayn oo Soo noqnoqda</string>
     <string name="insight_unstable_days_desc">Maalmaha %1$d ee daaqadan waxay lahaayeen wax ka yar 50%% inta u dhaxaysa.</string>
     <string name="mq_fetch_calibration_on_add">Soo celi kalfadhiga iibiyaha marka lagu daro</string>
-    <string name="mq_fetch_calibration_on_add_desc">Haddii koodka QR ama aqoonsiga Glutec ee la kaydiyay la heli karo, Juggluco wuxuu isku dayaa inuu soo celiyo xaaladda fadhiga MQ inta lagu jiro dejinta.</string>
+    <string name="mq_fetch_calibration_on_add_desc">Haddii koodka QR ama aqoonsiga Glutec ee la kaydiyay la heli karo, Glucy wuxuu isku dayaa inuu soo celiyo xaaladda fadhiga MQ inta lagu jiro dejinta.</string>
     <string name="mq_bootstrap_button">Soo celi fadhiga iibiyaha</string>
     <string name="mq_bootstrap_dialog_title">Soo celi fadhiga iibiyaha</string>
     <string name="mq_bootstrap_dialog_desc">Ka soo celi xaalada fadhiga iibiyaha ee Glutec. Geli dareemaha QR halkan haddii loo baahdo; koontada, isku xidhka, iyo dejinta API waxay ku nool yihiin Koontada MQ/Glutec.</string>
@@ -1774,7 +1820,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="mq_api_url_label">API URL</string>
     <string name="mq_api_url_desc">Cilladaha HTTPS Glutec API U beddel kan kaliya serfarka gaarka ah ama HTTP cad.</string>
     <string name="mq_account_title">Akoonka MQ / Glutec</string>
-    <string name="mq_account_desc">La wadaagay dhammaan dareemayaasha MQ Loo isticmaalo soo celinta iibiyaha, isku xidhka Glutec ee ikhtiyaarka ah, iyo falalka akoontiga SMS</string>
+    <string name="mq_account_desc">Koonto ay wadaagaan dhammaan dareemayaasha MQ. Waxaa loo isticmaalaa soo celinta fadhiga adeeg-bixiyaha iyo isku xidhka Glutec ee ikhtiyaariga ah.</string>
     <string name="mq_account_linked_desc">Maamul koontada MQ/Glutec ee la wadaago, API URL, iyo isku xidhka ikhtiyaarka ah ee ay isticmaalaan dareemayaasha MQ.</string>
     <string name="mq_account_sign_in_action">Soo gal</string>
     <string name="mq_account_clear_action">Nadiifi xisaabta</string>
@@ -1799,9 +1845,9 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="mq_account_session_valid">Fadhigu waa ansax</string>
     <string name="mq_account_session_invalid">Fadhigu ma ansaxayo</string>
     <string name="mq_manual_calibration_title">Habaynta gacanta</string>
-    <string name="mq_manual_calibration_desc">Deegaanka ilaa Juggluco. Geli qiimaha gulukooska farta ku dheggan %1$s. Waxay u baahan tahay xidhmo MQ ah oo dhawaan nool ah.</string>
+    <string name="mq_manual_calibration_desc">Deegaanka ilaa Glucy. Geli qiimaha gulukooska farta ku dheggan %1$s. Waxay u baahan tahay xidhmo MQ ah oo dhawaan nool ah.</string>
     <string name="mq_follower_title">raace Glutec</string>
-    <string name="mq_follower_desc">Raac akoon kale oo Glutec ah dhexda daruuraha iibiyaha. Daar tan waxay ku abuurtaa dareemaha akhriska-kaliya ee Juggluco.</string>
+    <string name="mq_follower_desc">Raac akoon kale oo Glutec ah dhexda daruuraha iibiyaha. Daar tan waxay ku abuurtaa dareemaha akhriska-kaliya ee Glucy.</string>
     <string name="mq_follower_account_label">Koontada raacda</string>
     <string name="mq_follower_account_desc">Geli lambarka taleefanka Glutec ama akoon si aad u raacdo.</string>
     <string name="mq_follower_enabled_summary">Dabagal on</string>
@@ -1847,6 +1893,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="mq_sms_show_action">Muuji fursadaha</string>
     <string name="mq_sms_hide_action">Qari xulashooyinka</string>
     <string name="journal_title">Joornaal</string>
+    <string name="wear_journal_on_chart">Diiwaanka jaantuska</string>
     <string name="journal_gate_desc">Ku muuji ficillada joornaalka shaxda iyo safafka akhriska</string>
     <string name="predictive_simulation_title">Jilidda saadaalinta</string>
     <string name="predictive_simulation_summary">Gulukoosta mashruuca oo leh isbeddel, karbohaydraytyo joornaal, qaloocyada insulin, iyo dhaqdhaqaaqa</string>
@@ -1926,6 +1973,8 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="journal_food_save_to_library">Ku keydi maktabadda</string>
     <string name="journal_food_protein_short">%1$s g borotiinka</string>
     <string name="journal_food_fat_short">%1$s g dufan</string>
+    <string name="journal_chart_protein_grams">B %1$s %2$s</string>
+    <string name="journal_chart_fat_grams">D %1$s %2$s</string>
     <string name="journal_dose_calculator_desc">Ku soo jeedi insulin ama karbohaydrayt qaabkaaga</string>
     <string name="journal_meal_shape">Qallooca cuntada</string>
     <string name="journal_meal_shape_fast">Degdeg ah</string>
@@ -1954,7 +2003,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="journal_dose_food_component">Cuntada %1$s</string>
     <string name="journal_dose_correction_component">Sixitaan %1$s</string>
     <string name="journal_manage_title">Habaynta joornaalka</string>
-    <string name="journal_manage_desc">Dhis noocyada insulinta, midabada, iyo qalooca dhaqdhaqaaqa</string>
+    <string name="journal_insulin_library_disabled">Gelinta insuliinta iyo talooyinka qiyaasta waa qarsoon yihiin</string>
     <string name="journal_import_health_activity">Hawlaha Health Connect</string>
     <string name="journal_settings_summary">%1$s · %2$d noocyada insulin</string>
     <string name="journal_quick_actions">Log degdeg ah</string>
@@ -2011,7 +2060,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="journal_iob_expanded">IoB %1$s U ayaa hadhay</string>
     <string name="journal_eiob_expanded">eIoB %1$s U ayaa shaqaynaya</string>
     <string name="journal_no_active_insulin">Ma jiro insulin firfircoon</string>
-    <string name="journal_active_now_percent">%1$d%% firfircoon</string>
+    <string name="journal_active_now_percent">%1$s firfircoon</string>
     <string name="journal_visible_events">Dhacdooyinka muuqda</string>
     <string name="journal_empty">Weli ma jiraan dhacdooyin joornaal ah oo ku yaal daaqadan</string>
     <string name="journal_type_insulin">Insulin</string>
@@ -2027,6 +2076,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="journal_source_api">Lagu helay API</string>
     <string name="journal_source_health_connect">Ka yimid Health Connect</string>
     <string name="journal_source_meter">Ka yimid qalabka cabbirka</string>
+    <string name="journal_source_reader">Laga keenay akhriyaha Libre</string>
     <string name="journal_note_label">Ogow</string>
     <string name="journal_onset_label">Bilawga</string>
     <string name="journal_add_preset">Ku dar nooca insulin</string>
@@ -2060,7 +2110,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="journal_active_insulin_subtitle">Waxay ku xisaabtantaa dhinaca IOB iyo saadaasha</string>
     <string name="journal_use_for_calculation">U isticmaal xisaabinta</string>
     <string name="journal_use_for_calculation_subtitle">Waxay oggolaanaysaa talooyinka qiyaasta iyo karbohaydraytyada</string>
-    <string name="journal_active_insulin_summary">Qiyaasaha %1$d · %2$s U · %3$d%% hadda</string>
+    <string name="journal_active_insulin_summary">Qiyaasaha %1$d · %2$s U · %3$s hadda</string>
     <string name="journal_active_insulin_until">Soconaya ilaa %1$s</string>
     <string name="journal_preset_nph">Dhexdhexaad / NPH</string>
     <string name="journal_preset_ultra_long_basal">Basal dheer oo dheer</string>
@@ -2406,8 +2456,8 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="alert_falling_fast">Degdeg u dhacaya</string>
     <string name="alert_rising_fast">Dhaqso u kaca</string>
     <string name="dashboard_show_delta_desc">Isbeddel lagu cabbiray inta u dhexaysa delta, ka hooseeya fallaadha isbeddelka</string>
-    <string name="dashboard_show_delta_title">Delta (Δ) ee dashboard-ka</string>
-    <string name="delta_alarm_interval_follow">Sida Δ (%1$d daq)</string>
+    <string name="dashboard_show_delta_title">Delta ee dashboard-ka</string>
+    <string name="delta_alarm_interval_follow">Sida delta (%1$d daq)</string>
     <string name="delta_alarm_interval_label">Isbeddelka ku tiri muddada</string>
     <string name="delta_border_above_label">Alaarmiga kaliya ee ka sarreeya</string>
     <string name="delta_border_below_label">Digniin kaliya hoos</string>
@@ -2417,8 +2467,8 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="delta_early_trigger_label">Kicin hore</string>
     <string name="delta_interval_1min">1 daq</string>
     <string name="delta_interval_5min">5 daqiiqo</string>
-    <string name="delta_interval_desc">Daaqadda waqtiga ee akhrinta Δ; Qaylodhaanta soo dhacaysa/ kor u kacaysa way raacdaa haddii aan la siin daaqadooda</string>
-    <string name="delta_interval_title">Delta (Δ) inta u dhaxaysa</string>
+    <string name="delta_interval_desc">Daaqadda waqtiga ee akhrinta delta; Qaylodhaanta soo dhacaysa/ kor u kacaysa way raacdaa haddii aan la siin daaqadooda</string>
+    <string name="delta_interval_title">Delta inta u dhaxaysa</string>
     <string name="falling_fast_explanation">Ka digaya ka dib %1$d isku xigta %2$d-daqiiqo u dhaxe mid kastaa hoos ugu dhacaya ugu yaraan %3$s (≈ %4$d daqadda dhicis joogta ah) halka qiimuhu uu joogo ama ka hooseeyo %5$s. Ma jirto saadaal, kaliya isbeddelka cayriin.</string>
     <string name="glucose_palette_band_high">Sare</string>
     <string name="glucose_palette_band_in_range">Xadka saxda ah</string>
@@ -2440,9 +2490,9 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="glucose_palette_reset_all">Dib u habeyn dhammaan midabada</string>
     <string name="glucose_palette_title">Midabada gulukooska</string>
     <string name="notification_show_delta_desc">Isbeddel lagu qiyaasay inta u dhexaysa delta, ee ku xigta falaarta</string>
-    <string name="notification_show_delta_title">Muuji delta (Δ)</string>
-    <string name="display_show_delta_title">Muuji delta (Δ)</string>
-    <string name="widget_show_delta_title">Delta ee widget-yada (Δ)</string>
+    <string name="notification_show_delta_title">Muuji delta</string>
+    <string name="display_show_delta_title">Muuji delta</string>
+    <string name="widget_show_delta_title">Delta ee widget-yada</string>
     <string name="rising_fast_explanation">Ka digaya ka dib %1$d isku xigta ee %2$d-daqiiqo mid walba wuxuu kor u kacayaa ugu yaraan %3$s (≈ %4$d daqiqo koror joogta ah) halka qiimuhu uu joogo ama ka sarreeyo %5$s. Ma jirto saadaal, kaliya isbeddelka cayriin.</string>
     <string name="sensor_expiry_warnings_desc">Waqti kasta oo la doortay wuxuu ka digayaa hal mar dareeme kasta</string>
     <string name="sensor_expiry_warnings_title">Ka dig inta aanu dhicin</string>
@@ -2527,7 +2577,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="risk_low">Yar</string>
     <string name="risk_moderate">Dhexdhexaad</string>
     <string name="risk_high">Sare</string>
-    <string name="stats_coverage_active">Firfircoon %1$d%%</string>
+    <string name="stats_coverage_active">Firfircoon %1$s</string>
     <string name="stats_tight_range_chip">Cidhiidhi %1$d%%</string>
     <string name="stats_tight_range">Heer cidhiidhi ah</string>
     <string name="stats_tight_range_description">Wakhtiga gudaha %1$s — hal tallaabo kaga cidhiidhisan heerkaaga bartilmaameed, si loo raaco sida maalintu ugu dhow tahay heerar aan macaan ahayn.</string>
@@ -2548,6 +2598,12 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="stats_duration_minutes">%1$d daq</string>
     <string name="stats_duration_hours">%1$d saac</string>
     <string name="stats_duration_hours_minutes">%1$d saac %2$d daq</string>
+    <string name="stats_duration_days">%1$d maalin</string>
+    <string name="stats_duration_days_hours">%1$d maalin %2$d saac</string>
+    <plurals name="stats_duration_weeks">
+        <item quantity="one">%1$d toddobaad</item>
+        <item quantity="other">%1$d toddobaad</item>
+    </plurals>
     <string name="stats_tab_days">Maalmo</string>
     <string name="stats_tab_hours">Saacado</string>
     <string name="stats_tab_weekdays">Maalmaha toddobaadka</string>
@@ -2616,6 +2672,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="gri_short">GRI</string>
     <string name="stats_window_label">Muddo</string>
     <string name="stats_arrange_width">Bar ama ballaadh buuxa</string>
+    <string name="stats_arrange_ring">U muuji sida giraan</string>
     <string name="stats_window_3d">3D</string>
     <string name="stats_window_today">Maanta</string>
     <string name="stats_window_24h">24H</string>
@@ -2644,12 +2701,12 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="sensor_handover_multiple_text">Dareemuhu wuu dhacay, laakiin dhowr dareeme oo beddel ah ayaa shaqaynaya. Wareejinta otomaatiga ah waa la dhaafay; fadlan gacanta ku beddel.</string>
     <string name="sensor_handover_successor_ready">Dareemaha beddelka ah wuu diyaar yahay; wareejinta otomaatiga ah ayaa la wareegaysa marka uu dhaco</string>
     <string name="nightscout_upload_iob">Dir insuliinta firfircoon</string>
-    <string name="nightscout_upload_iob_desc">Isticmaal IOB-ga Juggluco halkii kan Nightscout</string>
+    <string name="nightscout_upload_iob_desc">Isticmaal IOB-ga Glucy halkii kan Nightscout</string>
     <string name="journal_iob_source_remote">Qiimayaasha qalabka xogta diraya (Nightscout)</string>
     <string name="ottai_cloud_unbind_title">Dareemahan si joogto ah ma looga furaa?</string>
-    <string name="ottai_cloud_unbind_message">%1$s si joogto ah ayaa looga saari doonaa koontadan Ottai. Koontadu mar dambe ma heli karto aqoonsiyadiisa, dareemuhuna kama shaqayn doono app-ka rasmiga ah ee Ottai. Aqoonsiyada iyo xaaladda dareemaha ee hore loogu kaydiyay JugglucoNG lama beddeli doono. Tallaabadan dib looma celin karo.</string>
+    <string name="ottai_cloud_unbind_message">%1$s si joogto ah ayaa looga saari doonaa koontadan Ottai. Koontadu mar dambe ma heli karto aqoonsiyadiisa, dareemuhuna kama shaqayn doono app-ka rasmiga ah ee Ottai. Aqoonsiyada iyo xaaladda dareemaha ee hore loogu kaydiyay Glucy lama beddeli doono. Tallaabadan dib looma celin karo.</string>
     <string name="ottai_cloud_unbind_confirm">Si joogto ah uga fur</string>
-    <string name="ottai_cloud_unbind_success">Dareemaha si joogto ah ayaa looga furay Ottai. Dareemaha iyo aqoonsiyada ku kaydsan JugglucoNG lama beddelin.</string>
+    <string name="ottai_cloud_unbind_success">Dareemaha si joogto ah ayaa looga furay Ottai. Dareemaha iyo aqoonsiyada ku kaydsan Glucy lama beddelin.</string>
     <string name="ottai_cloud_unbind_failed">Dareemaha lagama furi karin Ottai.</string>
     <string name="ottai_disconnect_forget_unbind">Tirtir aqoonsiga oo ka saar isku-xidhka</string>
     <string name="ottai_disconnect_forget_unbind_desc">Waxay tirtiraysaa furayaasha la keydiyay waxayna dareemaha ka saaraysaa akoonka Ottai. Mar dambe lama xidhi karo.</string>
@@ -2763,7 +2820,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="sms_max_per_hour">Ugu badnaan fariimo saacaddii</string>
     <string name="sms_max_per_day">Ugu badnaan fariimo maalintii</string>
     <string name="sms_sent_today">Waxaa la diray 24-kii saac ee la soo dhaafay: %1$d</string>
-    <string name="sms_permission_desc">JugglucoNG wuxuu u baahan yahay ogolaansho uu SMS ku diro ka hor inta aanay meeshan shaqayn.</string>
+    <string name="sms_permission_desc">Glucy wuxuu u baahan yahay ogolaansho uu SMS ku diro ka hor inta aanay meeshan shaqayn.</string>
     <string name="sms_permission_grant">Ogolow</string>
     <string name="sms_no_telephony">Qalabkani ma diri karo SMS.</string>
     <string name="sms_preview_title">Horudhac</string>
@@ -2781,7 +2838,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="sms_event_no_data">Xog dareeme lama helin %1$d daq</string>
     <string name="sms_event_all_clear">Nabad ayaa jirta</string>
     <string name="sms_event_relay">Cusboonaysiin (xiriir xog ma jiro)</string>
-    <string name="sms_event_test">Fariin tijaabo ah oo ka timid JugglucoNG</string>
+    <string name="sms_event_test">Fariin tijaabo ah oo ka timid Glucy</string>
     <string name="sms_body_no_reading">Weli akhris ma jiro</string>
 
     <!-- In-app updates (GitHub releases) -->
@@ -2821,13 +2878,13 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="app_updates_verifying_title">Soo dejinta ayaa la hubinayaa</string>
     <string name="app_updates_verifying_body">Saxeexa iyo nooca ayaa la hubinayaa ka hor rakibaadda.</string>
     <string name="app_updates_ready_title">%1$s waa diyaar u yahay rakibaad</string>
-    <string name="app_updates_ready_body">Android ayaa ku weydiin doona xaqiijin. JugglucoNG wuu xirmi doonaa oo dib u furmi doonaa; xiriirka dareemayaasha ayaa iskiis u soo noqonaya.</string>
+    <string name="app_updates_ready_body">Android ayaa ku weydiin doona xaqiijin. Glucy wuu xirmi doonaa oo dib u furmi doonaa; xiriirka dareemayaasha ayaa iskiis u soo noqonaya.</string>
     <string name="app_updates_up_to_date_title">Waxaad haysataa nooca ugu dambeeyay</string>
     <string name="app_updates_last_checked">Markii ugu dambeysay la hubiyay %1$s</string>
     <string name="app_updates_never_checked">waligeed</string>
     <string name="app_updates_error_title">Hubinta cusboonaysiinta way fashilantay</string>
-    <string name="app_updates_permission_title">U ogolow JugglucoNG inuu wax rakibo</string>
-    <string name="app_updates_permission_body">Android wuxuu u baahan yahay ogolaansho hal mar ah ka hor inta JugglucoNG uusan rakibin cusboonaysiintiisa.</string>
+    <string name="app_updates_permission_title">U ogolow Glucy inuu wax rakibo</string>
+    <string name="app_updates_permission_body">Android wuxuu u baahan yahay ogolaansho hal mar ah ka hor inta Glucy uusan rakibin cusboonaysiintiisa.</string>
     <string name="app_updates_permission_action">Fur goobaha</string>
     <string name="app_updates_unsupported_store_title">Cusboonaysiintu waxay ka timaadaa suuqa abka</string>
     <string name="app_updates_unsupported_store_body">Nuqulkan waxaa rakibay %1$s, oo iskiis u maamula cusboonaysiinta.</string>
@@ -2838,11 +2895,11 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="app_updates_error_parse">Isha cusboonaysiintu waxay soo celisay wax aan la filayn.</string>
     <string name="app_updates_error_no_artifact">Nooca ugu dambeeyay wax la soo dejiyo uma laha dhismahan.</string>
     <string name="app_updates_error_checksum">Waxa la soo dejiyay kuma habboonayn checksum-kiisa waana la tirtiray.</string>
-    <string name="app_updates_error_signature">APK-ga la soo dejiyay waxaa lagu saxeexay fure kale waana la tirtiray. Kaliya ka rakib JugglucoNG bogga rasmiga ah ee sii deynta.</string>
+    <string name="app_updates_error_signature">APK-ga la soo dejiyay waxaa lagu saxeexay fure kale waana la tirtiray. Kaliya ka rakib Glucy bogga rasmiga ah ee sii deynta.</string>
     <string name="app_updates_error_package">APK-ga la soo dejiyay wuxuu ka tirsan yahay ab kale.</string>
     <string name="app_updates_error_downgrade">Noocaas kama cusla nooca la rakibay.</string>
     <string name="app_updates_error_storage">Meel bannaan oo ku filan lama hayo soo dejinta.</string>
-    <string name="app_updates_error_install_permission">JugglucoNG weli looma ogola inuu abab rakibo.</string>
+    <string name="app_updates_error_install_permission">Glucy weli looma ogola inuu abab rakibo.</string>
     <string name="app_updates_error_install_failed">Rakibaaddu ma dhammaystirmin.</string>
     <string name="app_updates_error_cancelled">Rakibaadda waa la joojiyay.</string>
     <string name="app_updates_source_title">Isha cusboonaysiinta</string>
@@ -2940,6 +2997,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="sensor_vendor_medtrum">Medtrum</string>
     <string name="sensor_type_libre_2">Libre 2</string>
     <string name="sensor_type_libre_3">Libre 3</string>
+    <string name="sensor_type_lingo">Lingo</string>
     <string name="sensor_type_sibionics_gs1">Sibionics GS1</string>
     <string name="sensor_type_sibionics_2">Sibionics 2</string>
     <string name="sensor_type_sibionics_gs3">Sibionics GS3</string>
@@ -3138,7 +3196,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="wearos_config_title">Habaynta Wear OS</string>
     <string name="watch_status_section">Xaaladda saacadda</string>
     <string name="watch_none_found">Lama helin saacado Wear OS ah</string>
-    <string name="watch_none_found_hint">Ka fur Juggluco saacadda, kadibna taabo cusboonaysii</string>
+    <string name="watch_none_found_hint">Ka fur Glucy saacadda, kadibna taabo cusboonaysii</string>
     <string name="watch_routing_section">Hagidda</string>
     <string name="watch_enter_amounts">Ku geli tirada saacadda</string>
     <string name="watch_enter_amounts_on">Gelinta lagu sameeyo saacadda waa la kaydiyaa oo lala jaanqaadaa taleefanka.</string>
@@ -3188,6 +3246,8 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="aidex_algorithm_failed">Taariikhda dareemaha dib looma xisaabin karin</string>
     <string name="voice_chime_title">Dhawaaq ka hor sonkorta</string>
     <string name="voice_chime_desc">Marka hore cod gaaban, si aad u dhegaysato marka qiimaha la sheegayo</string>
+    <string name="voice_speak_twice_title">Laba jeer akhri</string>
+    <string name="voice_speak_twice_desc">Ku celi akhris kasta oo gulukoos ah si ay u fududaato in la maqlo</string>
     <string name="choose_color">Dooro midab</string>
     <string name="data_smoothing_window_desc">Waqti dheer wuxuu si ka badan u simaa isbeddellada</string>
     <string name="data_smoothing_scope_all">Dhammaan qiimayaasha</string>
@@ -3226,7 +3286,7 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
 
     <string name="alert_sound_volume">Codka digniinta</string>
     <string name="watch_forwarding_section">Iyada oo loo marayo ogeysiisyada taleefanka</string>
-    <string name="watch_forwarding_title">U gudbinta gulukooska</string>
+    <string name="watch_forwarding_title">Gudbinta ogeysiisyada</string>
     <string name="watch_forwarding_standard">Android caadi ah</string>
     <string name="watch_forwarding_alarms_only">Digniinaha oo keliya</string>
     <string name="watch_forwarding_every_reading">Akhris kasta oo cusub</string>
@@ -3270,6 +3330,10 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="settings_unit_title">Halbeegga gulukooska</string>
     <string name="settings_alerts_desc">Hoos, kor, isbeddel degdeg ah iyo signal lumay</string>
     <string name="settings_alerts_off_desc">Dhammaan digniinaha way dansan yihiin</string>
+    <string name="settings_alerts_cat_lows">Hoos</string>
+    <string name="settings_alerts_cat_highs">Kor</string>
+    <string name="settings_alerts_cat_trends">Isbeddellada</string>
+    <string name="settings_alerts_cat_sensor">Dareemaha</string>
     <string name="settings_calibration_title">Qalabaynta</string>
     <string name="settings_calibration_desc">Saxid dhiigga farta · habka %1$s</string>
     <string name="settings_smoothing_off_desc">Akhrisyada waxaa loo muujiyaa sida loo cabbiray</string>
@@ -3423,6 +3487,9 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="nightscout_upload_sensor_start">Dir bilowga dareemaha</string>
     <string name="nightscout_upload_sensor_start_desc">Dir dhacdada Sensor Start ee dareeme kasta (daʼda, nooca iyo lambarka taxanaha)</string>
     <string name="ican_calibration_marker">Qalabayn (F6)</string>
+    <string name="ican_calibration_status">Qalabayn</string>
+    <string name="ican_calibration_installed">Waa la rakibay</string>
+    <string name="ican_calibration_not_installed">Lama rakibin</string>
 
     <!-- Spoken glucose trend; no arrow symbols for the TTS engine. -->
     <string name="tts_trend_stable">deggan</string>
@@ -3571,4 +3638,380 @@ Marka la cadaadiyo OK waxay dhalin doontaa xidhiidh teleefankan oo waxa ay soo b
     <string name="food_move_up">Kor u dhaqaaji</string>
     <string name="food_move_down">Hoos u dhaqaaji</string>
     <string name="spanish">Isbaanish</string>
+    <string name="portuguese_portugal">Bortuqiis (Bortuqaal)</string>
+    <string name="portuguese_brazil">Bortuqiis (Baraasiil)</string>
+    <string name="floating_layout_reading">Akhris</string>
+    <string name="floating_layout_secondary">Qiimaha labaad</string>
+    <string name="floating_layout_delta">Delta</string>
+    <string name="floating_layout_arrow">Fallaadha isbeddelka</string>
+    <string name="floating_layout_camera">Godka kamarada</string>
+    <string name="floating_layout_camera_desc">Waxyaabaha ka sarreeya waxay ka horreeyaan kamarada, inta kalena way ka dambeeyaan</string>
+    <string name="floating_layout_hidden">Qarsoon</string>
+    <string name="floating_layout_order_desc">Jiid gacan si aad shay u guurto</string>
+    <!-- Voice on Bluetooth & car audio (#653, #1002) -->
+    <string name="voice_bt_audio_title">Bluetooth iyo codka baabuurka</string>
+    <string name="voice_bt_audio_desc">Si toos ah u akhri cabbirrada marka baabuur ama cod Bluetooth ku xiran yahay</string>
+    <string name="voice_bt_status_active">Shaqeynaya · %1$s</string>
+    <string name="voice_bt_status_paused">Hakad ku jira xiriirkan · %1$s</string>
+    <string name="voice_bt_status_waiting_any">Diyaar · Cod kasta oo Bluetooth ah</string>
+    <string name="voice_bt_status_waiting_device">Diyaar · %1$s</string>
+    <string name="voice_bt_status_waiting_count">Diyaar · %1$d qalab</string>
+    <string name="voice_bt_status_waiting_car_mode">Diyaar · Android Auto</string>
+    <string name="voice_bt_status_no_devices">Dooro qalab si aad u bilowdo</string>
+    <string name="voice_bt_resume_session">Sii wad codka xiriirkan</string>
+    <string name="voice_bt_devices_title">Qalabka codka</string>
+    <string name="voice_bt_choose_devices">Dooro qalabka</string>
+    <string name="voice_bt_devices_sheet_desc">Dooro goorta akhriska codku si toos ah u bilaabmo</string>
+    <string name="voice_bt_devices_none_summary">Taabo si aad u doorato baabuur ama qalab Bluetooth</string>
+    <string name="voice_bt_devices_connected_hint">Ku xiran: %1$s · Taabo si aad u doorato</string>
+    <string name="voice_bt_devices_more_format">%1$s + %2$d kale</string>
+    <string name="voice_bt_devices_any_and_car">Cod kasta oo Bluetooth ah · Android Auto</string>
+    <string name="voice_bt_scope_selected">Qalabka la doortay</string>
+    <string name="voice_bt_scope_any">Cod kasta oo Bluetooth ah</string>
+    <string name="voice_bt_scope_any_desc">Si toos ah u akhri cabbirrada mar kasta oo codka baabuurka, dhagaha, ama sameecad Bluetooth ku xiran tahay.</string>
+    <string name="voice_bt_car_mode_title">Android Auto iyo habka baabuurka</string>
+    <string name="voice_bt_car_mode_desc">Sidoo kale shid marka Android Auto ama habka baabuurku shaqeynayo</string>
+    <string name="voice_bt_car_mode_label">Android Auto</string>
+    <string name="voice_bt_audio_fallback_label">Codka Bluetooth</string>
+    <string name="voice_bt_section_connected">Hadda ku xiran</string>
+    <string name="voice_bt_section_paired">Codka Bluetooth ee lammaansan</string>
+    <string name="voice_bt_section_saved">Qalabka la keydiyay</string>
+    <string name="voice_bt_device_connected">Ku xiran</string>
+    <string name="voice_bt_device_connected_calls_only">Ku xiran (wacitaanno keliya)</string>
+    <string name="voice_bt_device_paired">Lammaansan</string>
+    <string name="voice_bt_device_not_paired">Aan lammaansanayn</string>
+    <string name="voice_bt_permission_desc">U oggolow Bluetooth si aad uga doorato baabuurta iyo dhagaha lammaansan xitaa marka aanay ku xirnayn.</string>
+    <string name="voice_bt_grant_permission">Oggolow Bluetooth</string>
+    <string name="voice_bt_no_devices_found">Lama helin qalab cod Bluetooth oo lammaansan. Ku lammaani baabuurkaaga ama dhagahaaga dejinta Bluetooth ee Android, ama hadda ku xir.</string>
+    <string name="voice_bt_show_all_paired">Muuji dhammaan qalabka lammaansan</string>
+    <string name="voice_bt_show_audio_only">Muuji qalabka codka oo keliya</string>
+    <string name="voice_bt_interval_title">Inta u dhexeysa akhriska</string>
+    <string name="voice_bt_interval_same">La mid ah kan caadiga ah (%1$s)</string>
+    <string name="voice_bt_speak_alarms_title">Akhri digniinaha marka la xiran yahay</string>
+    <string name="voice_bt_speak_alarms_desc">Ku dhawaaq digniinaha sonkorta xitaa marka akhriska digniinuhu dansan yahay</string>
+    <string name="voice_bt_announce_connect_title">Ku dhawaaq marka la xiro</string>
+    <string name="voice_bt_announce_connect_desc">Akhri cabbirka hadda jira wax yar ka dib xiriirka</string>
+    <string name="talker_media_sound_desc">U isticmaal codka warbaahinta halkii aad ka isticmaali lahayd codka ogeysiisyada</string>
+    <string name="secondsbetween_desc">Farqiga ugu yar ee u dhexeeya akhrisyada cusub ee dareemaha</string>
+    <string name="voice_volume_title">Codka</string>
+    <string name="voice_volume_softer">Dabacsan</string>
+    <string name="voice_volume_normal">Caadi</string>
+    <string name="voice_volume_louder">Dheer</string>
+    <string name="voice_volume_max">Ugu sarreeya</string>
+    <string name="voice_bt_announce_delay_title">Dib-u-dhaca xiriirinta</string>
+    <string name="voice_bt_announce_delay_value">%1$d ilb</string>
+    <string name="voice_bt_media_stream_title">U mari codka warbaahinta</string>
+    <string name="voice_bt_media_stream_desc">Ka ciyaar codka warbaahinta baabuurka si ogeysiisyada aamusan aanay u joojin</string>
+
+    <!-- Kotlin Libre 3 driver -->
+    <string name="libre3_managed_title">Libre 3</string>
+    <string name="libre3_managed_settings_desc">Aqoonsiga qaataha iyo xogta isku xirka</string>
+    <string name="libre3_managed_receiver_account">Adeegso aqoonsiga akoonka LibreView</string>
+    <string name="libre3_managed_receiver_desc">Aqoonsiga qaataha %1$s</string>
+    <string name="libre3_managed_identity_none">Lama soo dejin</string>
+    <string name="libre3_managed_identity_list">Xirmada aqoonsiga abka %1$s: %2$s</string>
+    <string name="libre3_managed_identity_desc">Glucy badanaa waxay soo dejisaa xogtan marka aad iskaanto dareemaha Libre 3.</string>
+    <string name="libre3_managed_receiver_own">Aqoonsiga qaataha taleefanka %1$s</string>
+    <string name="libre3_managed_receiver_help">Adeegso isla aqoonsiga qaataha marka aad wareejinayso dareeme shaqaynaya.</string>
+    <string name="libre3_managed_credentials">Xogta aqoonsiga ee isku xirka</string>
+    <string name="libre3_managed_identity_ready">Waxaa lagu kaydiyey taleefankan</string>
+    <string name="libre3_managed_source_title">Ilo gaar ah</string>
+    <string name="libre3_managed_remove_title">Ma tirtiraysaa xogta aqoonsiga ee isku xirka?</string>
+    <string name="libre3_managed_remove_desc">Dareemayaasha ku xiran way joojin karaan dirista cabbirrada ilaa xogta aqoonsiga la soo celiyo.</string>
+    <string name="libre3_managed_identity_source">Isha %1$s (sha256 %2$s…) ee %3$s</string>
+    <string name="libre3_managed_identity_download">Soo deji aqoonsiyada</string>
+    <string name="libre3_managed_source_url">URL-ka isha aqoonsiga (https)</string>
+    <string name="libre3_managed_source_digest">SHA-256 ee faylka aqoonsiga</string>
+    <string name="libre3_managed_source_save">Isticmaal ishan</string>
+    <string name="libre3_managed_source_invalid">Geli URL HTTPS iyo SHA-256 ee faylka oo 64 xaraf ah</string>
+    <string name="libre3_managed_receiver_none">wali ma jiro aqoonsiga koontada LibreView</string>
+    <string name="libre3_managed_identity_import">Soo geli faylka aqoonsiga</string>
+    <string name="libre3_managed_identity_remove">Ka saar</string>
+    <string name="libre3_managed_identity_imported">%1$d aqoonsi abka ayaa la soo geliyey</string>
+    <string name="libre3_managed_identity_import_failed">Xogta isku xirka lama soo gelin karin: %1$s</string>
+    <string name="libre3_managed_identity_missing">Qaybta Dareemayaasha, fur Ku dar dareeme → Libre → Libre 3 si aad u soo dejiso xogta aqoonsiga ee isku xirka.</string>
+    <string name="libre3_status_services_missing">Adeegyada dareemaha ayaa maqan; mar kale ayaa la isku dayayaa</string>
+    <string name="libre3_lingo_identity_missing">Qaybta Dareemayaasha, fur Ku dar dareeme → Libre → Libre 3 si aad u soo geliso faylka aqoonsiga Lingo ka hor iskaanka.</string>
+    <string name="libre3_lingo_version_unsupported">Dareemahan Lingo wuxuu adeegsadaa nooc borotokool amni oo aan la taageerin.</string>
+    <string name="libre3_status_certificate_rejected">Shahaadada dareemaha lama aqoonsan; mar kale iskaan garee</string>
+    <string name="libre3_status_identity_missing">Aqoonsiga abka Libre 3 lama soo gelin</string>
+    <string name="libre3_status_lingo_identity_missing">Aqoonsiga abka Lingo lama soo gelin</string>
+    <string name="libre3_status_identity_rejected">Dareemuhu ma aqbalin aqoonsiga abka</string>
+    <string name="libre3_managed_receiver_save_failed">Aqoonsiga qaataha lama kaydin karin. Hubi kaydka qalabka oo mar kale isku day. Isku xirka NFC waa xanniban yahay ilaa aqoonsiga la kaydiyo.</string>
+
+    <string name="font_weight_light">Khafiif</string>
+    <string name="font_weight_regular">Caadi</string>
+    <string name="font_weight_medium">Dhexdhexaad</string>
+    <string name="calibration_algorithm_sane_weighted_ols_title">OLS miisaan leh oo xadeysan</string>
+    <string name="calibration_algorithm_sane_weighted_ols_desc">Isbarbardhig toosan oo xogta cusub miisaan dheeraad ah la siiyo, xadka janjeerka leh</string>
+    <string name="calibration_algorithm_xdrip_median_slope_title">Janjeerka dhexe ee xDrip</string>
+    <string name="calibration_algorithm_xdrip_median_slope_desc">Dhexdhexaadka janjeerka lammaanaha (habka Theil-Sen), u adkeysta qiyamka ka baxsan</string>
+    <string name="calibration_algorithm_time_weighted_robust_title">Dib-u-celin adag oo waqti lagu miisaamay</string>
+    <string name="calibration_algorithm_time_weighted_robust_desc">Dib-u-celin miisaan leh oo nooca Huber ah, oo waqti la yaraada</string>
+    <string name="calibration_algorithm_elastic_interpolation_title">Isku-xidh dabacsan oo waqti lagu miisaamay</string>
+    <string name="calibration_algorithm_elastic_interpolation_desc">Isku-xidh maxalli ah oo u dhexeeya barahaga barroosinka, lagu daray isbeddelka guud</string>
+    <string name="calibration_algorithm_adaptive_ensemble_title">Koox la qabsanaysa (lagu taliyay)</string>
+    <string name="calibration_algorithm_adaptive_ensemble_desc">Waxay isku daraysaa saadaasha adag, dabacsan iyo janjeerka dhexe</string>
+    <string name="sensor_status_idle">Fadhiya</string>
+    <string name="sensor_status_paused">La hakiyay</string>
+    <string name="sensor_status_searching">Raadinaya</string>
+    <string name="sensor_status_connecting">Ku xidhmaya</string>
+    <string name="sensor_status_discovering">Baadhaya</string>
+    <string name="sensor_status_discovering_services">Baadhaya adeegyada</string>
+    <string name="sensor_status_subscribing">Is-diiwaangelinaya</string>
+    <string name="sensor_status_authenticating">Xaqiijinaya</string>
+    <string name="sensor_status_handshaking">Gacan-qaadaya</string>
+    <string name="sensor_status_syncing_time">Waqtiga la jaanqaadaya</string>
+    <string name="sensor_status_waiting_for_data">Xog sugaya</string>
+    <string name="sensor_status_error">Khalad</string>
+    <string name="sensor_status_streaming_awaiting_data">Gudbinaya (xog sugaya)</string>
+    <string name="ottai_status_needs_cloud_bind">Wuxuu u baahan yahay ku xidhka daruuraha</string>
+    <string name="anytime_status_fetching_history">Soo dejinaya taariikhda %1$d/%2$d</string>
+    <string name="anytime_status_ending_cycle">Wareegga waa la dhammaynayaa</string>
+    <string name="anytime_status_end_cycle_failed">Dhammaynta wareegga way fashilantay</string>
+    <string name="language_available_title">Luqadaha la heli karo</string>
+
+    <string name="report_style_clinical">Caafimaad</string>
+    <string name="report_style_editorial">Daabacaad</string>
+    <string name="report_style_monochrome">Madow &amp; Cad</string>
+    <string name="report_export_title">Dhoofi warbixinta AGP</string>
+    <string name="report_export_subtitle_days">%1$d maalmood · %2$s · %3$s</string>
+    <string name="report_export_subtitle_range">%1$s · %2$s · %3$s</string>
+    <string name="report_period_title">Muddada warbixinta</string>
+    <string name="report_period_custom">Gaar</string>
+    <string name="report_period_use_active">Adeegso muddada firfircoon (%1$s)</string>
+    <string name="report_preset_title">Qoto-dheerta warbixinta</string>
+    <string name="report_preset_agp">AGP 1 bog</string>
+    <string name="report_preset_standard">Caadi</string>
+    <string name="report_preset_detailed">Faahfaahsan</string>
+    <string name="report_preset_agp_desc">Soo koobid caafimaad hal bog leh TIR iyo AGP 24-saac ah.</string>
+    <string name="report_preset_standard_desc">Soo koobid AGP, qaababka &amp; khatarta, iyo jaantusyada maalinlaha ah.</string>
+    <string name="report_preset_detailed_desc">Warbixin buuxda oo leh jaantusyo maalinle ah iyo jadwal saacadle iyo maalinle ah.</string>
+    <string name="report_paper_size">Cabbirka warqadda</string>
+    <string name="report_paper_a4">A4</string>
+    <string name="report_paper_letter">US Letter</string>
+    <string name="report_customize_sections">Habee qaybaha</string>
+    <string name="report_sections_summary_count">%1$d ka mid ah %2$d qaybood oo ikhtiyaari ah</string>
+    <string name="report_section_patterns_risk">Qaababka, isbeddelka &amp; khatarta</string>
+    <string name="report_section_daily_profiles">Jaantusyada gulukooska maalinlaha</string>
+    <string name="report_section_data_tables">Jadwalka xogta saacadle &amp; maalinle</string>
+    <string name="report_section_insights">Aragtiyo caafimaad</string>
+    <string name="report_action_save_pdf">Kaydi PDF</string>
+    <string name="report_action_share_pdf">Wadaag PDF</string>
+    <string name="report_generating">Samaynaya PDF…</string>
+    <string name="report_kicker">ASTAANTA GULUKOOSKA SOCDA · WARBIXIN CAAFIMAAD CGM</string>
+    <string name="report_generated_at">La sameeyay %1$s</string>
+    <string name="report_page_of">Bogga %1$d ee %2$d</string>
+    <string name="report_masthead_meta">%1$s (%2$d maalmood) · %3$s akhrin · %4$s</string>
+    <string name="report_glucose_metrics_heading">Halbeegyada gulukooska &amp; dhaqdhaqaaqa dareemaha</string>
+    <string name="report_sensor_active_detail">%1$d ka mid ah %2$d maalmood · %3$d-daqiiqo</string>
+    <string name="report_hourly_exposure_title">Qaybinta xuduudaha 24-saac</string>
+    <string name="report_day_parts_heading">Waqtiga maalinta</string>
+    <string name="report_weekdays_heading">Maalinta toddobaadka</string>
+    <string name="report_risk_episodes_heading">Tilmaamayaasha khatarta &amp; dhacdooyinka</string>
+    <string name="report_vs_prior">vs %1$dm hore</string>
+    <string name="report_active_pct">Firfircoon</string>
+    <string name="report_min_max_short">Ugu yar–Ugu badan</string>
+    <string name="report_low_short">Hoose</string>
+    <string name="report_high_short">Sare</string>
+    <string name="report_avg_per_day">%1$s/m</string>
+    <string name="report_risk_low">Khatar yar</string>
+    <string name="report_risk_moderate">Dhexdhexaad</string>
+    <string name="report_risk_high">Khatar sare</string>
+    <!-- Dexcom Clarity upload (net/clarity) -->
+    <string name="clarity_title">Dexcom Clarity</string>
+    <string name="clarity_desc">U soo rar akhrisyada akoonkaaga Dexcom Clarity</string>
+    <string name="clarity_active_desc">Wuxuu soo raraa akhrisyada dareemaha si rugtaada caafimaadku ugu aragto Clarity</string>
+    <string name="clarity_send_enabled">U dir Clarity</string>
+    <string name="clarity_section_upload">Soo rarid</string>
+    <string name="clarity_section_account">Akoonka Dexcom</string>
+    <string name="clarity_change_start">Beddel taariikhda bilowga</string>
+    <string name="clarity_start_date">Bilow: %1$s</string>
+    <string name="clarity_change_start_title">Ma beddelaysaa taariikhda bilowga Clarity?</string>
+    <string name="clarity_change_start_confirm">Ma isticmaashaa %1$s? Taariikh hore waxay diraysaa xog hore oo aan weli la xaqiijin. Taariikh dambe waxay ka boodaysaa xog hore oo aan la dirin. Xogta la xaqiijiyay iyo dufcadaha sugaya waa la hayaa; taariikhda Clarity lama tirtiro dibna looma dejiyo.</string>
+    <string name="clarity_use_history">Isticmaal taariikhda Libre 3</string>
+    <string name="clarity_use_history_desc">U dir taariikhda Libre 3 halkii qiimayaasha daqiiqad kasta</string>
+    <string name="clarity_send_journal">U dir qoraallada joornaalka</string>
+    <string name="clarity_send_journal_desc">Ka dir karbohaydareedka, insuliinta, cabbirrada farta, dhaqdhaqaaqa iyo qoraallada joornaalka</string>
+    <string name="clarity_not_signed_in">Lama gelin</string>
+    <string name="clarity_signed_in_as">Waa la galay (akoon %1$s)</string>
+    <string name="clarity_login_country">Koodhka dalka (2 xaraf)</string>
+    <string name="clarity_sign_in">Gal Dexcom</string>
+    <string name="clarity_change_account_hint">Dami \"U dir Clarity\" si aad ugu gasho akoon kale.</string>
+    <string name="clarity_login_pending_hint">Galitaan ayaa go\'ay ka dib markii Dexcom aqbalay. Dhammee si aad u haysato, ama mar kale gal.</string>
+    <string name="clarity_login_finish_pending">Dhammee galitaanka sugaya</string>
+    <string name="clarity_try_again">Isku day mar kale</string>
+    <string name="clarity_login_tls_error">Xiriirka sugan ee Dexcom lama xaqiijin karin.</string>
+    <string name="clarity_login_load_error">Bogga galitaanka Dexcom lama soo gelin karin.</string>
+    <string name="clarity_login_http_error">Bogga galitaanka Dexcom wuxuu soo celiyay HTTP %1$d.</string>
+    <string name="clarity_login_destination_error">Bogga galitaanku wuxuu codsaday meel aan la taageerin.</string>
+    <string name="clarity_login_start_error">Lama bilaabi karo galitaanka Dexcom.</string>
+    <string name="clarity_login_in_progress">Galitaan ayaa weli dhammaanaya. Sug, kadibna isku day \"Dhammee galitaanka sugaya\".</string>
+    <string name="clarity_login_completing">Waa la dhammaynayaa galitaanka Dexcom…</string>
+    <string name="clarity_login_complete_error">Lama dhammayn karo galitaanka Dexcom.</string>
+    <string name="clarity_login_retry_error">%1$s\nHaddii Dexcom aqbalay galitaankaaga, isku day \"Dhammee galitaanka sugaya\"; haddii kale mar kale gal.</string>
+    <string name="clarity_last_ack">Xaqiijintii u dambeysay: %1$s</string>
+    <string name="clarity_ack_count">Akhrisyada dareemaha ee la xaqiijiyay: %1$d</string>
+    <string name="clarity_ack_latest">Akhriskii ugu dambeeyay ee la xaqiijiyay: %1$s</string>
+    <string name="clarity_pending_glucose">Akhrisyada sugaya: %1$d, %2$s ilaa %3$s</string>
+    <string name="clarity_read_settings_error">Lama akhrin karo dejinta Clarity</string>
+    <string name="clarity_save_settings_error">Lama kaydin karo dejinta Clarity</string>
+    <string name="clarity_unavailable">Soo raridda Clarity lagama heli karo noocan</string>
+    <string name="clarity_warning">Aan rasmi ahayn: Glucy wuxuu u galaa oo u soo raraa sida app-ka Dexcom laftiisa. Dexcom wuu beddeli karaa ama xannibi karaa wakhti kasta.</string>
+    <string name="dashboard_glucose_chart_dots">U muuji cabbirrada gulukoosta sida dhibco</string>
+    <string name="dashboard_glucose_chart_dot_size">Cabbirka dhibcaha garaafka gulukoosta</string>
+    <!-- FreeStyle Libre 2 reader on a USB cable -->
+    <string name="libre_reader_title">Akhriyaha Libre 2</string>
+    <string name="libre_reader_connecting">Waxaa lagu xirayaa akhriyaha… Isla markiiba la xiro kadib waxay qaadan kartaa ilaa hal daqiiqo.</string>
+    <string name="libre_reader_nothing_body">Tan iyo soo dejintii u dambeysay akhriyaha ma laha qoraal cusub.</string>
+    <string name="libre_reader_adoption_retry">Lama xiriirin karin diiwaanka jira. Hubi buuggaaga xusuus-qorka ka hor intaadan dooran shaygan.</string>
+    <string name="libre_reader_failed">Soo dejintu way guuldareysatay: %1$s</string>
+    <string name="libre_reader_permission_denied">Ogolaanshaha USB ee akhriyaha lama bixin.</string>
+    <string name="libre_reader_unplugged">Akhriyaha waa la furay.</string>
+    <string name="libre_reader_journal_from">Akhriyaha Libre 2 %1$s</string>
+    <string name="libre_reader_note_rapid_nodose">Insuliin degdeg ah (qiyaas la\'aan)</string>
+    <string name="libre_reader_note_long_nodose">Insuliin muddo dheer (qiyaas la\'aan)</string>
+    <string name="libre_reader_note_meal_nodose">Cunto (karbohaydreet la\'aan)</string>
+    <string name="libre_reader_note_medication">Daawo</string>
+    <string name="libre_reader_reading">Waxaa la akhrinayaa akhriyaha…</string>
+    <string name="libre_reader_glucose">Akhrinta gulukooska ee jaantuska: %1$d</string>
+    <string name="libre_reader_rapid">Insuliin degdeg u shaqeeya</string>
+    <string name="libre_reader_long">Insuliin muddo dheer shaqeeya</string>
+    <string name="libre_reader_done">Waxaa lagu daray %1$d akhrin gulukoos iyo %2$d qoraal xusuus-qor.</string>
+    <string name="libre_reader_merged">%1$d ka mid ah waxay beddeleen qoraallo aad adigu gacanta ku qortay.</string>
+    <string name="libre_reader_some_failed">%1$d lama kaydin karin, waxaana mar kale la soo bandhigi doonaa marka xigta.</string>
+    <string name="anytime_setup_qr_invalid">Kani ma aha koodh QR oo sax ah oo lagu kalibareeyo Anytime. Nadiifi goobta si aad u sii waddo QR la’aan, ama iskaan koodhka QR ee kalibareynta dareemaha.</string>
+    <string name="anytime_setup_qr_wrong_label">Tani waxay u egtahay summadda badeecadda/UDI, ee ma aha koodhka QR ee kalibareynta. Nadiifi goobta si aad u sii waddo QR la’aan, ama iskaan koodhka QR ee kalibareynta dareemaha.</string>
+    <string name="anytime_setup_qr_accepted">Koodhka QR ee kalibareynta waa la aqbalay · K=%1$s R=%2$s · %3$d maalmood</string>
+    <string name="heart_rate_chart_title">Garaaca wadnaha jaantuska</string>
+    <string name="heart_rate_chart_desc">Garaaca wadnaha Health Connect</string>
+    <string name="heart_rate_chart_off">Dami</string>
+    <string name="heart_rate_chart_line">Xariiq</string>
+    <string name="heart_rate_chart_strip">Qayb</string>
+    <string name="heart_rate_chart_tooltip">Marka la taabto</string>
+    <string name="heart_rate_chart_permission_needed">U oggolow garaaca wadnaha Health Connect</string>
+    <string name="heart_rate_tooltip_value">%1$d garaac/daq (%2$d–%3$d)</string>
+    <string name="heart_rate_current_value">%1$d garaac/daq</string>
+    <string name="heart_rate_current_value_age">%1$s · %2$s</string>
+    <string name="previous_sensors">Dareemayaashii hore</string>
+    <string name="previous_sensor_visible">Ku muuji jaantusyada</string>
+    <string name="sensor_line_labels">Magacyada dareemayaasha ee xariiqyada jaantuska</string>
+    <string name="previous_sensor_delete_confirm">Ma laga tirtiraa qalabkan dhammaan cabbirrada gulukoosta iyo qiimayaasha la soo bandhigay ee loo kaydiyay %1$s? Dareemaha waa laga saarayaa liiskan. Lama soo celin karo.</string>
+    <string name="android_auto_glucose_title">Glucose</string>
+    <string name="android_auto_loading">Soo dejinaya glucose…</string>
+    <string name="android_auto_no_current_reading">Ma jirto akhris glucose oo hadda ah</string>
+    <string name="android_auto_open_phone">Fur Glucy telefoonkaaga oo hubi xiriirka dareemaha.</string>
+    <string name="android_auto_trend">Isbeddel %1$s</string>
+    <string name="android_auto_measured_at">Waxaa la cabbiray %1$s · %2$s</string>
+    <string name="android_auto_just_now">hadda</string>
+    <string name="android_auto_minutes_ago">%1$d daqiiqo ka hor</string>
+    <string name="android_auto_refresh">Cusboonaysii</string>
+    <string name="health_connect_open_settings">Dejinta Health Connect</string>
+    <string name="health_connect_unavailable_toast">Health Connect kama jirto qalabkan</string>
+    <string name="health_connect_status_connected">Waa la xidhay</string>
+    <string name="health_connect_status_connected_desc">Maamul xogta lala wadaago Health Connect</string>
+    <string name="health_connect_status_permissions_needed">Oggolaansho ayaa loo baahan yahay</string>
+    <string name="health_connect_status_permissions_needed_desc">U oggolow gelitaanka Health Connect noocyada xogta ee shidan</string>
+    <string name="health_connect_status_update_required">Cusboonaysiin ayaa loo baahan yahay</string>
+    <string name="health_connect_status_update_required_desc">Ku rakib ama cusboonaysii Health Connect si aad xog u wadaagto</string>
+    <string name="health_connect_status_unavailable">Lama heli karo</string>
+    <string name="health_connect_status_unavailable_desc">Health Connect kama jirto qalabkan</string>
+    <string name="health_connect_status_not_connected">Lama xidhin</string>
+    <string name="health_connect_status_not_connected_desc">Shid nooc kasta oo xog ah hoosta si aad u xidho</string>
+    <string name="health_connect_grant_permissions">Bixi oggolaanshaha</string>
+    <string name="health_connect_update_action">Cusboonaysii Health Connect</string>
+    <string name="health_connect_export_glucose_title">Sonkorta dhiigga</string>
+    <string name="health_connect_export_glucose_desc">Ku qor cabbirrada sonkorta Health Connect</string>
+    <string name="health_connect_export_glucose_permission_needed">U oggolow gelitaanka sonkorta dhiigga gudaha Health Connect</string>
+    <string name="health_connect_import_activity_title">Tallaabooyinka iyo jimicsiga</string>
+    <string name="health_connect_activity_permission_needed">U oggolow gelitaanka tallaabooyinka iyo jimicsiga gudaha Health Connect</string>
+    <string name="health_connect_activity_journal_off">Shid buug-qoraalka si aad u aragto jimicsiga iyo tallaabooyinka la soo dejiyay</string>
+    <string name="health_connect_import_heart_rate_title">Garaaca wadnaha</string>
+    <string name="health_connect_heart_rate_chart_summary">Jaantuska: %1$s</string>
+    <string name="health_connect_sync_started">Waxaa laga soo iswaafajinayaa Health Connect</string>
+    <string name="health_connect_sync_background_active">Iswaafajinta gadaasha 15-kii daqiiqo kasta</string>
+    <string name="health_connect_sync_foreground_only">Horta keliya — u oggolow gelitaanka gadaasha</string>
+    <string name="health_connect_sync_when_open">Wuxuu iswaafajiyaa inta app-ku furan yahay</string>
+    <string name="journal_health_connect_manage_desc">Maamul soo dejinta Health Connect</string>
+    <string name="health_connect_status_paused">La hakiyay</string>
+    <string name="health_connect_status_paused_desc">Shid si aad u soo celiso dejintii hore</string>
+    <string name="health_connect_sync_now_action">Iswaafaji hadda</string>
+    <string name="health_connect_import_weight_title">Miisaanka jirka</string>
+    <string name="health_connect_weight_permission_needed">U oggolow gelitaanka miisaanka gudaha Health Connect</string>
+    <string name="health_connect_weight_journal_off">Shid buug-qoraalka si aad u isticmaasho miisaanka la soo dejiyay</string>
+    <string name="journal_import_health_weight_desc">Ku hay miisaanka jirka ee buugga mid cusub oo ka yimaada Health Connect</string>
+    <string name="health_connect_section_export">Dhoofin</string>
+    <string name="health_connect_section_import">Soo dejin</string>
+    <string name="health_connect_manage_permissions_title">Maamul oggolaanshaha</string>
+    <string name="health_connect_manage_permissions_with_count">Maamul oggolaanshaha (%1$d/%2$d)</string>
+    <string name="glucy_rename_title">JugglucoNG hadda waa Glucy</string>
+    <string name="glucy_rename_body">Magac iyo astaan cusub. Dareemayaashaada, cabbirradaada iyo dejimahaagu weli way jiraan.</string>
+    <string name="wear_open_status_title">Xaaladda iyo dejimaha</string>
+    <string name="wear_reset_defaults_confirm">Ma dib u dejisaa hagidda Wear OS ee saacaddan oo aad ku celisaa xidhiidhka dareemaha taleefanka?</string>
+    <string name="wear_route_via_phone">Taleefanka dhexdiisa</string>
+    <string name="wear_detail_node_id">Aqoonsiga saacadda</string>
+    <string name="wear_detail_history_chunks">%1$s (%2$d qaybood)</string>
+    <string name="wear_detail_network_info">Xogta shabakadda</string>
+    <string name="wear_updates_title">App-ka saacadda iyo cusboonaysiinta</string>
+    <string name="wear_alarms_title">Digniinaha saacadda</string>
+    <string name="wear_setup_watch">Diyaari saacad</string>
+    <string name="wear_sheet_phone_version">App-ka taleefanka</string>
+    <string name="wear_sheet_watch_version">App-ka saacadda</string>
+    <string name="wear_install_steps_heading">Sida loo rakibo ama loo cusboonaysiiyo</string>
+    <string name="wear_status_protocol_mismatch">Nooca saacadda kuma habboona</string>
+    <string name="wear_updates_protocol_mismatch">Ku cusboonaysii taleefanka iyo saacadda noocyo isku mid ah</string>
+    <string name="wear_watches_section">Saacadaha</string>
+    <string name="wear_phone_activity">Hawlaha Wear OS ee taleefankan</string>
+    <string name="wear_history_attempt">Isku daygii u dambeeyay ee gudbinta taariikhda</string>
+    <string name="wear_request_queued">Codsiga safka ayaa lagu daray</string>
+    <string name="wear_no_watch_connected_short">Kuma xidhna</string>
+    <string name="wear_open_on_watch">Ka fur Glucy saacaddaada</string>
+    <string name="wear_debug_apk">Adeegso APK-ga tijaabada ee Wear OS</string>
+    <string name="wear_wireless_debug">Daar khalad-baarista bilaa fiilada ah</string>
+    <string name="wear_install_on_watch">Ku rakib saacadda</string>
+    <string name="wear_installing">Rakibidda…</string>
+    <string name="wear_use_installer">Adeegso ADB ama rakibaha Wear OS</string>
+    <string name="wear_developer_options">Dejinta saacadda › Xulashooyinka horumariyaha</string>
+    <string name="wear_matching_build">Adeegso nooca Wear OS ee u dhigma</string>
+    <string name="wear_same_wifi">Ku xidh labada qalab isku shabakad Wi-Fi</string>
+    <string name="wear_pair_new">Saacadda ka taabo Lammaani qalab cusub</string>
+    <string name="wear_check_address">Hubi cinwaanka saacadda ku qoran</string>
+    <string name="wear_disable_debug">Dami cillad-bixinta bilaa fiilada ah</string>
+    <string name="wear_no_release">Lama helin ab saacad oo u dhigma noocan.</string>
+    <string name="wear_pair_again">Saacadda ka fur Lammaani qalab cusub oo isku day mar kale.</string>
+    <string name="wear_last_received">Markii ugu dambaysay ee saacaddani heshay</string>
+    <string name="wear_check_watch_build">Hubi abka saacadda</string>
+    <string name="wear_checking_watch_build">Abka saacadda waa la hubinayaa…</string>
+    <string name="wear_watch_build_matches">Abka saacadda wuxuu la mid yahay kan taleefanka</string>
+    <string name="wear_matching_watch_build_available">Nooc ku habboon saacadda ayaa diyaar ah</string>
+    <string name="wear_watch_build_newer">Abka saacadda ayaa ka cusub kan taleefanka</string>
+    <string name="wear_watch_build_unverified">Lama xaqiijin karo nooca saacadda ku rakiban</string>
+    <string name="wear_install_matching_build_action">Ku rakib nooca ku habboon</string>
+    <string name="wear_watch_app_installed">Abka saacadda waa la rakibay</string>
+    <string name="wear_adb_manage">Lammaanaynta ADB</string>
+    <string name="wear_adb_saved">Lammaanaynta waa la kaydiyay</string>
+    <string name="wear_adb_not_saved">Lama kaydin</string>
+    <string name="wear_adb_pair_action">Lammaanee oo dib u rakib</string>
+    <string name="wear_adb_pair_again_action">Mar kale lammaanee oo dib u rakib</string>
+    <string name="wear_adb_forget">Ka saar lammaanaynta taleefankan</string>
+    <string name="wear_adb_forget_on_watch">Saacadda: Khalad-baarista bilaa fiilada ah › Qalabka lammaanaysan</string>
+    <string name="wear_adb_management_description">Ku lammaanee khalad-baarista bilaa fiilada ah si aad abka u rakibto</string>
+    <string name="wear_adb_saved_unavailable">Lama soo celin karo xiriirka iyadoo la adeegsanayo lammaanayntii kaydsanayd. Hubi khalad-baarista bilaa fiilada ah ama mar kale lammaanee.</string>
+    <string name="wear_adb_completion_description">Dib u isticmaal lammaanayntan 7 maalmood inta khalad-baarista bilaa fiilada ahi daaran tahay</string>
+    <string name="wear_adb_keep_updates">U kaydi cusboonaysiinta mustaqbalka</string>
+    <string name="wear_adb_tear_down">Dhammee adigoon kaydin</string>
+    <string name="wear_adb_forget_confirmation">Lammaanaynta kaydsan ayaa laga saarayaa taleefankan. Waa inaad mar kale qalabka lammaanaysaa si aad u rakibto cusboonaysiinta saacadda.</string>
+
+    <string name="journal_type_blood_pressure">Cadaadiska dhiigga</string>
+    <string name="journal_bp_value_mmhg">%1$d/%2$d mmHg</string>
+    <string name="journal_bp_pulse_value">%1$d bpm</string>
+    <string name="journal_dashboard_blood_pressure_desc">Calaamadaha shaxda ee cadaadiska dhiigga la soo dejiyay</string>
+    <string name="health_connect_import_blood_pressure_title">Cadaadiska dhiigga</string>
+    <string name="health_connect_import_blood_pressure_desc">Ku dar cabbirrada cadaadiska dhiigga buug-qoraalka</string>
+    <string name="health_connect_blood_pressure_permission_needed">U oggolow gelitaanka cadaadiska dhiigga gudaha Health Connect</string>
+
+    <string name="health_connect_import_resting_heart_rate_title">Garaaca nasashada</string>
+    <string name="health_connect_import_resting_heart_rate_desc">Muuji calaamadaha garaaca nasashada iyo garaaca cadaadiska dhiigga</string>
+    <string name="health_connect_resting_heart_rate_permission_needed">U oggolow gelitaanka garaaca nasashada gudaha Health Connect</string>
+    <string name="resting_heart_rate_tooltip_value">Nasasho %1$d bpm</string>
 </resources>

@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-UPSTREAM_REPO = 'ctqvva/JugglucoNG'
+UPSTREAM_REPO = 'ctqvva/Glucy'
 OUR_REPO = 'lbarmen/JugglucoNGmod'
 HOOK_RE = re.compile(r'MOD-HOOK:([A-Za-z0-9_.-]+)')
 

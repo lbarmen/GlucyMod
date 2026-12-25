@@ -78,19 +78,25 @@ object HistoryRepositoryAccess {
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
-    ) {
-        runCatching { bridge?.storeHistoryBatchAsync(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl) }
-            .onFailure { Log.stack(TAG, "storeHistoryBatchAsync failed", it) }
-    }
+        listener: HistoryWriteListener? = null,
+    ): HistoryWriteOutcome =
+        runCatching {
+            bridge?.storeHistoryBatchAsync(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, listener)
+                // The watch registers no bridge: it keeps no Room history to write to.
+                ?: HistoryWriteOutcome.SKIPPED
+        }.onFailure { Log.stack(TAG, "storeHistoryBatchAsync failed", it) }
+            .getOrDefault(HistoryWriteOutcome.FAILED)
 
     @JvmStatic
+    @JvmOverloads
     fun storeHistoryBatchBlocking(
         sensorSerial: String,
         timestamps: LongArray,
         valuesMgdl: FloatArray,
         rawValuesMgdl: FloatArray,
+        liveRate: HistoryLiveRate? = null,
     ): Boolean =
-        runCatching { bridge?.storeHistoryBatchBlocking(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl) }
+        runCatching { bridge?.storeHistoryBatchBlocking(sensorSerial, timestamps, valuesMgdl, rawValuesMgdl, liveRate) }
             .onFailure { Log.stack(TAG, "storeHistoryBatchBlocking failed", it) }
             .getOrNull() ?: false
 
@@ -114,6 +120,25 @@ object HistoryRepositoryAccess {
             )
         }.onFailure { Log.stack(TAG, "storeHistoryBatchWithSourceBlocking failed", it) }
             .getOrNull() ?: false
+
+    @JvmStatic
+    fun replaceHistoryIntervalsBlocking(
+        sensorSerial: String,
+        timestamps: LongArray,
+        valuesMgdl: FloatArray,
+        rawValuesMgdl: FloatArray,
+        replacedIntervalsMs: List<LongRange>,
+    ): HistoryReplaceOutcome =
+        runCatching {
+            bridge?.replaceHistoryIntervalsBlocking(
+                sensorSerial,
+                timestamps,
+                valuesMgdl,
+                rawValuesMgdl,
+                replacedIntervalsMs,
+            )
+        }.onFailure { Log.stack(TAG, "replaceHistoryIntervalsBlocking failed", it) }
+            .getOrNull() ?: HistoryReplaceOutcome.FAILED
 
     @JvmStatic
     fun getLatestTimestampForSensorBlocking(sensorSerial: String): Long =
@@ -144,6 +169,39 @@ object HistoryRepositoryAccess {
         endTime: Long,
     ): LongArray = getHistoryTimestampsForSensorOrNull(sensorSerial, startTime, endTime) ?: LongArray(0)
 
+    fun storeMissingHistoryBatchBlocking(
+        sensorSerial: String,
+        timestamps: LongArray,
+        valuesMgdl: FloatArray,
+    ): LongArray? =
+        runCatching { bridge?.storeMissingHistoryBatchBlocking(sensorSerial, timestamps, valuesMgdl) }
+            .onFailure { Log.stack(TAG, "storeMissingHistoryBatchBlocking failed", it) }
+            .getOrNull()
+
+    fun getDeletedHistoryTimestampsForSensorOrNull(
+        sensorSerial: String,
+        startTime: Long,
+        endTime: Long,
+    ): LongArray? =
+        runCatching { bridge?.getDeletedHistoryTimestampsForSensorBlocking(sensorSerial, startTime, endTime) }
+            .onFailure { Log.stack(TAG, "getDeletedHistoryTimestampsForSensorOrNull failed", it) }
+            .getOrNull()
+
+    fun getDeletedPastHistoryTimestampsForSensorOrNull(
+        sensorSerial: String,
+        startTime: Long,
+        endTime: Long,
+    ): LongArray? =
+        runCatching { bridge?.getDeletedPastHistoryTimestampsForSensorBlocking(sensorSerial, startTime, endTime) }
+            .onFailure { Log.stack(TAG, "getDeletedPastHistoryTimestampsForSensorOrNull failed", it) }
+            .getOrNull()
+
+    @JvmStatic
+    fun isMinuteDeletedByUserOrNull(sensorSerial: String, timestamp: Long): Boolean? =
+        runCatching { bridge?.isMinuteDeletedByUserBlocking(sensorSerial, timestamp) }
+            .onFailure { Log.stack(TAG, "isMinuteDeletedByUserOrNull failed", it) }
+            .getOrNull()
+
     @JvmStatic
     fun deleteReadingsForSensorAfterBlocking(sensorSerial: String, timestampExclusive: Long): Int =
         runCatching { bridge?.deleteReadingsForSensorAfterBlocking(sensorSerial, timestampExclusive) }
@@ -156,6 +214,11 @@ object HistoryRepositoryAccess {
             .onFailure { Log.stack(TAG, "getMainSensorOwnership failed", it) }
             .getOrNull() ?: tk.glucodata.chart.MainSensorOwnership.NONE
 
+    internal fun previousChartSeries(startTimeMs: Long, isMmol: Boolean, excluded: List<String>) =
+        runCatching { bridge?.previousChartSeries(startTimeMs, isMmol, excluded) }
+            .onFailure { Log.stack(TAG, "Previous sensor chart query failed", it) }
+            .getOrNull().orEmpty()
+
     @JvmStatic
     fun getHistoryForSensor(
         sensorSerial: String?,
@@ -165,6 +228,22 @@ object HistoryRepositoryAccess {
         val resolvedSerial = sensorSerial?.takeIf { it.isNotBlank() } ?: return null
         return runCatching { bridge?.getHistoryForNotificationForSensor(resolvedSerial, startTimeMs, isMmol) }
             .onFailure { Log.stack(TAG, "getHistoryForSensor failed", it) }
+            .getOrNull()
+    }
+
+    /**
+     * Only [sensorSerial]'s own stored rows (never imported or unknown-source
+     * history), or null when Room is unavailable or the query failed.
+     */
+    @JvmStatic
+    fun getSensorOnlyHistory(
+        sensorSerial: String?,
+        startTimeMs: Long,
+        isMmol: Boolean,
+    ): List<GlucosePoint>? {
+        val resolvedSerial = sensorSerial?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { bridge?.getHistoryForSensorBlocking(resolvedSerial, startTimeMs, isMmol) }
+            .onFailure { Log.stack(TAG, "getSensorOnlyHistory failed", it) }
             .getOrNull()
     }
 }

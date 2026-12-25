@@ -37,7 +37,7 @@ import tk.glucodata.ui.util.ConnectedButtonGroup
  * ModCareLinkEntry, inside the existing hook `carelink-settings` - no new hook). Nothing in a build without the window.
  */
 @Composable
-fun CalReminderEntry(tint: Color) {
+fun CalReminderEntry(tint: Color, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val intent = remember(context) { CalReminderSettingsActivity.intentIfDeclared(context) } ?: return
     SettingsItem(
@@ -46,6 +46,7 @@ fun CalReminderEntry(tint: Color) {
         icon = Symbols.BloodtypeFilled,
         iconTint = tint,
         position = CardPosition.MIDDLE,
+        modifier = modifier,
         onClick = {
             try {
                 context.startActivity(Intent(intent))

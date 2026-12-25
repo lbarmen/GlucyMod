@@ -2,6 +2,7 @@ package tk.glucodata.drivers.aidex
 
 import android.content.Context
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCharacteristic
 import android.os.Handler
 import android.net.Uri
@@ -73,10 +74,20 @@ class AiDexAlgorithmRuntimeTests {
         companion object {
             var start = 0L
             var historyWrites = 0
+            var failHistoryWriteAt = 0
+            var duringHistoryWrite: () -> Unit = {}
+            var historyWritesWhenFreed = -1
+            var glucoseHistory: LongArray? = null
             @JvmStatic @Implementation fun getDeviceAddress(pointer: Long, fresh: Boolean): String? = null
             @JvmStatic @Implementation fun getSensorStartmsec(pointer: Long): Long = start
             @JvmStatic @Implementation fun getSensorUiSnapshot(serial: String): LongArray? = null
-            @JvmStatic @Implementation fun aidexStoreHistoryData(pointer: Long, time: Long, glucose: Float, raw: Float) { historyWrites++ }
+            @JvmStatic @Implementation fun getGlucoseHistoryForSensor(serial: String, startSec: Long): LongArray? = glucoseHistory
+            @JvmStatic @Implementation fun freedataptr(pointer: Long) { historyWritesWhenFreed = historyWrites }
+            @JvmStatic @Implementation fun aidexStoreHistoryData(pointer: Long, time: Long, glucose: Float, raw: Float) {
+                historyWrites++
+                duringHistoryWrite()
+                check(historyWrites != failHistoryWriteAt) { "native history write failed" }
+            }
         }
     }
 
@@ -137,6 +148,8 @@ class AiDexAlgorithmRuntimeTests {
     private var completionNotifications = 0
     private var roomWrites = 0
     private var roomAttempts = 0
+    private var roomAccepts = true
+    private var roomReadsFail = false
     private var lastRoomBatch = LongArray(0)
     private var seriesTransform: ((FloatArray, LongArray) -> FloatArray)? = null
     private val sourceHistoryRequests = ArrayList<Long?>()
@@ -162,6 +175,12 @@ class AiDexAlgorithmRuntimeTests {
         AiDexSourceJournalBackup.file(Applic.app.filesDir, serial).parentFile!!.deleteRecursively()
         NativeInputs.start = System.currentTimeMillis() - 180_000L
         NativeInputs.historyWrites = 0
+        NativeInputs.failHistoryWriteAt = 0
+        NativeInputs.duringHistoryWrite = {}
+        NativeInputs.historyWritesWhenFreed = -1
+        NativeInputs.glucoseHistory = null
+        roomAccepts = true
+        roomReadsFail = false
         RefreshSink.statusRefreshes = 0
         SensorBluetooth.gattcallbacks.clear()
         ManagedCurrentSensor.clear()
@@ -180,7 +199,9 @@ class AiDexAlgorithmRuntimeTests {
         HistoryRepositoryAccess.register(Proxy.newProxyInstance(HistoryRepositoryBridge::class.java.classLoader,
             arrayOf(HistoryRepositoryBridge::class.java)) { _, method, args ->
             when (method.name) {
-                "getHistoryForNotificationForSensor" -> room.map { (time, value) ->
+                "getHistoryForNotificationForSensor",
+                "getHistoryForSensorBlocking",
+                -> if (roomReadsFail) null else room.map { (time, value) ->
                     val unit = if (args!![2] as Boolean) 18.0182f else 1f
                     GlucosePoint(time, value / unit, (roomRaw[time] ?: 0f) / unit)
                 }
@@ -188,6 +209,7 @@ class AiDexAlgorithmRuntimeTests {
                 "storeHistoryBatchBlocking" -> {
                     roomAttempts++
                     beforeRoomWrite()
+                    if (!roomAccepts) return@newProxyInstance false
                     val times = args!![1] as LongArray
                     val values = args[2] as FloatArray
                     lastRoomBatch = times.copyOf()
@@ -224,13 +246,13 @@ class AiDexAlgorithmRuntimeTests {
         PublicationSink.current = null
     }
 
-    private fun installRuntime() {
+    private fun installRuntime(nativePointer: () -> Long = { 0L }) {
         executor = QueuedExecutor()
         val store = AiDexBleManager::class.java.getDeclaredMethod("storeAlgorithmLive", AiDexAlgorithmReading::class.java,
             AiDexAlgorithmReading::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
         val publish = AiDexBleManager::class.java.getDeclaredMethod("publishAlgorithmReading", AiDexAlgorithmReading::class.java,
             Boolean::class.javaPrimitiveType).apply { isAccessible = true }
-        runtime = AiDexAlgorithmRuntime(Applic.app, serial, { 0L }, { NativeInputs.start }, { false },
+        runtime = AiDexAlgorithmRuntime(Applic.app, serial, nativePointer, { false }, { NativeInputs.start }, { false },
             storeLive = { row, previous -> store.invoke(driver, row, previous, Natives.AIDEX_TREND_UNKNOWN) as AiDexAlgorithmReading },
             publish = { row, live -> publish.invoke(driver, row, live); Unit }, worker = executor,
             requestSourceHistory = { sourceHistoryRequests += it })
@@ -255,8 +277,12 @@ class AiDexAlgorithmRuntimeTests {
     private fun choose(mode: Int) { assertTrue(runtime.select(mode)); executor.runNext() }
 
     private fun historyField(name: String) = AiDexBleManager::class.java.getDeclaredField(name).apply { isAccessible = true }
-    private fun historyResponse(method: String, bytes: ByteArray) = AiDexBleManager::class.java
-        .getDeclaredMethod(method, ByteArray::class.java).apply { isAccessible = true }.invoke(driver, bytes)
+    /** The real response path: a CRC-validated frame, its trailer included. */
+    private fun historyResponse(frame: ByteArray) {
+        val crc = Crc16CcittFalse.checksum(frame)
+        AiDexBleManager::class.java.getDeclaredMethod("handleF002Response", ByteArray::class.java, BluetoothGatt::class.java)
+            .apply { isAccessible = true }.invoke(driver, frame + byteArrayOf(crc.toByte(), (crc shr 8).toByte()), newGatt())
+    }
     private fun prepareHistoryPage() {
         driver.dataptr = 1L
         SuperGattCallback::class.java.getDeclaredField("sensorstartmsec").apply { isAccessible = true }.setLong(driver, NativeInputs.start)
@@ -281,7 +307,7 @@ class AiDexAlgorithmRuntimeTests {
         assertTrue(journal.mkdir()) // Force journal I/O failure, with no Room rows for this page.
         prepareHistoryPage()
         historyField("historyNewestOffset").setInt(driver, 3) // Raw cursor 4 is already caught up.
-        historyResponse("handleHistoryBriefResponse", briefPage())
+        historyResponse(briefPage())
         assertFalse(historyField("historyDownloading").getBoolean(driver))
         assertEquals(2, historyField("historyBriefNextIndex").getInt(driver))
         assertEquals(2, historyField("historyRawNextIndex").getInt(driver))
@@ -301,11 +327,11 @@ class AiDexAlgorithmRuntimeTests {
         driver.dataptr = 1L
         SuperGattCallback::class.java.getDeclaredField("sensorstartmsec").apply { isAccessible = true }.setLong(driver, NativeInputs.start)
         historyField("hasAuthoritativeSessionStart").setBoolean(driver, true)
-        historyResponse("handleHistoryRangeResponse", byteArrayOf(AiDexOpcodes.GET_HISTORY_RANGE.toByte(), 0, 1, 0, 1, 0, 3, 0))
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORY_RANGE.toByte(), 0, 1, 0, 1, 0, 3, 0))
         assertEquals(2, historyField("historyRawNextIndex").getInt(driver))
         assertEquals("DOWNLOADING_CALIBRATED", historyField("historyPhase").get(driver).toString())
-        historyResponse("handleHistoryRawResponse", byteArrayOf(AiDexOpcodes.GET_HISTORIES_RAW.toByte(), 0, 2, 0, 105, 0, 110, 0))
-        historyResponse("handleHistoryBriefResponse", briefPage())
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORIES_RAW.toByte(), 0, 2, 0, 105, 0, 110, 0))
+        historyResponse(briefPage())
         assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
         executor.runNext()
         for ((offset, factory) in listOf(2 to 105f, 3 to 110f)) {
@@ -322,13 +348,407 @@ class AiDexAlgorithmRuntimeTests {
         assertTrue(journal.parentFile!!.mkdirs() || journal.parentFile!!.isDirectory)
         assertTrue(journal.mkdir())
         prepareHistoryPage()
-        historyResponse("handleHistoryBriefResponse", briefPage())
+        historyResponse(briefPage())
         assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
         assertTrue(historyField("historyDownloading").getBoolean(driver))
         assertEquals(2, NativeInputs.historyWrites)
+        // No journal can refill an interrupted download's buffer, so Room has the rows already.
+        assertEquals(105f, room[historyTime(2)]!!, 0f)
+        assertEquals(110f, room[historyTime(3)]!!, 0f)
+        driver.dataptr = 0L
+    }
+
+    @Test fun stockPageNeitherJournaledNorInRoomStaysPending() {
+        val journal = AiDexSourceJournalBackup.file(Applic.app.filesDir, serial)
+        assertTrue(journal.parentFile!!.mkdirs() || journal.parentFile!!.isDirectory)
+        assertTrue(journal.mkdir())
+        roomAccepts = false
+        prepareHistoryPage()
+        historyResponse(briefPage())
+        assertPageKept()
+        assertTrue(room.isEmpty())
+        driver.dataptr = 0L
+    }
+
+    private fun historyTime(offset: Int) = NativeInputs.start + offset * 60_000L
+    private fun setSensorStart(start: Long) =
+        SuperGattCallback::class.java.getDeclaredField("sensorstartmsec").apply { isAccessible = true }.setLong(driver, start)
+
+    private fun assertPageKept() {
+        assertFalse(historyField("historyDownloading").getBoolean(driver))
+        assertEquals(2, historyField("historyBriefNextIndex").getInt(driver))
+        assertEquals(2, historyField("historyRawNextIndex").getInt(driver))
+    }
+
+    /** A new driver has only the persisted cursors, and none of the factory cache. */
+    private fun reconnectWithRecreatedDriver() {
+        runtime.close()
+        driver.dataptr = 0L
+        driver = AiDexBleManager(serial, 0L, 4)
+        SensorBluetooth.gattcallbacks.clear()
+        SensorBluetooth.gattcallbacks.add(driver)
+        installRuntime()
+        while (executor.pending.isNotEmpty()) executor.runNext()
+        driver.dataptr = 1L
+        setSensorStart(NativeInputs.start)
+        historyField("hasAuthoritativeSessionStart").setBoolean(driver, true)
+    }
+
+    private fun downloadRowsTwoAndThree() {
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORY_RANGE.toByte(), 0, 1, 0, 1, 0, 3, 0))
+        assertEquals("DOWNLOADING_CALIBRATED", historyField("historyPhase").get(driver).toString())
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORIES_RAW.toByte(), 0, 2, 0, 105, 0, 110, 0))
+        historyResponse(briefPage())
+        assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
+        while (executor.pending.isNotEmpty()) executor.runNext()
+        assertEquals(105f, room[historyTime(2)]!!, 0f)
+        assertEquals(110f, room[historyTime(3)]!!, 0f)
+        driver.dataptr = 0L
+    }
+
+    @Test fun historyPageWaitsForAMissingSensorStart() {
+        prepareHistoryPage()
+        historyField("historyNewestOffset").setInt(driver, 3)
+        historyField("hasAuthoritativeSessionStart").setBoolean(driver, false)
+        setSensorStart(0L)
+        historyResponse(briefPage())
+        assertPageKept()
+        assertEquals(0, NativeInputs.historyWrites)
+        assertTrue(runtime.controller.journal.snapshot().isEmpty())
+
+        // Same connection: the start arrives, and the next download stores the page.
+        historyField("hasAuthoritativeSessionStart").setBoolean(driver, true)
+        setSensorStart(NativeInputs.start)
+        downloadRowsTwoAndThree()
+    }
+
+    @Test fun historyPageWaitsForAMissingNativePointerAcrossReconnect() {
+        prepareHistoryPage()
+        historyField("historyNewestOffset").setInt(driver, 3)
+        driver.dataptr = 0L
+        historyResponse(briefPage())
+        assertPageKept()
+        assertTrue(room.isEmpty())
+        assertTrue(runtime.controller.journal.snapshot().isEmpty())
+
+        reconnectWithRecreatedDriver()
+        assertEquals(2, historyField("historyBriefNextIndex").getInt(driver))
+        downloadRowsTwoAndThree()
+        assertEquals(2, NativeInputs.historyWrites)
+    }
+
+    @Test fun partlyWrittenHistoryPageIsFetchedAgainAfterReconnect() {
+        prepareHistoryPage()
+        historyField("historyNewestOffset").setInt(driver, 3)
+        NativeInputs.failHistoryWriteAt = 2
+        historyResponse(briefPage())
+        assertPageKept()
+        assertEquals(2, NativeInputs.historyWrites)
+
+        NativeInputs.failHistoryWriteAt = 0
+        reconnectWithRecreatedDriver()
+        downloadRowsTwoAndThree()
+        assertEquals(4, NativeInputs.historyWrites) // The whole page, the written row included.
+    }
+
+    @Test fun pageStoredBeforeAFailedOneStillReachesRoom() {
+        prepareHistoryPage()
+        historyResponse(briefPage())
+        assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
+        assertTrue(room.isEmpty()) // Buffered for the end of the download.
         @Suppress("UNCHECKED_CAST")
-        val pending = historyField("pendingRoomHistoryValues").get(driver) as List<Float>
-        assertEquals(listOf(105f, 110f), pending)
+        (historyField("calibratedGlucoseCache").get(driver) as MutableMap<Int, Int>)[4] = 115
+        driver.dataptr = 0L
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORIES.toByte(), 0, 4, 0, 0xE8.toByte(), 3, 0, 0, 1))
+        assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
+        while (executor.pending.isNotEmpty()) executor.runNext()
+        assertEquals(setOf(historyTime(2), historyTime(3)), room.keys.toSet())
+        assertFalse(runtime.failed)
+    }
+
+    @Test fun disconnectDuringADownloadKeepsStoredRowsAndRefetchesTheLostFactoryCache() {
+        prepareHistoryPage()
+        historyField("historyRawNextIndex").setInt(driver, 5)
+        @Suppress("UNCHECKED_CAST")
+        (historyField("calibratedGlucoseCache").get(driver) as MutableMap<Int, Int>)[4] = 115
+        historyResponse(briefPage())
+        AiDexBleManager::class.java.getDeclaredMethod("resetConnectionRuntimeState", String::class.java, Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }.invoke(driver, "disconnect", false)
+        while (executor.pending.isNotEmpty()) executor.runNext()
+        assertEquals(setOf(historyTime(2), historyTime(3)), room.keys.toSet())
+        // Reconnecting within the same minute: 0x23 is refetched rather than skipped as caught up.
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORY_RANGE.toByte(), 0, 1, 0, 1, 0, 4, 0))
+        assertEquals(4, historyField("historyRawNextIndex").getInt(driver))
+        assertEquals("DOWNLOADING_CALIBRATED", historyField("historyPhase").get(driver).toString())
+        driver.dataptr = 0L
+    }
+
+    private fun restartWithCaughtUpRawCursor(brief: Int) {
+        Applic.app.getSharedPreferences("AiDexNativePrefs", Context.MODE_PRIVATE).edit()
+            .putInt("historyRawNextIndex_$serial", 4).putInt("historyBriefNextIndex_$serial", brief).commit()
+        reconnectWithRecreatedDriver()
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORY_RANGE.toByte(), 0, 1, 0, 1, 0, 3, 0))
+        assertEquals("DOWNLOADING_CALIBRATED", historyField("historyPhase").get(driver).toString())
+    }
+
+    @Test fun restartAfterTheLastFactoryPageOfAFirstDownloadFetchesItAgain() {
+        restartWithCaughtUpRawCursor(brief = 0)
+        assertEquals(1, historyField("historyRawNextIndex").getInt(driver))
+        assertEquals(1, historyField("historyBriefNextIndex").getInt(driver))
+        downloadRowsTwoAndThree()
+    }
+
+    @Test fun restartBetweenFactoryAndRawPagesFetchesTheFactoryPageAgain() {
+        restartWithCaughtUpRawCursor(brief = 2)
+        assertEquals(2, historyField("historyRawNextIndex").getInt(driver))
+        downloadRowsTwoAndThree()
+    }
+
+    private fun rangeTo(newest: Int) = historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORY_RANGE.toByte(), 0, 1, 0, 1, 0, newest.toByte(), 0))
+    private fun rawPage(start: Int, vararg glucose: Int) = byteArrayOf(AiDexOpcodes.GET_HISTORIES_RAW.toByte(), 0, start.toByte(), 0) +
+        glucose.flatMap { listOf(it.toByte(), (it shr 8).toByte()) }
+    private fun briefRows(start: Int, vararg valid: Boolean) = byteArrayOf(AiDexOpcodes.GET_HISTORIES.toByte(), 0, start.toByte(), 0) +
+        valid.flatMap { if (it) listOf<Byte>(0xE8.toByte(), 3, 0, 0, 1) else listOf<Byte>(0, 0, 0, 0, 0) }
+
+    @Test fun factoryPageCrcIsNotAnotherReading() {
+        prepareHistoryPage()
+        @Suppress("UNCHECKED_CAST")
+        val cache = historyField("calibratedGlucoseCache").get(driver) as MutableMap<Int, Int>
+        cache.clear()
+        historyField("historyRawNextIndex").setInt(driver, 2)
+        historyField("historyNewestOffset").setInt(driver, 6)
+        historyResponse(rawPage(2, 105, 100))
+        assertEquals(mapOf(2 to 105, 3 to 100), cache)
+        assertEquals(4, historyField("historyRawNextIndex").getInt(driver)) // The real minute 4 is next.
+        driver.dataptr = 0L
+    }
+
+    @Test fun emptyFactoryPageStillMovesOnToRawHistory() {
+        prepareHistoryPage()
+        historyField("historyRawNextIndex").setInt(driver, 4)
+        historyField("historyPhase").set(driver, historyField("historyPhase").type.enumConstants!!.first { it.toString() == "DOWNLOADING_CALIBRATED" })
+        historyResponse(rawPage(4))
+        assertEquals("DOWNLOADING_RAW", historyField("historyPhase").get(driver).toString())
+        assertEquals(4, historyField("historyRawNextIndex").getInt(driver))
+        driver.dataptr = 0L
+    }
+
+    /** Minute 4 has raw data and a 0x23 sentinel, so it is stored with minute 3's factory glucose. */
+    private fun resumeAtTheSentinelRow() = resumeAtTheRow(factoryGlucose = 1023, stored = 110f)
+
+    private fun failAtTheSentinelRow() {
+        NativeInputs.start = System.currentTimeMillis() - 600_000L
+        prepareHistoryPage()
+        historyField("historyRawNextIndex").setInt(driver, 5)
+        historyResponse(briefPage())
+        driver.dataptr = 0L // Fails before the row is journaled, so only the retry can store it.
+        historyResponse(briefRows(4, true))
+        assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
+        assertEquals(4, historyField("historyRawNextIndex").getInt(driver))
+        driver.dataptr = 1L
+    }
+
+    @Test fun retriedRowKeepsThePrecedingFactoryGlucoseAfterReconnect() {
+        failAtTheSentinelRow()
+        disconnect()
+        resumeAtTheSentinelRow()
+    }
+
+    @Test fun retriedRowKeepsThePrecedingFactoryGlucoseAfterRestart() {
+        failAtTheSentinelRow()
+        reconnectWithRecreatedDriver()
+        resumeAtTheSentinelRow()
+    }
+
+    @Test fun precedingFactoryGlucoseIsNotUsedAtAnotherCursorOrAfterCompletion() {
+        failAtTheSentinelRow()
+        historyField("historyBriefNextIndex").setInt(driver, 3) // Repair rewound past it.
+        rangeTo(4)
+        assertNull(historyField("lastCalibratedGlucoseFallback").get(driver))
+        historyField("historyBriefNextIndex").setInt(driver, 4)
+        rangeTo(4)
+        assertEquals(110, historyField("lastCalibratedGlucoseFallback").get(driver))
+        historyField("historyBriefNextIndex").setInt(driver, 5) // Caught up.
+        AiDexBleManager::class.java.getDeclaredMethod("onHistoryDownloadComplete").apply { isAccessible = true }.invoke(driver)
+        historyField("historyBriefNextIndex").setInt(driver, 4)
+        rangeTo(4)
+        assertNull(historyField("lastCalibratedGlucoseFallback").get(driver))
+        driver.dataptr = 0L
+    }
+
+    @Test fun pageOfAllZeroRowsDoesNotHideLaterReadings() {
+        NativeInputs.start = System.currentTimeMillis() - 600_000L
+        prepareHistoryPage()
+        historyField("historyNewestOffset").setInt(driver, 5)
+        historyField("historyRawNextIndex").setInt(driver, 6)
+        @Suppress("UNCHECKED_CAST")
+        (historyField("calibratedGlucoseCache").get(driver) as MutableMap<Int, Int>).putAll(mapOf(4 to 115, 5 to 120))
+        historyResponse(briefRows(2, false, false))
+        assertTrue(historyField("historyDownloading").getBoolean(driver))
+        assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
+        historyResponse(briefRows(4, true, true))
+        assertFalse(historyField("historyDownloading").getBoolean(driver))
+        assertEquals(6, historyField("historyBriefNextIndex").getInt(driver))
+        assertEquals(setOf(historyTime(4), historyTime(5)), room.keys.toSet())
+        driver.dataptr = 0L
+    }
+
+    /** Minutes 2 and 3 are stored; minute 4, the newest, has no raw data yet. */
+    private fun endAtAnAllZeroRow(factoryGlucose: Int?) {
+        NativeInputs.start = System.currentTimeMillis() - 600_000L
+        prepareHistoryPage()
+        historyField("historyRawNextIndex").setInt(driver, 5)
+        @Suppress("UNCHECKED_CAST")
+        if (factoryGlucose != null) (historyField("calibratedGlucoseCache").get(driver) as MutableMap<Int, Int>)[4] = factoryGlucose
+        historyResponse(briefPage())
+        historyResponse(briefRows(4, false))
+        assertFalse(historyField("historyDownloading").getBoolean(driver))
+        assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
+        while (executor.pending.isNotEmpty()) executor.runNext()
+        assertEquals(setOf(historyTime(2), historyTime(3)), room.keys.toSet())
+    }
+
+    private fun resumeAtTheRow(factoryGlucose: Int, stored: Float) {
+        rangeTo(4)
+        assertEquals("DOWNLOADING_CALIBRATED", historyField("historyPhase").get(driver).toString())
+        historyResponse(rawPage(4, factoryGlucose))
+        historyResponse(briefRows(4, true))
+        assertEquals(5, historyField("historyBriefNextIndex").getInt(driver))
+        while (executor.pending.isNotEmpty()) executor.runNext()
+        assertEquals(stored, room[historyTime(4)]!!, 0f)
+        driver.dataptr = 0L
+    }
+
+    private fun disconnect() = AiDexBleManager::class.java
+        .getDeclaredMethod("resetConnectionRuntimeState", String::class.java, Boolean::class.javaPrimitiveType)
+        .apply { isAccessible = true }.invoke(driver, "disconnect", false)
+
+    @Test fun rowThatWasAllZeroAtTheEndIsStoredOnTheNextDownload() {
+        endAtAnAllZeroRow(factoryGlucose = 115)
+        resumeAtTheRow(factoryGlucose = 115, stored = 115f)
+    }
+
+    @Test fun rowThatWasAllZeroAtTheEndIsStoredAfterReconnect() {
+        endAtAnAllZeroRow(factoryGlucose = 115)
+        disconnect()
+        resumeAtTheRow(factoryGlucose = 115, stored = 115f)
+    }
+
+    @Test fun rowThatWasAllZeroAtTheEndKeepsItsFallbackAfterReconnect() {
+        endAtAnAllZeroRow(factoryGlucose = null)
+        disconnect()
+        resumeAtTheRow(factoryGlucose = 1023, stored = 110f)
+    }
+
+    @Test fun rowThatWasAllZeroAtTheEndKeepsItsFallbackAfterRestart() {
+        endAtAnAllZeroRow(factoryGlucose = null)
+        reconnectWithRecreatedDriver()
+        resumeAtTheRow(factoryGlucose = 1023, stored = 110f)
+    }
+
+    @Test fun rawPageWithoutRowsEndsTheDownloadWhereItIs() {
+        prepareHistoryPage()
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORIES.toByte(), 0, 2, 0, 0))
+        assertFalse(historyField("historyDownloading").getBoolean(driver))
+        assertEquals(2, historyField("historyBriefNextIndex").getInt(driver))
+        assertEquals(2, historyField("historyRawNextIndex").getInt(driver))
+        driver.dataptr = 0L
+    }
+
+    private val free = SuperGattCallback::class.java.getDeclaredMethod("free").apply { isAccessible = true }
+
+    private fun tearDownDuringTheFirstHistoryWrite(): Thread {
+        val teardown = Thread { free.invoke(driver) }
+        NativeInputs.duringHistoryWrite = {
+            if (teardown.state == Thread.State.NEW) {
+                teardown.start()
+                // Either it waits for the page, or it is done and the rest writes to freed memory.
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                while (teardown.state != Thread.State.BLOCKED && teardown.isAlive && System.nanoTime() < deadline) Thread.sleep(1)
+            }
+        }
+        return teardown
+    }
+
+    private fun assertFreedAfterTwoHistoryWrites(teardown: Thread) {
+        teardown.join(10_000L)
+        assertFalse(teardown.isAlive)
+        assertEquals(2, NativeInputs.historyWrites)
+        assertEquals(2, NativeInputs.historyWritesWhenFreed)
+        assertEquals(0L, driver.dataptr)
+    }
+
+    @Test fun teardownWaitsForTheHistoryPageBeingWritten() {
+        prepareHistoryPage()
+        val teardown = tearDownDuringTheFirstHistoryWrite()
+        historyResponse(briefPage())
+        assertFreedAfterTwoHistoryWrites(teardown)
+    }
+
+    /** The runtime as the manager itself builds it, native access and worker thread included. */
+    private fun useTheManagersOwnRuntime() {
+        runtime.close()
+        driver = AiDexBleManager(serial, 1L, 4)
+        SensorBluetooth.gattcallbacks.clear()
+        SensorBluetooth.gattcallbacks.add(driver)
+        @Suppress("UNCHECKED_CAST")
+        runtime = (historyField("algorithmRuntime\$delegate").get(driver) as Lazy<AiDexAlgorithmRuntime>).value
+        awaitReplay()
+        runtime.record(listOf(sample(1), sample(2)))
+    }
+
+    private fun awaitReplay() {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+        while (runtime.isRebuilding() && System.nanoTime() < deadline) Thread.sleep(1)
+        assertFalse(runtime.isRebuilding())
+    }
+
+    @Test fun teardownWaitsForTheReplayBeingMirrored() {
+        useTheManagersOwnRuntime()
+        val teardown = tearDownDuringTheFirstHistoryWrite()
+        assertTrue(runtime.select(8))
+        awaitReplay()
+        assertFreedAfterTwoHistoryWrites(teardown)
+        assertFalse(runtime.failed)
+    }
+
+    @Test fun replayDoesNotMirrorIntoAWrapperFreedSinceItStarted() {
+        useTheManagersOwnRuntime()
+        beforeRoomWrite = { free.invoke(driver) }
+        assertTrue(runtime.select(8))
+        awaitReplay()
+        assertEquals(2, room.size)
+        assertEquals(0, NativeInputs.historyWrites)
+        assertTrue(runtime.failed) // The mirror is owed, not done.
+    }
+
+    @Test fun discardedHistoryRowsAdvanceWithoutAnyStore() {
+        prepareHistoryPage()
+        driver.dataptr = 0L
+        @Suppress("UNCHECKED_CAST")
+        (historyField("calibratedGlucoseCache").get(driver) as MutableMap<Int, Int>).clear() // 0x23 held sentinels only.
+        historyResponse(briefPage())
+        assertEquals(4, historyField("historyBriefNextIndex").getInt(driver))
+        assertTrue(historyField("historyDownloading").getBoolean(driver))
+        assertTrue(room.isEmpty())
+    }
+
+    @Test fun aRowPastTheAnnouncedRangeStaysAheadOfBothCursors() {
+        prepareHistoryPage()
+        historyField("historyNewestOffset").setInt(driver, 2)
+        historyResponse(byteArrayOf(AiDexOpcodes.GET_HISTORIES_RAW.toByte(), 0, 2, 0, 105, 0, 110, 0))
+        historyResponse(briefPage())
+        assertEquals(3, historyField("historyRawNextIndex").getInt(driver))
+        assertEquals(3, historyField("historyBriefNextIndex").getInt(driver))
+        assertEquals(1, NativeInputs.historyWrites)
+        driver.dataptr = 0L
+    }
+
+    @Test fun aClosedSensorNeverMovesItsCursor() {
+        prepareHistoryPage()
+        runtime.close()
+        historyResponse(briefPage())
+        assertEquals(2, historyField("historyBriefNextIndex").getInt(driver))
         driver.dataptr = 0L
     }
 
@@ -996,6 +1416,372 @@ class AiDexAlgorithmRuntimeTests {
         assertTrue(executor.pending.isEmpty())
     }
 
+    @Test fun aReadingDeletedFromHistoryIsNotAStockRepairFailure() {
+        // Real Room: a deleted reading leaves a tombstone, and its minute stays in the journal.
+        val dao = HistoryDatabase.getInstance(Applic.app).historyDao()
+        runBlocking { dao.deleteAllDeletedReadings() }
+        HistoryRepositoryAccess.register(tk.glucodata.data.MobileHistoryRepositoryBridge)
+        try {
+            val kept = sample(1, 101f)
+            val deleted = sample(2, 102f)
+            assertTrue(runtime.live(kept))
+            assertTrue(runtime.live(deleted))
+            assertNotNull(runBlocking { tk.glucodata.data.HistoryRepository(Applic.app).deleteReading(deleted.timestampMs, serial) })
+            // A reconnect backfills an older minute; its batch is in Room before completion.
+            val backfilled = sample(0, 100f).copy(origin = AiDexSourceSample.HISTORY)
+            runtime.record(listOf(backfilled))
+            assertTrue(HistorySyncAccess.storeSensorHistoryBatchBlocking(serial, longArrayOf(backfilled.timestampMs),
+                floatArrayOf(backfilled.factoryMgDl), floatArrayOf(0f)))
+            runtime.historyComplete()
+            executor.runNext()
+            assertFalse(runtime.failed)
+            assertNotEquals(Applic.app.getString(R.string.aidex_algorithm_failed), driver.getDetailedBleStatus())
+            assertFalse(runtime.controller.needsReplay())
+            val stored = HistoryRepositoryAccess.getHistoryForSensor(serial, 0L, false)!!.map { it.timestamp }
+            assertEquals(listOf(backfilled.timestampMs, kept.timestampMs), stored) // the deletion stands
+            // The next reading does not retry a repair that has nothing to do.
+            assertTrue(runtime.live(sample(3, 103f)))
+            assertTrue(executor.pending.isEmpty())
+        } finally {
+            runBlocking { dao.deleteAllDeletedReadings() }
+        }
+    }
+
+    @Test fun importedHistoryDoesNotPolluteJournalOrBlockAdaptiveReplay() {
+        val dao = HistoryDatabase.getInstance(Applic.app).historyDao()
+        runBlocking { dao.deleteAllDeletedReadings() }
+        HistoryRepositoryAccess.register(tk.glucodata.data.MobileHistoryRepositoryBridge)
+        try {
+            val own = sample(1, 105f, raw = 104f)
+            val olderImportedMs = own.timestampMs - 24 * 60 * 60_000L
+            val unknownMs = own.timestampMs - 12 * 60 * 60_000L
+            runBlocking {
+                dao.insertAll(
+                    listOf(
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = olderImportedMs,
+                            sensorSerial = tk.glucodata.data.HistoryRepository.IMPORTED_SENSOR_SERIAL,
+                            value = 130f,
+                            rawValue = 0f,
+                            rate = null,
+                        ),
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = unknownMs,
+                            sensorSerial = "unknown",
+                            value = 140f,
+                            rawValue = 0f,
+                            rate = null,
+                        ),
+                    )
+                )
+            }
+            assertTrue(runtime.live(own))
+            runtime.close()
+            installRuntime()
+            executor.runNext()
+
+            // Bootstrap and Stock repair see only this sensor's own rows, never imported/unknown history.
+            assertEquals(listOf(own.minute), runtime.controller.journal.snapshot().map { it.minute })
+            assertEquals(listOf(own.timestampMs), HistoryRepositoryAccess.getSensorOnlyHistory(serial, 0L, false)!!.map { it.timestamp })
+            assertEquals(3, HistoryRepositoryAccess.getHistoryForSensor(serial, 0L, false)!!.size)
+
+            // Switch to Adaptive (sets everAdaptive), then add another imported row and switch back to Stock.
+            choose(8)
+            assertFalse(runtime.failed)
+            val lateImportedMs = own.timestampMs - 6 * 60 * 60_000L
+            runBlocking {
+                dao.insertAll(
+                    listOf(
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = lateImportedMs,
+                            sensorSerial = tk.glucodata.data.HistoryRepository.IMPORTED_SENSOR_SERIAL,
+                            value = 150f,
+                            rawValue = 0f,
+                            rate = null,
+                        ),
+                    )
+                )
+            }
+            choose(0)
+            assertFalse(runtime.failed)
+            assertTrue(sourceHistoryRequests.isEmpty())
+            assertEquals(AiDexAlgorithmSelection.STOCK, runtime.controller.appliedSelection)
+            assertNotEquals(Applic.app.getString(R.string.aidex_algorithm_failed), driver.getDetailedBleStatus())
+            assertEquals(listOf(own.minute), runtime.controller.journal.snapshot().map { it.minute })
+        } finally {
+            runBlocking { dao.deleteAllDeletedReadings() }
+        }
+    }
+
+    @Test fun upgradePrunesLegacyImportedBootstrapEntriesBeforeStockRepair() {
+        val dao = HistoryDatabase.getInstance(Applic.app).historyDao()
+        runBlocking { dao.deleteAllDeletedReadings() }
+        HistoryRepositoryAccess.register(tk.glucodata.data.MobileHistoryRepositoryBridge)
+        try {
+            val ownBootstrapped = sample(1, 105f, raw = 104f).copy(origin = AiDexSourceSample.BOOTSTRAP)
+            val ownUnstoredHistory = sample(2, 108f, raw = 107f).copy(origin = AiDexSourceSample.HISTORY)
+            val legacyImportedMs = ownBootstrapped.timestampMs - 24 * 60 * 60_000L
+            val legacyUnknownMs = ownBootstrapped.timestampMs - 12 * 60 * 60_000L
+            runBlocking {
+                dao.insertAll(
+                    listOf(
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = legacyImportedMs,
+                            sensorSerial = tk.glucodata.data.HistoryRepository.IMPORTED_SENSOR_SERIAL,
+                            value = 130f,
+                            rawValue = 0f,
+                            rate = null,
+                        ),
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = legacyUnknownMs,
+                            sensorSerial = "unknown",
+                            value = 140f,
+                            rawValue = 0f,
+                            rate = null,
+                        ),
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = ownBootstrapped.timestampMs,
+                            sensorSerial = serial,
+                            value = ownBootstrapped.factoryMgDl,
+                            rawValue = ownBootstrapped.rawMgDl,
+                            rate = null,
+                        ),
+                    )
+                )
+            }
+            // Simulate a Stock-only sensor upgraded from a build whose display-based
+            // bootstrap() saved imported/unknown rows into the journal as BOOTSTRAP.
+            runtime.record(
+                listOf(
+                    AiDexSourceSample(legacyImportedMs, legacyImportedMs, 130f, Float.NaN, Float.NaN, AiDexSourceSample.BOOTSTRAP),
+                    AiDexSourceSample(legacyUnknownMs, legacyImportedMs, 140f, Float.NaN, Float.NaN, AiDexSourceSample.BOOTSTRAP),
+                    ownBootstrapped,
+                    ownUnstoredHistory,
+                )
+            )
+            driver.dataptr = 1L
+            NativeInputs.glucoseHistory = LongArray(0)
+            runtime.close()
+            installRuntime { driver.dataptr }
+            executor.runNext()
+
+            assertFalse(runtime.failed)
+            assertFalse(runtime.controller.needsReplay())
+            // Legacy imported/unknown BOOTSTRAP entries are pruned; real sensor BOOTSTRAP and HISTORY entries remain.
+            assertEquals(
+                listOf(ownBootstrapped.minute, ownUnstoredHistory.minute),
+                runtime.controller.journal.snapshot().map { it.minute },
+            )
+            // reconcileStock() repairs only this sensor's missing HISTORY row and never copies imports under serial.
+            assertEquals(
+                listOf(ownBootstrapped.timestampMs, ownUnstoredHistory.timestampMs),
+                HistoryRepositoryAccess.getSensorOnlyHistory(serial, 0L, false)!!.map { it.timestamp },
+            )
+            // Original imported/unknown rows stay untouched in Room under their own serials.
+            assertEquals(4, HistoryRepositoryAccess.getHistoryForSensor(serial, 0L, false)!!.size)
+        } finally {
+            driver.dataptr = 0L
+            runBlocking { dao.deleteAllDeletedReadings() }
+        }
+    }
+
+    @Test fun upgradeWithUnavailableNativePointerFailsClosedWithoutErasingBootstrapEntries() {
+        val dao = HistoryDatabase.getInstance(Applic.app).historyDao()
+        runBlocking { dao.deleteAllDeletedReadings() }
+        HistoryRepositoryAccess.register(tk.glucodata.data.MobileHistoryRepositoryBridge)
+        try {
+            val nativeOnly = sample(1, 106f, raw = 105f).copy(origin = AiDexSourceSample.BOOTSTRAP)
+            val legacyImportedMs = nativeOnly.timestampMs - 24 * 60 * 60_000L
+            runBlocking {
+                dao.insertAll(
+                    listOf(
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = legacyImportedMs,
+                            sensorSerial = tk.glucodata.data.HistoryRepository.IMPORTED_SENSOR_SERIAL,
+                            value = 130f,
+                            rawValue = 0f,
+                            rate = null,
+                        ),
+                    )
+                )
+            }
+            runtime.record(
+                listOf(
+                    AiDexSourceSample(legacyImportedMs, legacyImportedMs, 130f, Float.NaN, Float.NaN, AiDexSourceSample.BOOTSTRAP),
+                    nativeOnly,
+                )
+            )
+            // Native pointer unavailable on startup: neither erase the native-only BOOTSTRAP
+            // entry nor copy the legacy import into Room under this sensor's serial.
+            driver.dataptr = 0L
+            runtime.close()
+            installRuntime { driver.dataptr }
+            executor.runNext()
+
+            assertTrue(runtime.failed)
+            assertEquals(
+                listOf(legacyImportedMs / 60_000L, nativeOnly.minute),
+                runtime.controller.journal.snapshot().map { it.minute },
+            )
+            assertTrue(HistoryRepositoryAccess.getSensorOnlyHistory(serial, 0L, false)!!.isEmpty())
+
+            // Once native history is readable, keep the native-only minute, prune the import,
+            // and repair only the native-only minute into Room.
+            driver.dataptr = 1L
+            NativeInputs.glucoseHistory = longArrayOf(
+                nativeOnly.timestampMs / 1000L,
+                (nativeOnly.factoryMgDl * 10f).toLong(),
+                (nativeOnly.rawMgDl * 10f).toLong(),
+            )
+            runtime.requestRoomRepair()
+            executor.runNext()
+
+            assertFalse(runtime.failed)
+            assertEquals(listOf(nativeOnly.minute), runtime.controller.journal.snapshot().map { it.minute })
+            assertEquals(
+                listOf(nativeOnly.timestampMs),
+                HistoryRepositoryAccess.getSensorOnlyHistory(serial, 0L, false)!!.map { it.timestamp },
+            )
+        } finally {
+            driver.dataptr = 0L
+            runBlocking { dao.deleteAllDeletedReadings() }
+        }
+    }
+
+    @Test fun upgradeReplacesCollidingImportedBootstrapEntriesWithGenuineSensorValues() {
+        val dao = HistoryDatabase.getInstance(Applic.app).historyDao()
+        runBlocking { dao.deleteAllDeletedReadings() }
+        HistoryRepositoryAccess.register(tk.glucodata.data.MobileHistoryRepositoryBridge)
+        try {
+            val genuineAutoCollision = sample(1, 105f, raw = 104f).copy(origin = AiDexSourceSample.BOOTSTRAP)
+            val genuineRawCollision = sample(2, 112f, raw = 98f).copy(origin = AiDexSourceSample.BOOTSTRAP)
+            runBlocking {
+                dao.insertAll(
+                    listOf(
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = genuineAutoCollision.timestampMs,
+                            sensorSerial = serial,
+                            value = genuineAutoCollision.factoryMgDl,
+                            rawValue = genuineAutoCollision.rawMgDl,
+                            rate = null,
+                        ),
+                        tk.glucodata.data.HistoryReading(
+                            timestamp = genuineRawCollision.timestampMs,
+                            sensorSerial = serial,
+                            value = genuineRawCollision.factoryMgDl,
+                            rawValue = genuineRawCollision.rawMgDl,
+                            rate = null,
+                        ),
+                    )
+                )
+            }
+            // Legacy display-based bootstrap() wrote imported values into the journal
+            // on the exact same minutes as genuine sensor readings (one with different
+            // factory glucose, one with identical factory glucose but different raw).
+            runtime.record(
+                listOf(
+                    genuineAutoCollision.copy(factoryMgDl = 150f, rawMgDl = 150f),
+                    genuineRawCollision.copy(factoryMgDl = 112f, rawMgDl = 112f),
+                )
+            )
+            driver.dataptr = 1L
+            NativeInputs.glucoseHistory = LongArray(0)
+            runtime.close()
+            installRuntime { driver.dataptr }
+            executor.runNext()
+
+            assertFalse(runtime.failed)
+            assertFalse(runtime.controller.needsReplay())
+            // Both colliding legacy BOOTSTRAP entries were pruned and re-bootstrapped from
+            // sensor-only history, so reconcileStock() kept the genuine Room readings intact.
+            val journal = runtime.controller.journal.snapshot().associateBy { it.minute }
+            assertEquals(105f, journal[genuineAutoCollision.minute]!!.factoryMgDl, 0f)
+            assertEquals(104f, journal[genuineAutoCollision.minute]!!.rawMgDl, 0f)
+            assertEquals(112f, journal[genuineRawCollision.minute]!!.factoryMgDl, 0f)
+            assertEquals(98f, journal[genuineRawCollision.minute]!!.rawMgDl, 0f)
+            val stored = HistoryRepositoryAccess.getSensorOnlyHistory(serial, 0L, false)!!.associateBy { it.timestamp }
+            assertEquals(105f, stored[genuineAutoCollision.timestampMs]!!.value, 0f)
+            assertEquals(104f, stored[genuineAutoCollision.timestampMs]!!.rawValue, 0f)
+            assertEquals(112f, stored[genuineRawCollision.timestampMs]!!.value, 0f)
+            assertEquals(98f, stored[genuineRawCollision.timestampMs]!!.rawValue, 0f)
+        } finally {
+            driver.dataptr = 0L
+            runBlocking { dao.deleteAllDeletedReadings() }
+        }
+    }
+
+    @Test fun stockRepairFailsClosedWithoutFullReplayWhenRoomReadFails() {
+        val held = sample(1, 105f)
+        runtime.record(listOf(held))
+        room[held.timestampMs] = held.factoryMgDl
+        // First settle bootstrap so this exercises reconcileStock()'s own Room read failure path.
+        runtime.requestRoomRepair()
+        executor.runNext()
+        assertFalse(runtime.failed)
+
+        roomReadsFail = true
+        runtime.requestRoomRepair()
+        executor.runNext()
+        assertTrue(runtime.failed)
+        assertEquals(0, roomAttempts)
+        assertEquals(0, NativeInputs.historyWrites)
+        assertTrue(runtime.controller.needsReplay())
+        assertTrue(executor.pending.isEmpty())
+
+        roomReadsFail = false
+        val fresh = sample(2, 110f)
+        assertTrue(runtime.live(fresh))
+        executor.runNext()
+        assertFalse(runtime.failed)
+        assertFalse(runtime.controller.needsReplay())
+        assertEquals(1, roomAttempts) // Only the live write; matching history was not rewritten.
+    }
+
+    @Test fun firstAdaptiveSwitchFailsClosedWhenBootstrapRoomReadFails() {
+        val roomOnly = sample(0, 102f, raw = 101f)
+        val live = sample(1, 105f, raw = 104f)
+        room[roomOnly.timestampMs] = roomOnly.factoryMgDl
+        roomRaw[roomOnly.timestampMs] = roomOnly.rawMgDl
+        assertTrue(runtime.live(live))
+        val writesBefore = roomWrites
+
+        roomReadsFail = true
+        assertTrue(runtime.select(8))
+        executor.runNext()
+        assertTrue(runtime.failed)
+        assertEquals(AiDexAlgorithmSelection.STOCK, runtime.controller.appliedSelection)
+        assertEquals(writesBefore, roomWrites)
+
+        roomReadsFail = false
+        assertTrue(runtime.live(sample(2, 110f, raw = 109f)))
+        executor.runNext()
+        assertFalse(runtime.failed)
+        assertEquals(AiDexAlgorithmSelection.ADAPTIVE_V2, runtime.controller.appliedSelection)
+        assertNotNull(runtime.controller.journal.atMinute(roomOnly.minute))
+    }
+
+    @Test fun adaptiveSourceRecoveryFailsClosedWhenRoomReadFails() {
+        val first = sample(1, 105f, raw = 104f)
+        assertTrue(runtime.live(first))
+        choose(8)
+        assertEquals(AiDexAlgorithmSelection.ADAPTIVE_V2, runtime.controller.appliedSelection)
+        val writesBefore = roomWrites
+
+        roomReadsFail = true
+        assertTrue(runtime.select(0))
+        executor.runNext()
+        assertTrue(runtime.failed)
+        assertTrue(sourceHistoryRequests.isEmpty())
+        assertEquals(AiDexAlgorithmSelection.ADAPTIVE_V2, runtime.controller.appliedSelection)
+        assertEquals(writesBefore, roomWrites)
+
+        roomReadsFail = false
+        assertTrue(runtime.live(sample(2, 110f, raw = 109f)))
+        executor.runNext()
+        assertFalse(runtime.failed)
+        assertEquals(AiDexAlgorithmSelection.STOCK, runtime.controller.appliedSelection)
+    }
+
     @Test fun stockRepairWritesOnlyMissingOrStaleRows() {
         val held = (0..4).map { sample(it, 100f + it) }
         runtime.record(held)
@@ -1297,8 +2083,9 @@ class AiDexAlgorithmRuntimeTests {
         assertNotNull(CalibrationManager.seriesCalibrator(false, serial))
     }
 
-    private fun currentGatt() = ShadowBluetoothGatt.newInstance(
-        BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:55")).also {
+    private fun newGatt() = ShadowBluetoothGatt.newInstance(
+        BluetoothAdapter.getDefaultAdapter().getRemoteDevice("00:11:22:33:44:55"))
+    private fun currentGatt() = newGatt().also {
         SuperGattCallback::class.java.getDeclaredField("mBluetoothGatt").apply { isAccessible = true }.set(driver, it)
     }
 
