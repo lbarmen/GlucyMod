@@ -2,7 +2,9 @@ package mod.watch
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +13,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import tk.glucodata.alerts.AlertDeliveryMode
 import tk.glucodata.alerts.AlertType
@@ -109,6 +112,49 @@ class WatchAlertSettingsTest {
             listOf(phone.copy(soundEnabled = false, vibrationEnabled = true)),
             WatchAlertStore.vibrationOnly(listOf(phone)),
         )
+    }
+
+    /** Their 1.3.4 own alert sync writes the phone's sound and vibration into the watch's file: turned back at once. */
+    @Test
+    fun upstreamsOwnAlertSyncCannotMakeTheWatchSound() {
+        WatchAlertStore.guardVibrationOnly(context)
+        assertTrue(WatchAlertStore.isGuardingVibrationOnly())
+        // at start: every kind sound off, vibration on, even one never written (their default is the native setting)
+        for (type in AlertType.settingsEntries) {
+            assertFalse(alerts.getBoolean("alert_${type.id}_sound", true))
+            assertTrue(alerts.getBoolean("alert_${type.id}_vibration", false))
+        }
+        // their WearAlertConfigSync apply (AlertRepository.saveToPrefs): the phone's sound on, vibration off
+        val low = "alert_${AlertType.LOW.id}_"
+        alerts.edit().putBoolean(low + "sound", true).putBoolean(low + "vibration", false).putInt(low + "alarmDur", 40).commit()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(alerts.getBoolean(low + "sound", true))
+        assertTrue(alerts.getBoolean(low + "vibration", false))
+        // the rest of their write stays, and no alert's on/off is ever written
+        assertEquals(40, alerts.getInt(low + "alarmDur", 0))
+        assertFalse(alerts.contains(low + "enabled"))
+        // a second start registers nothing twice; nothing left to turn back
+        WatchAlertStore.guardVibrationOnly(context)
+        assertEquals(0, WatchAlertStore.enforceVibrationOnly(alerts, null))
+        // a removed key counts as "sound on" (their default): written off again
+        alerts.edit().remove(low + "sound").commit()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(alerts.contains(low + "sound"))
+        assertFalse(alerts.getBoolean(low + "sound", true))
+        assertFalse(WatchAlertStore.isSoundOrVibrationKey(low + "alarmDur"))
+    }
+
+    /** Contract: the keys the guard watches are the ones their alert file and their alarm sound use. */
+    @Test
+    fun theGuardWatchesUpstreamsKeys() {
+        val root = generateSequence(File("").absoluteFile) { it.parentFile }
+            .first { File(it, "src/main/java/tk/glucodata/alerts/AlertRepository.kt").exists() }
+        val repository = File(root, "src/main/java/tk/glucodata/alerts/AlertRepository.kt").readText()
+        assertTrue(repository.contains("\"alert_${'$'}{type.id}_sound\""))
+        assertTrue(repository.contains("\"alert_${'$'}{type.id}_vibration\""))
+        val notify = File(root, "src/main/java/tk/glucodata/Notify.java").readText()
+        assertTrue(notify.contains("p.getBoolean(\"alert_\" + kind + \"_sound\""))
+        assertTrue(notify.contains("p.getBoolean(\"alert_\" + kind + \"_vibration\""))
     }
 
     @Test

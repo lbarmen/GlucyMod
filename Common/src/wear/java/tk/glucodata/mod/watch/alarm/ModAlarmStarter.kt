@@ -33,6 +33,13 @@ class ModAlarmStarter : ContentProvider() {
             ModWatchLog.w("alarm screen starter failed: ${t.javaClass.simpleName}")
         }
         try {
+            // their 1.3.4 writes the phone's sound and vibration of every alert into the watch's alert file: the
+            // watch's own alarms stay vibration only from the first moment (WatchAlertStore)
+            context?.let { tk.glucodata.mod.watch.WatchAlertStore.guardVibrationOnly(it) }
+        } catch (t: Throwable) {
+            ModWatchLog.w("vibration-only guard failed: ${t.javaClass.simpleName}")
+        }
+        try {
             // local test builds only, never in this repository: the phone's alarms made up by adb
             context?.let { Class.forName(TRIAL_CLASS).getDeclaredConstructor(Context::class.java).newInstance(it) }
         } catch (_: ClassNotFoundException) {

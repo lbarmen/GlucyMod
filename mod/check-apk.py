@@ -171,10 +171,11 @@ def check_names():
 
 
 def check_icon():
-    for f in glob.glob('Common/src/main/res/mipmap-anydpi-v26/ic_launcher*.xml'):
-        check('@drawable/ic_launcher_background' in open(f, encoding='utf-8').read(),
-              f'{f} still uses @drawable/ic_launcher_background (our icon background applies)')
-    check(os.path.isfile('Common/src/mod/res/drawable/ic_launcher_background.xml'), 'our icon background exists')
+    # our foreground is their picture with the "M" on top: it must still be there under the name we use (1.3.4 moved
+    # it from mipmap to drawable); background and monochrome layer are theirs since 1.3.4
+    ours = open('Common/src/mod/res/drawable/mod_launcher_foreground.xml', encoding='utf-8').read()
+    check('@drawable/ic_launcher_foreground' in ours and os.path.isfile('Common/src/main/res/drawable/ic_launcher_foreground.xml'),
+          'our icon foreground takes their drawable/ic_launcher_foreground, which exists')
 
 
 def check_native():

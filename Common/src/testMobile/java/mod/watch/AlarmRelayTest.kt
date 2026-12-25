@@ -85,6 +85,8 @@ class AlarmRelayTest {
         AlarmActivityAccess.register(MobileAlarmActivityHost)
         AlarmRelay.resetForTest(app)
         AlarmRelay.transport = { _, data, nodeId -> sent += Sent(AlarmRelayMessages.decode(data)!!, nodeId) }
+        // a reading a minute ago: the phone knows, so it may say "no alarm" (fix B, 25.12)
+        AlarmRelay.lastReadingAt = { now() - minute }
         AlarmRelay.claim(app)
     }
 
@@ -627,6 +629,27 @@ class AlarmRelayTest {
         assertEquals(AlertType.PRE_LOW.id, none.kind)
         assertTrue(none.sentAtMs >= before)
         assertEquals("w1", answer.nodeId)
+    }
+
+    /** Fix B (25.12): without a fresh reading here the phone cannot know - no answer, the watch rings by itself. */
+    @Test
+    fun withoutAFreshReadingThePhoneDoesNotSayNoAlarm() {
+        for (at in listOf(0L, now() - 6 * minute, now() + 2 * minute)) {
+            AlarmRelay.lastReadingAt = { at }
+            assertTrue(AlarmRelay.onMessage(AlarmRelayMessages.PATH_ASK, AlarmRelayMessages.encodeAsk(Ask(low)), "w1"))
+            assertEquals(emptyList<Any>(), messages())
+        }
+        // an alarm going on is still told whatever the reading's age
+        AlarmRelay.lastReadingAt = { 0L }
+        val m = alarm(AlertType.LOW)
+        assertEquals(m.id, (ask(AlertType.PRE_LOW.id).message as Alarm).id)
+        // the limit is upstream's own "current reading" (5.5 min), a minute of clock slack ahead
+        val t = 1_800_000_000_000L
+        assertTrue(AlarmRelay.answersNoAlarm(t - tk.glucodata.Notify.glucosetimeout, t))
+        assertFalse(AlarmRelay.answersNoAlarm(t - tk.glucodata.Notify.glucosetimeout - 1, t))
+        assertTrue(AlarmRelay.answersNoAlarm(t + minute, t))
+        assertFalse(AlarmRelay.answersNoAlarm(t + minute + 1, t))
+        assertFalse(AlarmRelay.answersNoAlarm(0L, t))
     }
 
     @Test

@@ -94,7 +94,7 @@ jobs:
 
       - name: Fetch upstream main (for the hooks check in check-apk)
         run: |
-          git remote add upstream https://github.com/ctqvva/JugglucoNG.git
+          git remote add upstream https://github.com/ctqvva/Glucy.git
           git fetch --no-tags upstream main
 
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
@@ -213,7 +213,7 @@ jobs:
           git fetch --no-tags origin "+refs/tags/mod-*:refs/tags/mod-*" || true
           # above every tag and every earlier candidate of this version; never again in a re-run (owner's word 15.11)
           bash mod/candidate-number.sh "$ver" "$REL"
-          git remote add upstream https://github.com/ctqvva/JugglucoNG.git
+          git remote add upstream https://github.com/ctqvva/Glucy.git
           git fetch --no-tags upstream main
           list=""; pins=""
           for b in $BLOCKS; do
@@ -237,7 +237,7 @@ jobs:
               tags=$(git ls-remote --tags upstream | awk -v c="$theirs" '
                 { n=$2; sub("refs/tags/","",n); p=sub(/\^\{\}$/,"",n); if (p || !(n in m)) m[n]=$1 }
                 END { for (n in m) if (m[n]==c) print n }')
-              rels=$(gh api "repos/ctqvva/JugglucoNG/releases?per_page=100" --jq \
+              rels=$(gh api "repos/ctqvva/Glucy/releases?per_page=100" --jq \
                 '.[] | select(.draft | not) | select(.prerelease | not) | "\(.tag_name) \(.published_at)"')
               # several of their releases on this commit -> the oldest one (same code, public since then)
               match=$(for t in $tags; do printf '%s\n' "$rels" | awk -v t="$t" '$1==t'; done | sort -k2 | head -1)
@@ -312,7 +312,7 @@ jobs:
 
       - name: Fetch upstream main (for the hooks check in check-apk)
         run: |
-          git remote add upstream https://github.com/ctqvva/JugglucoNG.git
+          git remote add upstream https://github.com/ctqvva/Glucy.git
           git fetch --no-tags upstream main
 
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6

@@ -185,6 +185,24 @@ gradle.beforeProject { Project p ->
                 p.logger.lifecycle("MOD: ${variant.name} carries the Bluetooth helper as assets/${MOD_HELPER_ASSET} (" +
                         (given ? 'ready file -PmodHelperApk' : "built by ${MOD_HELPER_PROJECT}") + ')')
             }
+
+            // Their watch face (1.3.4, watchface/build.sh, task build<Variant>WatchFace) calls "$BUILD_TOOLS/apksigner",
+            // and Windows has only apksigner.bat: on the owner's computer the watch build would stop there. On Windows
+            // only, their task gets a small SDK of our own under build/mod/ (the newest build tools as bash wrappers of
+            // the real aapt2.exe, zipalign.exe and lib/apksigner.jar, the newest platform's android.jar copied) - their
+            // script and their task stay as they are. On Linux (GitHub) nothing changes.
+            if (isWear && org.gradle.internal.os.OperatingSystem.current().isWindows()) {
+                String cap = variant.name.substring(0, 1).toUpperCase() + variant.name.substring(1)
+                def shim = p.tasks.register("modWatchFaceSdk${cap}", ModWatchFaceSdkTask) { ModWatchFaceSdkTask t ->
+                    t.sdkPath.set(comps.sdkComponents.sdkDirectory.map { it.asFile.absolutePath })
+                    t.outputDir.set(p.layout.buildDirectory.dir("mod/watchface-sdk/${variant.name}"))
+                }
+                p.tasks.matching { it.name == "build${cap}WatchFace".toString() }.configureEach { t ->
+                    t.dependsOn(shim)
+                    t.androidHome.set(shim.flatMap { it.outputDir }.map { it.asFile.absolutePath.replace('\\', '/') })
+                }
+                p.logger.lifecycle("MOD: ${variant.name}: their watch face is built with our SDK wrappers (Windows has no apksigner)")
+            }
         }
     }
 
@@ -282,5 +300,61 @@ abstract class ModHelperAssetTask extends DefaultTask {
         String out = proc.inputStream.getText('UTF-8')
         if (proc.waitFor() != 0) throw new GradleException("MOD: Bluetooth helper: aapt2 dump badging failed for ${apk}:\n${out.take(2000)}")
         return out
+    }
+}
+
+/**
+ * Windows only: a small SDK for their watch face script (watchface/build.sh), which needs, under ANDROID_HOME, the newest
+ * build-tools/<v>/ with aapt2, zipalign and apksigner callable without an extension, and the newest
+ * platforms/android-<v>/android.jar. aapt2 and zipalign are wrapped as they are; apksigner runs its own jar with java
+ * (apksigner.bat does the same); android.jar is copied (bash finds no Windows link). "Newest" as their script's
+ * `sort -V` picks it.
+ */
+abstract class ModWatchFaceSdkTask extends DefaultTask {
+    @Input
+    abstract Property<String> getSdkPath()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void make() {
+        File sdk = new File(sdkPath.get())
+        File out = outputDir.get().asFile
+        File tools = newest(new File(sdk, 'build-tools'))
+        File platform = newest(new File(sdk, 'platforms'))
+        File bt = new File(out, "build-tools/${tools.name}")
+        bt.mkdirs()
+        def fwd = { File f -> f.absolutePath.replace('\\', '/') }
+        def wrap = { String name, String command ->
+            File f = new File(bt, name)
+            f.setText("#!/usr/bin/env bash\n# MOD: Windows wrapper for their watchface/build.sh (mod/mod-init.gradle)\nexec ${command} \"\$@\"\n", 'UTF-8')
+            f.setExecutable(true)
+        }
+        ['aapt2', 'zipalign'].each { String name ->
+            File exe = new File(tools, "${name}.exe")
+            if (!exe.isFile()) throw new GradleException("MOD: watch face SDK: no ${exe}")
+            wrap(name, "\"${fwd(exe)}\"")
+        }
+        File jar = new File(tools, 'lib/apksigner.jar')
+        if (!jar.isFile()) throw new GradleException("MOD: watch face SDK: no ${jar}")
+        wrap('apksigner', "java -jar \"${fwd(jar)}\"")
+        File androidJar = new File(platform, 'android.jar')
+        if (!androidJar.isFile()) throw new GradleException("MOD: watch face SDK: no ${androidJar}")
+        File pl = new File(out, "platforms/${platform.name}")
+        pl.mkdirs()
+        File copy = new File(pl, 'android.jar')
+        if (copy.length() != androidJar.length()) java.nio.file.Files.copy(androidJar.toPath(), copy.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("MOD: watch face SDK for Windows: build-tools ${tools.name}, ${platform.name} -> ${out}")
+    }
+
+    /** The newest subdirectory of [dir], version numbers compared number by number (as `sort -V`). */
+    private static File newest(File dir) {
+        def dirs = (dir.listFiles() ?: new File[0]).findAll { it.isDirectory() }
+        if (!dirs) throw new GradleException("MOD: watch face SDK: nothing under ${dir}")
+        return dirs.max { File d ->
+            d.name.split(/[^0-9]+/).findAll { it }.collect { it.toInteger() }.inject(0L) { acc, n -> acc * 1000 + n }
+        }
     }
 }
