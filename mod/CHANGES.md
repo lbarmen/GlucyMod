@@ -39,9 +39,10 @@ For the user:
   the others. Warnings about the pump, the pump signals and the calibration reminder have new channels of high importance
   (what was chosen on the old ones - off, silent, another sound - is taken over), are never folded into one row and move
   up again, silently, every 10 minutes while they hang; where it is known when the cause began the header says "since
-  14:05", else it keeps the time of the first showing. Calls, the player and conversations of messengers keep their
-  places above: Android leaves an app no way past them. The pump signals stay without sound. Service messages (an update
-  of the Bluetooth helper, OMRON connect) are on "Pump: other".
+  14:05", else it keeps the time of the first showing. Android 15 and later order a section by time alone: there a newer
+  ordinary notification stands above ours until the next move, for about 10 minutes. Calls, the player and conversations
+  of messengers keep their places above: Android leaves an app no way past them. The pump signals stay without sound.
+  Service messages (an update of the Bluetooth helper, OMRON connect) are on "Pump: other".
 - 2026-12-25 — another app's Bluetooth server in front of ours ("turn Bluetooth off and on now"): the Bluetooth helper
   restarts Bluetooth about half a minute later every time (until now once a day), and once more when that did not help.
   Later restarts of the same case come once an hour. While the pump is connected and works its link is not broken and

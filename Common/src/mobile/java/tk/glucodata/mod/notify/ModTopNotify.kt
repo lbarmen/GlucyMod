@@ -23,9 +23,10 @@ import tk.glucodata.mod.iob.ModPumpIobLine
  *   made silent stays silent, its sound and vibration are copied.
  * - every notification in its own group ([onTop]): Android folds four or more loose notifications of one app into one
  *   row, and with it an important one.
- * - the time: among equals the newer one is higher, so what still hangs gets the present time, silently, every
- *   [LIFT_MS] ([lift], from the pump's watchdog round and the calibration check). The header's clock would then claim
- *   the notification is new, so it is off and "since 14:05" stands there instead ([header]).
+ * - the time: among equals the newer one is higher (from Android 15 on among all of a section, whatever their
+ *   importance: there an ordinary newer one stands above until the next lift), so what still hangs gets the present
+ *   time, silently, every [LIFT_MS] ([lift], from the pump's watchdog round and the calibration check). The header's
+ *   clock would then claim the notification is new, so it is off and "since 14:05" stands there instead ([header]).
  *
  * A channel without sound and vibration never pops up either: Android shows a pop-up by importance alone, so such a
  * notification is posted silent ([NotificationCompat.Builder.setSilent]).
