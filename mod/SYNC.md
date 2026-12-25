@@ -64,6 +64,10 @@ app; what to check on the phone before installing (risk flags, spec 3.6). A cand
   `WearMessagePath.SYNC2_REQ`, `NotificationHistorySource.getRawHistory` — copied by our watch's history hole check
   `Common/src/wear/java/tk/glucodata/mod/watch/HistoryGapFill.kt`; the test `HistoryGapFillTest` turns red on a change.
 
+**His name where the build does not look** — `ModBrandResTask` and `check-apk.py` know the texts in the resources and the
+four pictures of `mod/brand/`. After a merge: `git grep -n '"[^"]*Glucy' -- 'Common/src/*.kt' 'Common/src/*.java'` for a
+name typed in the code, and new drawables with his icon or lettering under another name.
+
 **Our watch alarm screen** (`Common/src/wear/java/tk/glucodata/mod/watch/alarm/`, watch part 8) replaces their watch
 `ui/AlarmActivity.kt` through `ui/AlarmActivityAccess.register` and copies its logic step by step. If either file,
 `WearAlarmActivityHost.kt`, `Specific.registerBridges`, `AlarmActionReceiver`, `AlarmLaunchReceiver.launchFlags` or

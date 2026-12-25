@@ -44,9 +44,11 @@ Nothing in the author's files is edited for our name. At build time `ModBrandRes
 resources and adds a stronger layer to ours: each of his texts with the word Glucy once more with GlucyMod, in every
 language, and four of his pictures (the icon, the one-colour icon, the lettering for light and dark) with our "M" and
 "Mod" drawn in. The templates of the pictures are in `mod/brand/`: a whole picture of ours with a line
-`<!-- theirs WxH -->` where the inside of his goes. A new text or a new picture of his comes through by itself; when a
-picture is gone or has another size, the build stops and says which one. `mod/check-apk.py` looks for his name alone in
-the built APKs. Texts we say in our own way are in `Common/src/mod/res` and `Common/src/wearMod/res`.
+`<!-- theirs WxH -->` where the inside of his goes. A new text of his and a new look of these four pictures come through
+by themselves; when a picture is gone or has another size, the build stops and says which one. `mod/check-apk.py` looks
+for his name alone in the built APKs. Neither sees a name typed right in the code or a new picture under another name:
+that is a line in [SYNC.md](SYNC.md). Texts we say in our own way are in `Common/src/mod/res` and
+`Common/src/wearMod/res`.
 
 ## Build
 Only through our own wrapper - it attaches the `mod` build type (`mod/mod-init.gradle`), the author's files are not

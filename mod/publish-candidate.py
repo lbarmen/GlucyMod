@@ -259,7 +259,8 @@ def check_local(folder, version, n, c, not_installed=None):
 
     rec = record.read_text(encoding='utf-8', errors='replace')
     rec_run = re.search(r'^run:\s+(\S+)', rec, re.M)
-    if not rec_run or rec_run.group(1) != info['run']:
+    # by the number of the run: its address changed with the name of the repository
+    if not rec_run or rec_run.group(1).rsplit('/', 1)[-1] != str(rid):
         c.bad('files', f'record.txt names another run than candidate.txt ({rec_run and rec_run.group(1)})')
     if not re.search(r'^checks:\s+OK\s*$', rec, re.M):
         c.bad('files', 'record.txt: the checks of mod/apk-keep.py fetch were not OK')
@@ -513,7 +514,8 @@ def tag_message(tag, n, loc, checked):
     hold = " (hold=0 by the owner's word)" if loc.get('hold0') else ''
     skip = (f'Not installed on the owner\'s phone, by the owner\'s word: {loc["not_installed"]}\n'
             if loc.get('not_installed') else '')
-    return (f'{tag}: candidate {n} on JugglucoNG {loc["upstream"]} - main {loc["main"][:9]}\n'
+    theirs = keep.their_name(loc['upstream'].split('-')[0])
+    return (f'{tag}: candidate {n} on {theirs} {loc["upstream"]} - main {loc["main"][:9]}\n'
             f'Run: {loc["run_url"]}{hold}\n'
             f'{checked}\n'
             f'{skip}'

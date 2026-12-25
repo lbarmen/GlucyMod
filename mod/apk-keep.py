@@ -147,6 +147,11 @@ def app_name(version):
     return 'GlucyMod' if tuple(int(x) for x in version.split('.')) >= (1, 3, 4) else 'JugglucoNGmod'
 
 
+def their_name(version):
+    """The name of upstream's app: JugglucoNG up to their 1.3.3, Glucy since 1.3.4."""
+    return 'Glucy' if app_name(version) == 'GlucyMod' else 'JugglucoNG'
+
+
 def apk_names(version, n):
     """File names of a candidate's phone and watch APKs (mod-build.yml gives them)."""
     return f'{app_name(version)}-{version}-{n}.apk', f'{app_name(version)}-{version}-{n}-wear.apk'

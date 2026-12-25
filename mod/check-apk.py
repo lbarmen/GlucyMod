@@ -34,7 +34,7 @@ APP_NAME = 'GlucyMod'
 MOD_WATCHFACE_NAME = 'GlucyMod'
 # Upstream's name in the texts of an APK of ours: only their notice about their own new name (our builds never show it;
 # the same two as MOD_BRAND_KEEP in mod/mod-init.gradle) and our line under the name in Settings, "Based on Glucy (...)".
-THEIR_NAME = re.compile(r'Glucy(?!Mod)')
+THEIR_NAME = re.compile(r'(?<!ctqvva/)Glucy(?!Mod)')  # the address of their repository is not a name
 THEIR_NAME_KEPT = {'glucy_rename_title', 'glucy_rename_body', 'glucy_former_name'}
 BASED_ON = 'Glucy (JugglucoNG)'
 # Our components that must be in the wear APK (declared in Common/src/wearMod/AndroidManifest.xml).
@@ -175,8 +175,17 @@ def brand_texts(blocks):
     return named, left
 
 
-def picture_paths(path):
-    return set(re.findall(r'android:pathData="([^"]*)"', open(path, encoding='utf-8').read()))
+def picture_paths(text):
+    """The paths of a vector: of its source, or of `aapt2 dump xmltree`. One written over several lines comes out of the
+    build in one; one given by reference is a number there and cannot be compared."""
+    text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+    paths = re.findall(r'(?:android:pathData|pathData\([^)]*\))="([^"]*)"', text)
+    return {' '.join(p.split()) for p in paths if not p.startswith('@')}
+
+
+def read(path):
+    with open(path, encoding='utf-8') as f:
+        return f.read()
 
 
 def check_brand(apk, kind):
@@ -202,8 +211,8 @@ def check_brand(apk, kind):
     for template in templates:
         name = os.path.basename(template)
         theirs = [f for f in (f'Common/src/{src}/res/drawable/{name}' for src in ('main', flavor)) if os.path.isfile(f)]
-        want = picture_paths(template).union(*(picture_paths(f) for f in theirs))
-        missing = want - set(re.findall(r'pathData\([^)]*\)="([^"]*)"', tree(f'drawable/{name[:-4]}')))
+        want = picture_paths(read(template)).union(*(picture_paths(read(f)) for f in theirs))
+        missing = want - picture_paths(tree(f'drawable/{name[:-4]}'))
         check(len(theirs) == 1 and not missing, f'{kind}: {name[:-4]} is upstream\'s picture with our mark ({len(want)} paths)'
               + (f' (missing: {len(missing)})' if missing else '') + ('' if len(theirs) == 1 else f' (theirs: {theirs})'))
     check(len(templates) >= 2, f'{kind}: {len(templates)} picture templates in mod/brand')
@@ -745,6 +754,12 @@ def self_test():
           "self-test: upstream's name left in one language is found")
     named, left = brand_texts(resource_blocks(texts.format('      (sv) "GlucyMod har tappat kontakten"\n')))
     check(named == 3 and not left, "self-test: texts with our name are fine, their notice about their own name too")
+    named, left = brand_texts(resource_blocks(texts.format('      (sv) "GlucyMod, see github.com/ctqvva/Glucy"\n')))
+    check(named == 3 and not left, "self-test: the address of upstream's repository is not their name left in a text")
+    source = '<path android:pathData="M1 1\n    L2 2Z"/> <!-- <path android:pathData="M9 9"/> --> <path android:pathData="@string/p"/>'
+    built = 'A: http://schemas.android.com/apk/res/android:pathData(0x01010405)="M1 1     L2 2Z" (Raw: "M1 1     L2 2Z")'
+    check(picture_paths(source) == picture_paths(built) == {'M1 1 L2 2Z'},
+          'self-test: a path written over several lines is the same in the APK; a comment and a reference are no paths')
     tmp = tempfile.mkdtemp(prefix='mod-check-apk-selftest-')
     try:
         def apk(name, dex):

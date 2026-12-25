@@ -158,7 +158,7 @@ f=', '.join(f'{k} {v}' for k,v in (d.get('flags') or {}).items()) or 'none'
 print(d.get('version_new','?'), d.get('commits',0), f)" "$STATE/report.json")
   log=mod/SYNC-LOG.md
   if [ ! -f "$log" ]; then
-    printf '%s\n' "# Log of JugglucoNG merges (mod/sync-merge.sh)" "" \
+    printf '%s\n' "# Log of Glucy merges (mod/sync-merge.sh)" "" \
       "| date | their release | version | commits | conflicts | risk flags | decision | review, min |" \
       "|---|---|---|---|---|---|---|---|" > "$log"
   fi

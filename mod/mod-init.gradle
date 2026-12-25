@@ -243,8 +243,8 @@ gradle.beforeProject { Project p ->
  *
  * Texts: every text of theirs with the word [theirName] (about 30 per language) is written once more with [ourName], in
  * each of their languages, so a new text of theirs needs nothing from us. Left alone: [keepTexts], our own texts (the
- * mod_ prefix) and whatever our folders ([ownSourceSets]) say themselves; where they lack a language of upstream's, that
- * language gets our default (English) text instead of upstream's.
+ * mod_ prefix) and whatever our folders ([ownSourceSets]) say themselves; where they lack a folder of upstream's, it
+ * gets our text in the same language without the region (values-zh for values-zh-rTW), else our default (English) one.
  *
  * Pictures: a template in mod/brand/ is a whole vector of ours with a line "theirs WxH" in it. The inside of upstream's
  * drawable of the same name goes there, so a new picture of theirs comes through as well. If theirs is gone, is no
@@ -300,11 +300,16 @@ abstract class ModBrandResTask extends DefaultTask {
         Map<String, Map<String, String>> spaces = [:]
         Map<String, Map<String, String>> upstream = texts(theirs, spaces)
         Map<String, Map<String, String>> own = texts(ours, [:])
-        Map<String, String> ownDefaults = own['values'] ?: [:]
+        def ownText = { String dir, String key ->
+            String language = dir.replaceFirst(/^values-b\+([a-z]{2,3})\b.*$/, 'values-$1').replaceFirst(/-r[A-Z]{2}\b.*$/, '')
+            own[language]?.get(key) ?: own['values']?.get(key)
+        }
         String word = java.util.regex.Pattern.quote(theirName.get())
         String rest = java.util.regex.Pattern.quote(ourName.get().substring(theirName.get().length()))
-        // the word itself: not a part of an address (ctqvva/Glucy) and not our name already
-        def rx = java.util.regex.Pattern.compile("(?<![\\w/])${word}(?!${rest})")
+        // the word itself: not the address of his repository and not our name already. An escape or a placeholder right
+        // before it (\nGlucy, %1$sGlucy) ends in a letter too, but is no part of the word
+        String before = '(?<!ctqvva/)(?:(?<!\\w)|(?<=\\\\[nt])|(?<=\\\\u[0-9a-fA-F]{4})|(?<=%[sd])|(?<=%\\d{1,2}\\$[sd]))'
+        def rx = java.util.regex.Pattern.compile("${before}${word}(?!${rest})")
         int renamed = 0
         int filled = 0
         upstream.each { String dir, Map<String, String> byName ->
@@ -312,8 +317,9 @@ abstract class ModBrandResTask extends DefaultTask {
             byName.each { String key, String element ->
                 String name = key.substring(key.indexOf('/') + 1)
                 if (own[dir]?.containsKey(key) || name.startsWith('mod_') || name in keepTexts.get()) return
-                if (ownDefaults.containsKey(key)) {
-                    lines << ownDefaults[key]
+                String ourText = ownText(dir, key)
+                if (ourText) {
+                    lines << ourText
                     filled++
                     return
                 }
