@@ -507,7 +507,14 @@ object AlarmRelay {
         look()
         val now = System.currentTimeMillis()
         val g = state.going?.takeIf { now - it.ringAtMs in 0..AlarmRelayState.MAX_RING_AGE_MS }
-        if (g == null && !answersNoAlarm(lastReadingAt(), now)) {
+        // a kind on pause here (our alert pause sets upstream's snooze) gets "no alarm" whatever the reading's age: the
+        // pause reaches the watch only through this answer (critic of 25.12)
+        val paused = try {
+            AlertType.fromId(ask.kind)?.let { SnoozeManager.isSnoozed(it) } == true
+        } catch (_: Throwable) {
+            false
+        }
+        if (g == null && !paused && !answersNoAlarm(lastReadingAt(), now)) {
             ModWatchLog.i("alarm relay: asked, no alarm but no fresh reading here: no answer, the watch decides")
             return
         }

@@ -726,7 +726,7 @@ class AODOverlayService : AccessibilityService(), SensorEventListener {
         drawnAtElapsed = drawNow
         BatteryTrace.bump("aod.overlay.draw", logEvery = 20L)
         if (tk.glucodata.mod.aod.ModAodBlock.show(this, view, usesLightPalette, overlayChartPoints, chartPoints, resolvedDisplay, valStr, // MOD-HOOK:aod-block
-                displayRate, if (dataState.isStale) tk.glucodata.SensorReadingAge.timestampStatus(this, dataState.latestTimestampMillis) else null, isMmol, viewMode, hasCalibration, activeSensorSerial, startT, endT)) { applyBurnInProtection(allowDozeReattach = allowDozeReattach); return true }
+                displayRate, if (!dataState.isFresh) tk.glucodata.SensorReadingAge.timestampStatus(this, dataState.latestTimestampMillis) else null, isMmol, viewMode, hasCalibration, activeSensorSerial, startT, endT)) { applyBurnInProtection(allowDozeReattach = allowDozeReattach); return true }
 
         // Use textScale here for high-res bitmap generation
         val textBitmap = NotificationChartDrawer.drawMultiGlucoseText(

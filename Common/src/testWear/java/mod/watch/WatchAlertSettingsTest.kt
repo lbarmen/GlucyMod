@@ -142,6 +142,11 @@ class WatchAlertSettingsTest {
         assertTrue(alerts.contains(low + "sound"))
         assertFalse(alerts.getBoolean(low + "sound", true))
         assertFalse(WatchAlertStore.isSoundOrVibrationKey(low + "alarmDur"))
+        // just before an alarm of the watch: its two keys put right at once, without the listener's moment
+        alerts.edit().putBoolean(low + "sound", true).putBoolean(low + "vibration", false).commit()
+        WatchAlertStore.enforceVibrationOnlyFor(context, AlertType.LOW.id)
+        assertFalse(alerts.getBoolean(low + "sound", true))
+        assertTrue(alerts.getBoolean(low + "vibration", false))
     }
 
     /** Contract: the keys the guard watches are the ones their alert file and their alarm sound use. */

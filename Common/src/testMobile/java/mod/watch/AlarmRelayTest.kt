@@ -639,8 +639,13 @@ class AlarmRelayTest {
             assertTrue(AlarmRelay.onMessage(AlarmRelayMessages.PATH_ASK, AlarmRelayMessages.encodeAsk(Ask(low)), "w1"))
             assertEquals(emptyList<Any>(), messages())
         }
-        // an alarm going on is still told whatever the reading's age
+        // a kind on pause here (our alert pause, upstream's snooze) is "no alarm" whatever the reading's age
         AlarmRelay.lastReadingAt = { 0L }
+        SnoozeManager.preemptiveSnooze(snoozeLow = true, snoozeHigh = false, durationMinutes = 30)
+        assertEquals(low, (ask(low).message as None).kind)
+        AlertStateTracker.resetState(AlertType.LOW)
+        SnoozeManager.clearSnooze(AlertType.LOW)
+        // an alarm going on is still told whatever the reading's age
         val m = alarm(AlertType.LOW)
         assertEquals(m.id, (ask(AlertType.PRE_LOW.id).message as Alarm).id)
         // the limit is upstream's own "current reading" (5.5 min), a minute of clock slack ahead

@@ -239,6 +239,14 @@ object WatchAlertStore {
         }
     }
 
+    /** [enforceVibrationOnly] for the two keys of alert [kind] only, just before its alarm. Never throws. */
+    fun enforceVibrationOnlyFor(context: Context, kind: Int): Int = try {
+        val prefs = alertPrefs(context)
+        enforceVibrationOnly(prefs, "alert_${kind}_sound") + enforceVibrationOnly(prefs, "alert_${kind}_vibration")
+    } catch (t: Throwable) {
+        0
+    }
+
     /** The vibration-only guard is registered in this process. */
     fun isGuardingVibrationOnly(): Boolean = guard != null
 
