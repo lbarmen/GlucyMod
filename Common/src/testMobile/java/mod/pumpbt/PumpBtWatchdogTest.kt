@@ -138,6 +138,30 @@ class PumpBtWatchdogRulesTest {
     }
 
     @Test
+    fun anAdvertisementForThePumpsReturnIsStartedAnewAfterTenMinutes() {
+        // night of 07.12: 81 min without the pump while Android had confirmed our advertisement
+        fun adv(forMs: Long?, pairing: Boolean = false) = PumpLinkHealth(
+            running = true, advertising = true, connected = false, lastCycleAtMs = null, lastHistoryAtMs = null,
+            advertisingForMs = forMs, pairing = pairing,
+        )
+        assertEquals(WatchdogAction.ENSURE_ADVERTISING, PumpBtWatchdogRules.decide(input(health = adv(null))).action)
+        assertEquals(WatchdogAction.ENSURE_ADVERTISING, PumpBtWatchdogRules.decide(input(health = adv(10 * MIN - 1))).action)
+        val d = PumpBtWatchdogRules.decide(input(health = adv(10 * MIN), seen = T0 - 3 * MIN))
+        assertEquals(WatchdogAction.RESTART_ADVERTISING, d.action)
+        assertNull(d.connectedSeenAtMs)
+        assertNull(d.noAdvertSeenAtMs)
+        assertTrue(d.checkNoData)
+        assertEquals(WatchdogAction.RESTART_ADVERTISING, PumpBtWatchdogRules.decide(input(health = adv(81 * MIN))).action)
+        // pairing (FE82) is never restarted by the watchdog
+        assertEquals(WatchdogAction.ENSURE_ADVERTISING, PumpBtWatchdogRules.decide(input(health = adv(60 * MIN, pairing = true))).action)
+        // connected or not advertising: the old branches
+        assertEquals(WatchdogAction.NONE, PumpBtWatchdogRules.decide(input(health = adv(60 * MIN).copy(connected = true, advertising = false))).action)
+        // connected with a stale "advertising" flag (the controller ended it on the connection): the connection rules
+        assertEquals(WatchdogAction.NONE, PumpBtWatchdogRules.decide(input(health = adv(60 * MIN).copy(connected = true))).action)
+        assertEquals(WatchdogAction.NONE, PumpBtWatchdogRules.decide(input(health = adv(60 * MIN).copy(advertising = false))).action)
+    }
+
+    @Test
     fun aFreshConnectionWithAnOldReadFromThePreviousSessionIsNotStale() {
         val d = PumpBtWatchdogRules.decide(input(health = health(lastCycle = T0 - 40 * MIN), seen = null))
         assertEquals(WatchdogAction.NONE, d.action)
@@ -324,6 +348,7 @@ class PumpBtWatchdogTest {
         override fun linkRunning() = running
         override fun startLink(context: Context) { calls += "start" }
         override fun ensureAdvertising(context: Context) { calls += "advertise" }
+        override fun restartAdvertising() { calls += "restartAdvertising" }
         override fun readNow() { calls += "read" }
         override fun reconnect() { calls += "reconnect" }
         override fun checkNoData(context: Context) { calls += "noData" }
@@ -524,6 +549,27 @@ class PumpBtWatchdogTest {
         assertEquals(listOf("noData"), calls)
         PumpBtWatchdog.tick(app, now + 30 * MIN)
         assertEquals(listOf("noData", "advertise", "noData"), calls)
+    }
+
+    @Test
+    fun aRoundRestartsAnAdvertisementOnTenMinutes() {
+        // night of 07.12: the pump away 81 min with the advertisement confirmed - after 10 min it is started anew
+        fun advertising(forMs: Long?, pairing: Boolean = false) = PumpLinkHealth(
+            running = true, advertising = true, connected = false, lastCycleAtMs = null, lastHistoryAtMs = null,
+            advertisingForMs = forMs, pairing = pairing,
+        )
+        health = advertising(9 * MIN)
+        PumpBtWatchdog.tick(app, now)
+        assertEquals(listOf("advertise", "noData"), calls)
+        calls.clear()
+        health = advertising(14 * MIN)
+        PumpBtWatchdog.tick(app, now + 5 * MIN)
+        assertEquals(listOf("restartAdvertising", "noData"), calls)
+        calls.clear()
+        // pairing: left alone
+        health = advertising(30 * MIN, pairing = true)
+        PumpBtWatchdog.tick(app, now + 10 * MIN)
+        assertEquals(listOf("advertise", "noData"), calls)
     }
 
     @Test

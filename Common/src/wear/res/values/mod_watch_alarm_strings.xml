@@ -4,4 +4,6 @@
 <resources>
     <!-- The alert's threshold under the value: "Threshold 10.0" -->
     <string name="mod_watch_alarm_threshold">Threshold %1$s</string>
+    <!-- Build 43: the notification channel of the phone's alarms on the watch -->
+    <string name="mod_watch_alarm_channel">Alarms from the phone</string>
 </resources>

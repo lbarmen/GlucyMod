@@ -13,13 +13,32 @@
 //    (upstream added a flag to `release` that initWith did not copy, etc.);
 //  - fails the build if any of the four signing properties is missing or empty,
 //    so a `mod` APK can never silently fall back to upstream's public everyone.keystore;
-//  - adds Health Services to the watch `mod` build (watch block, part 4b).
+//  - adds Health Services to the watch `mod` build (watch block, part 4b);
+//  - includes the Bluetooth helper (pump pairing insurance, mod/bthelper) as project :modBtHelper and puts its signed
+//    APK into the assets of the phone `mod` build only, as mod_bthelper.apk (see MOD_HELPER_* below).
 //
 // Release number N: -PmodRelease=N (0 = test build, 1..99 = published releases).
+// Bluetooth helper: -PmodHelperApk=<path> puts that ready APK into the phone assets instead of building the helper
+// (tools/device-build.py on the owner's computer: there the phone APK is built with a one-time key and signed with ours
+// afterwards, so the helper inside must carry our key already).
 
 final String MOD_TYPE = 'mod'
 final String MOD_SUFFIX = '.mod'
 final String MOD_REPO = 'lbarmen/JugglucoNGmod'
+
+// Bluetooth helper: an app of its own under mod/bthelper (targetSdk 30: it may still turn Bluetooth off and on), signed
+// with the same key as the `mod` APK (its build.gradle reads the same four signing properties).
+final String MOD_HELPER_PROJECT = ':modBtHelper'
+final String MOD_HELPER_DIR = 'mod/bthelper'
+final String MOD_HELPER_PACKAGE = 'tk.glucodata.ng.mod.bthelper'
+final String MOD_HELPER_ASSET = 'mod_bthelper.apk'
+// Bluetooth may be turned off by an app only up to this target (RESTRICT_ENABLE_DISABLE from 33 on)
+final int MOD_HELPER_MAX_TARGET = 32
+
+settingsEvaluated { Settings s ->
+    s.include(MOD_HELPER_PROJECT)
+    s.project(MOD_HELPER_PROJECT).projectDir = new File(s.rootDir, MOD_HELPER_DIR)
+}
 
 gradle.beforeProject { Project p ->
     if (p.path != ':Common') return
@@ -133,6 +152,39 @@ gradle.beforeProject { Project p ->
             boolean isWear = variant.productFlavors.any { it.second == 'wear' }
             int code = upstreamCode * 100 + modRelease + (isWear ? 1000000 : 0)
             variant.outputs.each { out -> out.versionCode.set(code) }
+
+            // Bluetooth helper: the phone `mod` APK carries it in its assets (generated assets dir of this variant
+            // only - upstream's release/debug and the watch never get it). Built and signed here (:modBtHelper, same
+            // key), or the ready file of -PmodHelperApk.
+            if (!isWear) {
+                String cap = variant.name.substring(0, 1).toUpperCase() + variant.name.substring(1)
+                String given = p.findProperty('modHelperApk')?.toString()?.trim()
+                def helper = p.rootProject.findProject(MOD_HELPER_PROJECT)
+                if (!given && helper == null) {
+                    throw new GradleException("MOD: project ${MOD_HELPER_PROJECT} (${MOD_HELPER_DIR}) is not included - run through mod/gradlew-mod.sh")
+                }
+                def task = p.tasks.register("modBtHelperAsset${cap}", ModHelperAssetTask) { ModHelperAssetTask t ->
+                    t.helperPackage.set(MOD_HELPER_PACKAGE)
+                    t.assetName.set(MOD_HELPER_ASSET)
+                    t.maxTargetSdk.set(MOD_HELPER_MAX_TARGET)
+                    t.sdkDirectory.set(comps.sdkComponents.sdkDirectory)
+                    if (given) {
+                        File f = new File(given)
+                        if (!f.isAbsolute()) f = new File(p.rootDir, given)
+                        t.helperApks.from(f)
+                        t.source.set("-PmodHelperApk=${f}".toString())
+                    } else {
+                        t.helperApks.from(helper.layout.buildDirectory.dir('outputs/apk/release').map { d ->
+                            d.asFileTree.matching { it.include('*.apk') }
+                        })
+                        t.source.set("${MOD_HELPER_PROJECT}:assembleRelease".toString())
+                        t.dependsOn("${MOD_HELPER_PROJECT}:assembleRelease")
+                    }
+                }
+                variant.sources.assets.addGeneratedSourceDirectory(task, { ModHelperAssetTask t -> t.outputDir })
+                p.logger.lifecycle("MOD: ${variant.name} carries the Bluetooth helper as assets/${MOD_HELPER_ASSET} (" +
+                        (given ? 'ready file -PmodHelperApk' : "built by ${MOD_HELPER_PROJECT}") + ')')
+            }
         }
     }
 
@@ -155,5 +207,80 @@ gradle.beforeProject { Project p ->
         if (keyFile.canonicalFile == p.file('everyone.keystore').canonicalFile) {
             throw new GradleException("MOD: thekeyfile points to upstream's everyone.keystore")
         }
+    }
+}
+
+/**
+ * Bluetooth helper: checks the one helper APK (aapt2 dump badging: its package, targetSdk at most the limit) and copies
+ * it into [outputDir] as [assetName] - the generated assets directory of the phone `mod` variant.
+ */
+abstract class ModHelperAssetTask extends DefaultTask {
+    @InputFiles
+    @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getHelperApks()
+
+    @Input
+    abstract Property<String> getHelperPackage()
+
+    @Input
+    abstract Property<String> getAssetName()
+
+    @Input
+    abstract Property<Integer> getMaxTargetSdk()
+
+    /** Where the APK comes from, for the messages only. */
+    @Internal
+    abstract Property<String> getSource()
+
+    @Internal
+    abstract DirectoryProperty getSdkDirectory()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void copy() {
+        List<File> apks = helperApks.files.findAll { it.isFile() }.toList()
+        if (apks.size() != 1) {
+            throw new GradleException("MOD: Bluetooth helper: expected exactly one APK from ${source.get()}, found ${apks.size()}" +
+                    (apks ? ": ${apks*.name}" : ' (missing file?)'))
+        }
+        File apk = apks[0]
+        String badging = badging(apk)
+        def pkg = (badging =~ /(?m)^package: name='([^']*)'/)
+        String name = pkg.find() ? pkg.group(1) : '?'
+        def code = (badging =~ /(?m)^package: name='[^']*' versionCode='([^']*)'/)
+        String version = code.find() ? code.group(1) : '?'
+        def target = (badging =~ /(?m)^targetSdkVersion:'(\d+)'/)
+        Integer sdk = target.find() ? target.group(1).toInteger() : null
+        if (name != helperPackage.get()) {
+            throw new GradleException("MOD: Bluetooth helper ${apk}: package '${name}', expected '${helperPackage.get()}'")
+        }
+        if (sdk == null || sdk > maxTargetSdk.get()) {
+            throw new GradleException("MOD: Bluetooth helper ${apk}: targetSdk ${sdk}, at most ${maxTargetSdk.get()} " +
+                    '(a higher target may no longer turn Bluetooth off)')
+        }
+        File dir = outputDir.get().asFile
+        dir.deleteDir()
+        dir.mkdirs()
+        java.nio.file.Files.copy(apk.toPath(), new File(dir, assetName.get()).toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("MOD: Bluetooth helper ${name} versionCode ${version} targetSdk ${sdk} -> assets/${assetName.get()} (${source.get()})")
+    }
+
+    private String badging(File apk) {
+        File tools = new File(sdkDirectory.get().asFile, 'build-tools')
+        def candidates = (tools.listFiles() ?: new File[0]).findAll { it.isDirectory() }.collect { d ->
+            ['aapt2.exe', 'aapt2'].collect { new File(d, it) }.find { it.isFile() }
+        }.findAll { it != null }
+        if (!candidates) throw new GradleException("MOD: Bluetooth helper: no aapt2 under ${tools}")
+        // the newest build tools (versions compared number by number)
+        File aapt2 = candidates.max { File f ->
+            f.parentFile.name.split(/[^0-9]+/).findAll { it }.collect { it.toInteger() }.inject(0L) { acc, n -> acc * 1000 + n }
+        }
+        def proc = new ProcessBuilder(aapt2.absolutePath, 'dump', 'badging', apk.absolutePath).redirectErrorStream(true).start()
+        String out = proc.inputStream.getText('UTF-8')
+        if (proc.waitFor() != 0) throw new GradleException("MOD: Bluetooth helper: aapt2 dump badging failed for ${apk}:\n${out.take(2000)}")
+        return out
     }
 }

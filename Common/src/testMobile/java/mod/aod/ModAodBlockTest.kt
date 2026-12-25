@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import tk.glucodata.NotificationPredictionSeries
 import tk.glucodata.mod.aod.ModAodBlock
+import tk.glucodata.mod.aod.ModAodMarks
 import tk.glucodata.mod.aod.ModAodPoint
 import tk.glucodata.mod.aod.ModAodStyle
 import tk.glucodata.mod.iob.ModPumpIobLine
@@ -43,6 +44,39 @@ class ModAodBlockTest {
         assertNull(ModAodBlock.subLine("", ""))
         assertEquals("+0,9 · 17:01 · АИ 2,4", ModAodBlock.subLine("+0,9", "17:01", "АИ 2,4"))
         assertEquals("+0,9 · 17:01", ModAodBlock.subLine("+0,9", "17:01", null))
+    }
+
+    @Test
+    fun theRedMarkStandsByThePumpsDataOrByTheWordPump() {
+        assertEquals("АИ 2,4 · Рез 85", ModAodBlock.pumpPart("АИ 2,4 · Рез 85", true, "Помпа"))
+        assertEquals("АИ 2,4 · Рез 85", ModAodBlock.pumpPart("АИ 2,4 · Рез 85", false, "Помпа"))
+        assertEquals("Помпа", ModAodBlock.pumpPart(null, true, "Помпа"))
+        assertNull(ModAodBlock.pumpPart(null, false, "Помпа"))
+        assertEquals("+0,9 · 17:01 · Помпа", ModAodBlock.subLine("+0,9", "17:01", ModAodBlock.pumpPart(null, true, "Помпа")))
+    }
+
+    @Test
+    fun noMarkWithoutAnAnswerOrWhenTheAnswerFails() {
+        val pump = ModAodMarks.pumpNeedsHands
+        val due = ModAodMarks.calibrationDue
+        try {
+            ModAodMarks.pumpNeedsHands = null
+            ModAodMarks.calibrationDue = null
+            assertFalse(ModAodMarks.pump())
+            assertFalse(ModAodMarks.calibration(5L))
+            ModAodMarks.pumpNeedsHands = { error("no store yet") }
+            ModAodMarks.calibrationDue = { error("no store yet") }
+            assertFalse(ModAodMarks.pump())
+            assertFalse(ModAodMarks.calibration(5L))
+            ModAodMarks.pumpNeedsHands = { true }
+            ModAodMarks.calibrationDue = { it == 5L }
+            assertTrue(ModAodMarks.pump())
+            assertTrue(ModAodMarks.calibration(5L))
+            assertFalse(ModAodMarks.calibration(6L))
+        } finally {
+            ModAodMarks.pumpNeedsHands = pump
+            ModAodMarks.calibrationDue = due
+        }
     }
 
     private val moscow = ZoneId.of("Europe/Moscow")
@@ -118,7 +152,7 @@ class ModAodBlockTest {
         deltaInterval = 5, viewMode = 0, hasCalibration = false, sensorId = "S", valueText = "6,0", rate = Float.NaN,
         stale = null, shownTime = shownTime, historySize = 36, historyLastTime = shownTime, historyLastValue = 6f,
         deltaLastTime = shownTime, dataRevision = 7L, minute = minute, hour24 = true, locale = Locale.US,
-        zone = ZoneId.of("UTC"), iob = "IOB 2.4",
+        zone = ZoneId.of("UTC"), iob = "IOB 2.4", pumpAlert = false, drop = false,
     )
 
     @Test
@@ -137,6 +171,7 @@ class ModAodBlockTest {
             base.copy(minute = base.minute + 1), base.copy(hour24 = false), base.copy(locale = Locale.GERMANY),
             base.copy(zone = ZoneId.of("Europe/Moscow")), base.copy(iob = "IOB 2.5"),
             base.copy(iob = "IOB 2.4 (16:40)"), base.copy(iob = null),
+            base.copy(pumpAlert = true), base.copy(drop = true),
         )
         for (next in changed) assertFalse(next.toString(), ModAodBlock.sameDrawing(base, next, true))
     }

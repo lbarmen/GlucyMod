@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod, calibration reminder: the notification, its buttons and the settings window (English; Russian in
+     values-ru). Not an overlay of upstream's strings: every name starts with mod_calrem_. -->
+<resources>
+    <string name="mod_calrem_channel_name">Calibration reminder</string>
+    <string name="mod_calrem_channel_description">When to calibrate the GS1 sensor with a finger stick: in the daytime, with steady glucose, usually at most once a day.</string>
+    <string name="mod_calrem_title">Sensor calibration</string>
+    <string name="mod_calrem_title_result">Calibration result</string>
+    <plurals name="mod_calrem_check">
+        <item quantity="one">The last calibration is %1$d day old. Glucose is steady, %2$s - a good moment to check with a finger stick.</item>
+        <item quantity="other">The last calibration is %1$d days old. Glucose is steady, %2$s - a good moment to check with a finger stick.</item>
+    </plurals>
+    <string name="mod_calrem_check_none">This sensor has no calibration yet. Glucose is steady, %1$s - a good moment to calibrate.</string>
+    <string name="mod_calrem_level_low">This sensor has no fresh calibration at low glucose. Now %1$s and steady - a good moment to calibrate.</string>
+    <string name="mod_calrem_level_mid">This sensor has no fresh calibration at medium glucose. Now %1$s and steady - a good moment to calibrate.</string>
+    <string name="mod_calrem_level_high">This sensor has no fresh calibration at high glucose. Now %1$s and steady - a good moment to calibrate.</string>
+    <string name="mod_calrem_second">Glucose is steady, %1$s - a second point here will refine the correction after the last difference.</string>
+    <string name="mod_calrem_fine">Calibrations are fine: sensor %1$s, finger %2$s.</string>
+    <string name="mod_calrem_off_high">Difference %1$s (sensor %2$s, finger %3$s). A second point at high glucose will refine the correction - you will get a reminder within 12 h if glucose is steady there.</string>
+    <string name="mod_calrem_off_low">Difference %1$s (sensor %2$s, finger %3$s). A second point at low glucose will refine the correction - you will get a reminder within 12 h if glucose is steady there.</string>
+    <string name="mod_calrem_off_plain">Difference %1$s (sensor %2$s, finger %3$s) - more than the allowed difference.</string>
+    <string name="mod_calrem_later">Later, 2 h</string>
+    <string name="mod_calrem_not_today">Not today</string>
+    <string name="mod_calrem_settings">Settings</string>
+    <string name="mod_calrem_sample_prefix">Example. </string>
+    <string name="mod_calrem_sample_sent">Example sent</string>
+    <string name="mod_calrem_sample_blocked">Notifications of the app or of the \"Calibration reminder\" channel are off</string>
+
+    <string name="mod_calrem_settings_title">Calibration reminder</string>
+    <string name="mod_calrem_entry_subtitle">When to calibrate the GS1 with a finger stick</string>
+    <string name="mod_calrem_intro">Sibionics GS1 with calibration only. Two kinds of reminders: a \"check\" when calibration is overdue (every calibration restarts the count), and a \"point on a level\" when low or high glucose has no fresh calibration (medium - only when at least one of them has none). Only in the daytime, with steady glucose - by the same rule as the \"Conditions optimal\" badge of the calibration window - and usually at most once a day.</string>
+    <string name="mod_calrem_opt_enabled">Remind about calibration</string>
+    <string name="mod_calrem_opt_check">Check after, days</string>
+    <string name="mod_calrem_opt_check_hint">Days after the last calibration before one finger-stick check. A skipped \"point on a level\" repeats as often (every 3 days when off)</string>
+    <string name="mod_calrem_off">off</string>
+    <string name="mod_calrem_opt_level">Point on a level</string>
+    <string name="mod_calrem_opt_level_hint">Ask for a calibration at low (below %1$s) or high (from %2$s) glucose when that level has no fresh one; at medium - only when at least one of them has none</string>
+    <string name="mod_calrem_opt_window">When</string>
+    <string name="mod_calrem_opt_window_hint">No reminders outside these hours. The same hour twice - all day.</string>
+    <string name="mod_calrem_from">From</string>
+    <string name="mod_calrem_to">To</string>
+    <string name="mod_calrem_sample">Show an example</string>
+    <string name="mod_calrem_sample_hint">A notification right away - to see it on the phone and the watch</string>
+    <string name="mod_calrem_more">More</string>
+    <string name="mod_calrem_less">Less</string>
+    <string name="mod_calrem_more_hint">How often, levels, new sensor, steady glucose, result</string>
+    <string name="mod_calrem_section_more">More</string>
+    <string name="mod_calrem_opt_gap">At most once per</string>
+    <string name="mod_calrem_hours">%1$d h</string>
+    <string name="mod_calrem_minutes">%1$d min</string>
+    <string name="mod_calrem_days">%1$d d</string>
+    <string name="mod_calrem_opt_low">Low glucose - below</string>
+    <string name="mod_calrem_opt_high">High glucose - from</string>
+    <string name="mod_calrem_opt_floor">No reminder below</string>
+    <string name="mod_calrem_opt_ceil">No reminder above</string>
+    <string name="mod_calrem_opt_quiet">Quiet on a new sensor</string>
+    <string name="mod_calrem_opt_steady">Glucose steady for</string>
+    <string name="mod_calrem_opt_steady_hint">Rate under 1 mg/dL (0.055 mmol/L) per minute - as the \"Conditions optimal\" badge of the calibration window</string>
+    <string name="mod_calrem_opt_ok">\"Calibrations fine\" when the difference is</string>
+    <string name="mod_calrem_opt_ok_hint">Sensor minus finger right after a calibration made while the reminder is on screen</string>
+    <string name="mod_calrem_ok_meter">as a meter</string>
+    <string name="mod_calrem_opt_second">Second point after a big difference</string>
+    <string name="mod_calrem_opt_second_hint">Once within 12 h, a reminder for a point at the other level, even if one came today</string>
+    <string name="mod_calrem_opt_valid">A level\'s calibration is fresh for</string>
+    <string name="mod_calrem_opt_valid_hint">Days a point on a level counts as fresh</string>
+    <string name="mod_calrem_opt_repeat">If not answered, remind after</string>
+    <string name="mod_calrem_opt_repeats">How many repeats</string>
+    <string name="mod_calrem_opt_repeats_hint">Then the reminder comes at its usual time.</string>
+    <string name="mod_calrem_no_limit">no limit</string>
+    <string name="mod_calrem_opt_repeat_hint">If the reminder was swiped or went away by itself, with no \"Later, 2 h\", \"Not today\" or calibration, it comes back when glucose is steady and the time is within \"When\". It stops after \"Later, 2 h\", \"Not today\", a calibration or the end of the window.</string>
+</resources>

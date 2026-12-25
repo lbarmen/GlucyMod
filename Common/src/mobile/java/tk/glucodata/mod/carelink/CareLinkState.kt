@@ -111,6 +111,23 @@ class CareLinkStateStore(context: Context) {
             prefs.edit().putBoolean(K_WRITE_FAIL_SHOWN, v).apply()
         }
 
+    /**
+     * When "no pump data" was last shown (first time or a repeat; [NotifyRepeatRules]); null - not shown, or a mark of
+     * an older build without the time. Kept here, so a repeat counts across a restart of the app.
+     */
+    var noDataShownAtMs: Long?
+        get() = long(K_NO_DATA_AT)
+        set(v) {
+            prefs.edit().apply { if (v == null) remove(K_NO_DATA_AT) else putLong(K_NO_DATA_AT, v) }.apply()
+        }
+
+    /** When "pump records are not saved" was last shown, as [noDataShownAtMs]. */
+    var writeFailShownAtMs: Long?
+        get() = long(K_WRITE_FAIL_AT)
+        set(v) {
+            prefs.edit().apply { if (v == null) remove(K_WRITE_FAIL_AT) else putLong(K_WRITE_FAIL_AT, v) }.apply()
+        }
+
     private fun readPump(): PumpNow? {
         val f = pumpFile
         if (f.isFile) {
@@ -168,6 +185,8 @@ class CareLinkStateStore(context: Context) {
         private const val K_NO_DATA_SHOWN = "noDataShown"
         private const val K_WRITE_FAIL_SINCE = "writeFailSinceMs"
         private const val K_WRITE_FAIL_SHOWN = "writeFailShown"
+        private const val K_NO_DATA_AT = "noDataShownAtMs"
+        private const val K_WRITE_FAIL_AT = "writeFailShownAtMs"
     }
 }
 
@@ -212,6 +231,16 @@ class CareLinkSettings(context: Context) {
     val warnAfterMs: Long get() = warnAfterMin * 60_000L
 
     /**
+     * "Repeat notification" of the pump window (07.12): minutes between repeats of the important pump notifications
+     * while their cause holds, [NotifyRepeatRules.OFF] - once; one of [NotifyRepeatRules.CHOICES_MIN], 60 by default.
+     */
+    var repeatMin: Int
+        get() = NotifyRepeatRules.valid(prefs.getInt(K_REPEAT, NotifyRepeatRules.DEFAULT_MIN))
+        set(v) {
+            prefs.edit().putInt(K_REPEAT, NotifyRepeatRules.valid(v)).apply()
+        }
+
+    /**
      * The CareLink window has asked Android for the notification permission once (critic 4d, N5): after two refusals
      * Android 13+ refuses the request silently, so the button then opens the app's notification screen at once.
      */
@@ -244,6 +273,7 @@ class CareLinkSettings(context: Context) {
         private const val K_CARBS = "writeCarbs"
         private const val K_NIGHTSCOUT = "sendToNightscout"
         private const val K_WARN = "warnAfterMin"
+        private const val K_REPEAT = "repeatMin"
         private const val K_NOTIFICATIONS_ASKED = "notificationsAsked"
     }
 }

@@ -30,6 +30,8 @@ class ModWatchStarter : ContentProvider() {
                 ModWatchLog.w("battery receiver not registered: ${t.javaClass.simpleName}")
             }
             Handler(Looper.getMainLooper()).post {
+                // build 43: the phone's alarms to the watch; before the start tick, which already carries the mark of it
+                AlarmRelay.start(app)
                 try {
                     WatchTicker.onAppStart(app)
                 } catch (t: Throwable) {

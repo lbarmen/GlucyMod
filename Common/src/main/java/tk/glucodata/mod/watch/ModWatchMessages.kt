@@ -142,7 +142,8 @@ object ModWatchMessages {
     /**
      * [batteryPercent] - phone battery 0-100, `null` when unknown; [charging] - the phone is charging (or full on the
      * charger); [sentAtMs] - phone time; [reason] - one of the REASON_ codes (an unknown one is passed through);
-     * [iob] - the pump's active insulin, `null` - the phone has none.
+     * [iob] - the pump's active insulin, `null` - the phone has none; [leads] - the phone decides about the alarms
+     * ([LEAD_FIELD]).
      */
     data class Tick(
         val batteryPercent: Int?,
@@ -150,12 +151,20 @@ object ModWatchMessages {
         val sentAtMs: Long,
         val reason: Int,
         val iob: PumpIob? = null,
+        val leads: Boolean = false,
     )
+
+    /**
+     * Build 43: the mark ('A') after the active insulin in a tick and a forecast - the phone tells the watch about its
+     * alarms ([AlarmRelayMessages]), so the watch asks it before an alarm of its own. An older watch app ignores it;
+     * without it (an older phone app) the watch alarms by itself, as before.
+     */
+    const val LEAD_FIELD: Int = 0x41
 
     fun encodeTick(tick: Tick): ByteArray {
         val percent = tick.batteryPercent?.takeIf { it in 0..100 } ?: BATTERY_UNKNOWN
         val iob = tick.iob
-        val buffer = allocate(TICK_BYTES + if (iob != null) IOB_BYTES else 0)
+        val buffer = allocate(TICK_BYTES + (if (iob != null) IOB_BYTES else 0) + (if (tick.leads) 1 else 0))
             .put(percent.toByte())
             .put((if (tick.charging) 1 else 0).toByte())
             .putLong(tick.sentAtMs)
@@ -165,6 +174,7 @@ object ModWatchMessages {
                 .putInt(iob.tenths.coerceIn(0, IOB_MAX_TENTHS))
                 .putInt(iob.ageSec.coerceIn(0, IOB_MAX_AGE_SEC))
         }
+        if (tick.leads) buffer.put(LEAD_FIELD.toByte())
         return buffer.array()
     }
 
@@ -177,13 +187,20 @@ object ModWatchMessages {
         if (percent != BATTERY_UNKNOWN && percent !in 0..100) return null
         if (charging != 0 && charging != 1) return null
         if (at < 0) return null
-        return Tick(if (percent == BATTERY_UNKNOWN) null else percent, charging == 1, at, reason, decodeIob(body))
+        return Tick(
+            if (percent == BATTERY_UNKNOWN) null else percent, charging == 1, at, reason, decodeIob(body), decodeLead(body),
+        )
     }
+
+    /** [LEAD_FIELD] right after the active insulin (or in its place when there is none). */
+    private fun decodeLead(body: ByteBuffer): Boolean =
+        body.hasRemaining() && (body.get().toInt() and 0xff) == LEAD_FIELD
 
     /** The active insulin after the tick's fields: `null` when there is none, it is cut short or out of range. */
     private fun decodeIob(body: ByteBuffer): PumpIob? {
         if (body.remaining() < IOB_BYTES) return null
-        if ((body.get().toInt() and 0xff) != IOB_FIELD) return null
+        if ((body.get(body.position()).toInt() and 0xff) != IOB_FIELD) return null
+        body.get()
         val tenths = body.int
         val age = body.int
         if (tenths !in 0..IOB_MAX_TENTHS || age !in 0..IOB_MAX_AGE_SEC) return null
@@ -216,11 +233,12 @@ object ModWatchMessages {
      * The phone's forecast. [state] - [FORECAST_ON] or [FORECAST_OFF]; [sentAtMs] - phone time (the order of
      * messages); [isMmol] - the units of the values; [lane] - one of the LANE_ codes; [points] - oldest first, the
      * first one is the reading the line starts from (its time and value as the phone has them), empty when off;
-     * [iob] - the phone's active insulin as a tick carries it, `null` - the phone has none.
+     * [iob] - the phone's active insulin as a tick carries it, `null` - the phone has none; [leads] - as in a tick.
      *
      * Wire: the version byte, [state] (byte), [sentAtMs] (long), units (byte, 1 - mmol/L), [lane] (byte), the first
      * point's time (long, 0 when off), the count (short), per point its seconds after the first (int) and value
-     * (float); then, only when there is one, the active insulin as in a tick ([IOB_FIELD], tenths, age in seconds).
+     * (float); then, only when there is one, the active insulin as in a tick ([IOB_FIELD], tenths, age in seconds),
+     * and [LEAD_FIELD] when [leads].
      */
     data class Forecast(
         val state: Int,
@@ -229,6 +247,7 @@ object ModWatchMessages {
         val lane: Int,
         val points: List<ForecastPoint>,
         val iob: PumpIob? = null,
+        val leads: Boolean = false,
     ) {
         /** The reading the line starts from; `null` when off. */
         val base: ForecastPoint? get() = points.firstOrNull()
@@ -239,7 +258,8 @@ object ModWatchMessages {
         val points = if (on) forecast.points.take(FORECAST_MAX_POINTS) else emptyList()
         val base = points.firstOrNull()?.atMs ?: 0L
         val iob = forecast.iob
-        val buffer = allocate(FORECAST_HEAD_BYTES + points.size * FORECAST_POINT_BYTES + if (iob != null) IOB_BYTES else 0)
+        val buffer = allocate(FORECAST_HEAD_BYTES + points.size * FORECAST_POINT_BYTES +
+            (if (iob != null) IOB_BYTES else 0) + (if (forecast.leads) 1 else 0))
             .put(forecast.state.coerceIn(0, 0xff).toByte())
             .putLong(forecast.sentAtMs)
             .put((if (forecast.isMmol) 1 else 0).toByte())
@@ -255,6 +275,7 @@ object ModWatchMessages {
                 .putInt(iob.tenths.coerceIn(0, IOB_MAX_TENTHS))
                 .putInt(iob.ageSec.coerceIn(0, IOB_MAX_AGE_SEC))
         }
+        if (forecast.leads) buffer.put(LEAD_FIELD.toByte())
         return buffer.array()
     }
 
@@ -290,7 +311,7 @@ object ModWatchMessages {
                 points += ForecastPoint(base + offset * 1000L, value)
             }
         }
-        return Forecast(state, sentAt, units == 1, lane, points, decodeIob(body))
+        return Forecast(state, sentAt, units == 1, lane, points, decodeIob(body), decodeLead(body))
     }
 
     /** [kind] is one of the standard alert kinds a snooze can name. */

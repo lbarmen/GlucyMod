@@ -117,21 +117,21 @@ class FaceSecondsIobTest {
     fun theActiveInsulinAlwaysWithOneDecimal() {
         val l = labels()
         val ru = Locale.forLanguageTag("ru-RU")
-        assertEquals("0,0 ЕД", FaceText.iob(0, l, ru))
-        assertEquals("2,3 ЕД", FaceText.iob(23, l, ru))
-        assertEquals("12,5 ЕД", FaceText.iob(125, l, ru))
-        assertEquals("99,9 ЕД", FaceText.iob(999, l, ru))
-        assertEquals("99+ ЕД", FaceText.iob(1000, l, ru))
-        assertEquals("99+ ЕД", FaceText.iob(12_345, l, ru))
-        assertEquals("— ЕД", FaceText.iob(null, l, ru))
+        assertEquals("АИ 0,0", FaceText.iob(0, l, ru))
+        assertEquals("АИ 2,3", FaceText.iob(23, l, ru))
+        assertEquals("АИ 12,5", FaceText.iob(125, l, ru))
+        assertEquals("АИ 99,9", FaceText.iob(999, l, ru))
+        assertEquals("АИ 99+", FaceText.iob(1000, l, ru))
+        assertEquals("АИ 99+", FaceText.iob(12_345, l, ru))
+        assertEquals("АИ —", FaceText.iob(null, l, ru))
     }
 
     @Test
     @Config(qualifiers = "en")
     fun theActiveInsulinInEnglish() {
         val l = labels()
-        assertEquals("3.0 U", FaceText.iob(30, l, Locale.US))
-        assertEquals("— U", FaceText.iob(null, l, Locale.US))
+        assertEquals("IOB 3.0", FaceText.iob(30, l, Locale.US))
+        assertEquals("IOB —", FaceText.iob(null, l, Locale.US))
     }
 
     @Test
@@ -156,16 +156,16 @@ class FaceSecondsIobTest {
         // none: no third row
         assertNull(model(null).iobText)
         assertNull(model(null).iobState)
-        assertEquals("2.3 U", model(2 * minute).iobText)
+        assertEquals("IOB 2.3", model(2 * minute).iobText)
         assertEquals(IobState.FRESH, model(2 * minute).iobState)
-        assertEquals("2.3 U", model(20 * minute).iobText)
+        assertEquals("IOB 2.3", model(20 * minute).iobText)
         assertEquals(IobState.STALE, model(20 * minute).iobState)
-        assertEquals("— U", model(31 * minute).iobText)
+        assertEquals("IOB —", model(31 * minute).iobText)
         assertEquals(IobState.UNKNOWN, model(31 * minute).iobState)
-        assertEquals("0.0 U", model(minute, tenths = 0).iobText)
-        assertEquals("99+ U", model(minute, tenths = 1000).iobText)
+        assertEquals("IOB 0.0", model(minute, tenths = 0).iobText)
+        assertEquals("IOB 99+", model(minute, tenths = 1000).iobText)
         // the number is never re-computed with time
-        assertEquals("2.3 U", model(14 * minute).iobText)
+        assertEquals("IOB 2.3", model(14 * minute).iobText)
     }
 
     @Test

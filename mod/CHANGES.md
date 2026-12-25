@@ -10,12 +10,80 @@ A new line goes into the "After …" section, in the same pull request (PR) as t
 
 ## After mod-1.3.3-33 (in `main`, no tag yet)
 For the user:
-- nothing yet.
+- 2026-12-04 — the phone's always-on display drifts slowly against burn-in: the whole block moves a pixel a minute by
+  the clock, 8 dp up and down, the number 7 dp sideways, the values and dashes of the target lines a little too, on top
+  of the author's own burn-in steps.
+- 2026-12-05 — the watch face names the pump's active insulin: "IOB 2.3" instead of "2.3 U", as the always-on display
+  and the widget do.
+- 2026-12-05 to 2026-12-17 — pump pairing insurance. Android erases the pump's pairing when the pump connects but the
+  link is not secured within about 30 seconds. The Bluetooth helper, a small second app (inside the phone APK, installed
+  from the "Pump" window, no icon, answers only our app), restarts Bluetooth 25 seconds after such a connection, every
+  time it happens, at least 20 seconds apart. The moment of the connection is kept over a restart of our app. A silent
+  notification tells of three and more restarts within 10 minutes. "Check now" tries the helper, "Automatic" switches
+  it off.
+- 2026-12-06 — calibration reminder for Sibionics GS1: a notification only when a calibration is due - a one-point check
+  every 3 days (can be changed) or a point at a low, medium or high level that has no fresh one. Only in the daytime
+  window, while the glucose is steady, at most one a day; "Later 2 h", "Not today", "Settings". A calibration entered
+  while it is up silently turns it into the result: fine, or a difference with a second point within 12 hours.
+- 2026-12-07 — the pump away for 10 minutes: the app starts its call for the pump anew (once the pump stayed away for 81
+  minutes although Android had confirmed the call).
+- 2026-12-07 — repeats: "No pump data", "Pump records are not saved", "The phone forgot the pump" and the helper's
+  "Bluetooth is off" come again with their sound while the cause lasts (off, 15 min to 4 h, 1 h by default). A
+  calibration reminder left without an answer comes again too (30 min to 4 h, 1 h and 3 times by default).
+- 2026-12-09 — pump signals: what the pump signalled (low reservoir, time to change the set, blocked delivery and
+  others) is in the phone's notification shade without a sound, each signal once, up to 10 minutes after the pump.
+- 2026-12-11 — the phone and the watch alarm together. Until now each of them worked out its alarms by itself, from
+  its own copy of the readings, so one could alarm without the other. Now the phone decides and tells the watch at
+  once: the watch vibrates until the alarm is snoozed or dismissed on either of them or it is over - 5 minutes, a minute
+  of rest and again (until now it vibrated as long as the phone rings, up to a minute). The watch's
+  own alarm waits up to 30 s for the phone's word; when the phone does not answer (out of reach, off), the watch
+  alarms by itself as before. The phone's test button and custom alerts reach the watch as well. No sound on the
+  watch, as before; the phone's sound is unchanged. Both the phone and the watch app need this version; with an older
+  one on either side everything stays as it was. One line in the author's file (hook `alarm-lead`).
+- 2026-12-12 — alert pause, as in xDrip: the "Alert pause" row in Settings, right under "Alerts and alarms", opens a
+  sheet with a wheel (10 to 60 min by 10, then by 30 min up to 24 h, "until 14:30" next to it) and three buttons:
+  pause the lows (low, very low, low soon, falling fast), the highs (high, very high, high soon, high for long,
+  rising fast) or all (both and the custom alerts). "No signal", "signal restored" and "sensor ending" are never
+  paused. A pause of the lows longer than 2 hours shows a red line. The author's own snooze does the silencing, so
+  the alert sounds on the next reading once the pause ends, and with the phone-watch alarm logic the watch stays
+  silent too; an alarm of the group that sounds when it is pressed stops at once, on the watch too.
+  While a pause lasts a quiet notification says what is paused and until when, with "Turn on"; its end is noted for
+  10 minutes. The row shows the pause too. One hook (`snooze-settings`).
+- 2026-12-24 — Nightscout: after an outage (no internet, the server down) boluses, meals, the pump's basal and notes go
+  out right after the readings. Nothing was lost before either, but after a failed try the app waited 15 min, then up to
+  four hours before the next one, while glucose was tried every minute: the readings of the outage came at once, the
+  doses hours later. Now they follow as soon as the server takes the readings again (after a long outage the readings
+  need some minutes first); without a sensor they are tried every 5 minutes. An outage no longer uses up the tries of a
+  deletion, and an entry whose record is gone from the server (deleted on the site, the server put back from a backup)
+  is created there again when it changes, instead of holding up everything after it. When a server that works refuses
+  an entry, the waits stay as they were. Six hooks (`ns-retry-*`) in three of the author's files.
+- 2026-12-25 — the pump's and the calibration's notifications stay at the top of the ordinary ones; they got lost among
+  the others. Warnings about the pump, the pump signals and the calibration reminder have new channels of high importance
+  (what was chosen on the old ones - off, silent, another sound - is taken over), are never folded into one row and move
+  up again, silently, every 10 minutes while they hang; where it is known when the cause began the header says "since
+  14:05", else it keeps the time of the first showing. Android 15 and later order a section by time alone: there a newer
+  ordinary notification stands above ours until the next move, for about 10 minutes. Calls, the player and conversations
+  of messengers keep their places above: Android leaves an app no way past them. The pump signals stay without sound.
+  Service messages (an update of the Bluetooth helper, OMRON connect) are on "Pump: other".
+- 2026-12-25 — another app's Bluetooth server in front of ours ("turn Bluetooth off and on now"): the Bluetooth helper
+  restarts Bluetooth about half a minute later every time (until now once a day), and once more when that did not help.
+  Later restarts of the same case come once an hour. While the pump is connected and works its link is not broken and
+  nobody is called: all this comes as soon as the pump leaves. When the restarts did not help, or there is no helper or it
+  is switched off, the notification sounds and pops up once a minute until the cause is gone (until now once), with the
+  buttons "Restart Bluetooth" (without the helper - "Bluetooth settings") and "Mute 1 h" for the sound alone. When the
+  helper was to do it and could not (it was removed, Bluetooth did not turn off), a silent notification says why once
+  that is over.
+- 2026-12-25 — two marks on the phone's always-on display: a red "!" at the pump's data while the pump needs the person
+  (Bluetooth has to be restarted, has been off for 1.5 minutes, or the phone forgot the pump), and a white drop left of the
+  glucose while the calibration reminder waits for an answer and the glucose is steady enough for it. At a text size that
+  makes the number wider than the screen it shrinks; until now its first digit was cut off.
 
 Build and checks:
 - 2026-12-04 — the front page for the release mod-1.3.3-33: the download buttons lead to the latest release
   (`releases/latest/download/` and the fixed-name copies), the version line names no version, so nothing on the
   front page is edited at a release any more.
+- 2026-12-17 — the pump link journal: the app's version and process number at every start, and why the earlier processes
+  ended (Android 11 and later).
 
 ## mod-1.3.3-33 — 2026-12-04 (based on JugglucoNG 1.3.3-Alpha; candidate 33 from `main` b20f43a2c, the same app code
 as build 32 on the owner's phone and watch since 2026-12-03; not installed on the phone, by the owner's word: its own

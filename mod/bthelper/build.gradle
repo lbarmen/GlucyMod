@@ -1,0 +1,110 @@
+// JugglucoNGmod: the Bluetooth helper (pump pairing insurance), a tiny app of its own.
+//
+// Why a second app: Android erases the pairing with the pump when it connects and does not turn on encryption within
+// 30 s; turning Bluetooth off before that keeps the pairing. An app built for API 33+ can no longer turn Bluetooth off
+// (BluetoothAdapter.disable() returns false, compat change RESTRICT_ENABLE_DISABLE), JugglucoNGmod is built for 36.
+// So this helper targets API 30 and, asked by JugglucoNGmod over a binder (same signing key only), turns Bluetooth off
+// and on. No launcher icon, no androidx, no Kotlin.
+//
+// Included only by mod/mod-init.gradle (project :modBtHelper); upstream's settings.gradle does not know it.
+// Signed with the same four properties as the `mod` APK (thekeyfile is resolved from Common/, as upstream's
+// signingConfigs.alg does), never with upstream's everyone.keystore. The phone `mod` build puts the signed APK into its
+// assets as mod_bthelper.apk (mod/mod-init.gradle).
+
+plugins {
+    id 'com.android.application'
+}
+
+final List<String> KEY_PROPS = ['thekeyfile', 'thepassword', 'thekeyalias', 'thekeypassword']
+final boolean haveKey = KEY_PROPS.every { project.hasProperty(it) && !project.property(it).toString().isEmpty() }
+// thekeyfile as upstream's signingConfigs.alg sees it: file() of Common/ (an absolute path stays as it is)
+final File commonDir = new File(rootDir, 'Common')
+final File keyFile = haveKey ? {
+    File f = new File(project.property('thekeyfile').toString())
+    f.isAbsolute() ? f : new File(commonDir, f.path)
+}() : null
+
+android {
+    namespace = 'tk.glucodata.ng.mod.bthelper'
+    // As upstream's Common/build.gradle (compileSdk 37.1, build tools 37.0.0): the same SDK packages, nothing to
+    // download. Change together with theirs when an upstream merge moves them.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+    buildToolsVersion = '37.0.0'
+
+    defaultConfig {
+        applicationId = 'tk.glucodata.ng.mod.bthelper'
+        minSdk = 26
+        // API 30: BluetoothAdapter.disable()/enable() still work for this target (restricted from 33 on); BLUETOOTH and
+        // BLUETOOTH_ADMIN are install-time permissions here, no dialog
+        targetSdk = 30
+        versionCode = 1
+        versionName = '1'
+    }
+
+    signingConfigs {
+        mod {
+            if (haveKey) {
+                // GString as upstream's signingConfigs.alg ("$thepassword"): no literal value here
+                storeFile = keyFile
+                storePassword = "${project.property('thepassword')}"
+                keyAlias = "${project.property('thekeyalias')}"
+                keyPassword = "${project.property('thekeypassword')}"
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // a few classes: no R8 needed
+            minifyEnabled = false
+            shrinkResources = false
+            signingConfig = haveKey ? signingConfigs.mod : null
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        // targetSdk 30 on purpose: lint's ExpiredTargetSdkVersion is fatal for release builds
+        checkReleaseBuilds = false
+        abortOnError = false
+        disable += ['ExpiredTargetSdkVersion', 'OldTargetApi']
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+}
+
+// No library at all: AGP's built-in Kotlin would add kotlin-stdlib to a Java-only app.
+configurations.configureEach {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+    exclude group: 'org.jetbrains', module: 'annotations'
+}
+
+// Signing guard (as the `mod` build's in mod/mod-init.gradle): a release task of the helper needs all four signing
+// properties and an existing key file that is not upstream's everyone.keystore - never an unsigned or public-key APK.
+gradle.taskGraph.whenReady { graph ->
+    boolean wanted = graph.allTasks.any { t -> t.project == project && t.name =~ /Release/ }
+    if (!wanted) return
+    if (!haveKey) {
+        def missing = KEY_PROPS.findAll { !project.hasProperty(it) || project.property(it).toString().isEmpty() }
+        throw new GradleException("MOD: Bluetooth helper: signing property missing or empty: ${missing.join(', ')}")
+    }
+    if (!keyFile.isFile()) {
+        throw new GradleException('MOD: Bluetooth helper: signing key file does not exist: thekeyfile (path resolved from Common/)')
+    }
+    if (keyFile.canonicalFile == new File(commonDir, 'everyone.keystore').canonicalFile) {
+        throw new GradleException("MOD: Bluetooth helper: thekeyfile points to upstream's everyone.keystore")
+    }
+}

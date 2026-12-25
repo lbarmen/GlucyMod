@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod, pump pairing insurance (the Bluetooth helper): strings of the pump window's section, its page and the
+     update notice (English; Russian in values-ru). Every name starts with mod_bthelper_. -->
+<resources>
+    <string name="mod_bthelper_section">Pairing insurance</string>
+    <string name="mod_bthelper_item">Bluetooth helper</string>
+    <string name="mod_bthelper_short_not_installed">Not installed</string>
+    <string name="mod_bthelper_short_works">Works, version %1$d</string>
+    <string name="mod_bthelper_short_update">Needs an update</string>
+    <string name="mod_bthelper_short_foreign">Other signature</string>
+
+    <string name="mod_bthelper_explain">If the pump does not finish connecting within 30 seconds, Android erases the pairing. The helper turns Bluetooth off and on for about 10 seconds, and the pairing stays; the sensor and the watch connect again by themselves. It is installed once and has no icon. JugglucoNGmod updates do not touch it.</string>
+    <string name="mod_bthelper_installed">Installed: version %1$d</string>
+    <string name="mod_bthelper_not_installed">Not installed</string>
+    <string name="mod_bthelper_signature_ours">Signature: the same as JugglucoNGmod</string>
+    <string name="mod_bthelper_signature_foreign">Helper with another signature: remove it and install it again</string>
+    <string name="mod_bthelper_bundled">Inside this JugglucoNGmod: version %1$d</string>
+
+    <string name="mod_bthelper_install">Install the helper</string>
+    <string name="mod_bthelper_update">Update the helper</string>
+    <string name="mod_bthelper_delete">Remove</string>
+    <string name="mod_bthelper_check_now">Check now</string>
+
+    <string name="mod_bthelper_note_permission">Allow JugglucoNGmod to install apps, come back and press the button again.</string>
+    <string name="mod_bthelper_note_installing">Installing…</string>
+    <string name="mod_bthelper_note_confirm">Confirm the installation in the window of Android.</string>
+    <string name="mod_bthelper_note_installed">Installed.</string>
+    <string name="mod_bthelper_note_failed">Not installed: %1$s</string>
+
+    <string name="mod_bthelper_bt_off">Turn Bluetooth on to check.</string>
+    <string name="mod_bthelper_checking">Checking: Bluetooth goes off and on, up to 40 seconds…</string>
+    <string name="mod_bthelper_delayed_title">Insurance check in 60 s</string>
+    <string name="mod_bthelper_delayed_sub">Press, lock the phone and put it away; the result goes to the journal</string>
+    <string name="mod_bthelper_delayed_set">The check starts at %1$s: lock the phone and put it away</string>
+
+    <string name="mod_bthelper_last_none">Not checked yet.</string>
+    <string name="mod_bthelper_last_ok">Last check %1$s: Bluetooth off after %2$s s, on again after %3$s s; the pairing with the pump stayed.</string>
+    <string name="mod_bthelper_last_bond_lost">Last check %1$s: Bluetooth off after %2$s s, on again after %3$s s, but the pump is no longer among the paired devices.</string>
+    <string name="mod_bthelper_last_not_off">Last check %1$s: Bluetooth did not go off.</string>
+    <string name="mod_bthelper_last_not_on">Last check %1$s: Bluetooth went off but did not come on again in time. Check it in the phone settings.</string>
+    <string name="mod_bthelper_last_refused">Last check %1$s: Android did not let the helper turn Bluetooth off.</string>
+    <string name="mod_bthelper_last_busy">Last check %1$s: Bluetooth was turning on or off, try again.</string>
+    <string name="mod_bthelper_last_no_bluetooth">Last check %1$s: the helper found no Bluetooth.</string>
+    <string name="mod_bthelper_last_was_off">Last check %1$s: Bluetooth was off, it was left off.</string>
+    <string name="mod_bthelper_last_not_ours">Last check %1$s: the helper refused, the signatures differ.</string>
+    <string name="mod_bthelper_last_no_answer">Last check %1$s: the helper did not answer.</string>
+    <string name="mod_bthelper_newer">The helper is newer than JugglucoNGmod: update JugglucoNGmod.</string>
+
+    <string name="mod_bthelper_notify_title">Bluetooth helper: update ready</string>
+    <string name="mod_bthelper_notify_text">Open the pump window, Pairing insurance, and press Update the helper.</string>
+    <string name="mod_bthelper_last_ok_no_pump">Last check %1$s: Bluetooth off after %2$s s, on again after %3$s s. The pairing with the pump was not checked: the phone knows no paired pump yet.</string>
+    <string name="mod_bthelper_bt_still_off_title">Bluetooth is off</string>
+    <string name="mod_bthelper_bt_still_off_text">After the check Bluetooth did not come on again: the sensor and the pump are not connected. Tap to turn it on.</string>
+
+    <!-- step 2: the automatic restart, the helper's battery, the notices -->
+    <string name="mod_bthelper_short_works_restricted">Works, battery restricted</string>
+    <string name="mod_bthelper_battery_free">Battery: unrestricted</string>
+    <string name="mod_bthelper_battery_restricted">Battery: restricted. Tap to open the helper\'s settings</string>
+    <string name="mod_bthelper_battery_hint">Battery → Unrestricted</string>
+    <string name="mod_bthelper_auto_title">Restart Bluetooth automatically</string>
+    <string name="mod_bthelper_auto_sub">If the pump did not make it within 25 s, or another app took Bluetooth first</string>
+    <string name="mod_bthelper_auto_none">Last automatic restart: none yet.</string>
+    <string name="mod_bthelper_auto_last">Last automatic: %1$s, %2$s.</string>
+    <string name="mod_bthelper_auto_r_ok">Bluetooth restarted, the pairing with the pump stayed</string>
+    <string name="mod_bthelper_auto_r_ok_no_pump">Bluetooth restarted</string>
+    <string name="mod_bthelper_auto_r_bond_lost">Bluetooth restarted, but the pump is no longer among the paired devices</string>
+    <string name="mod_bthelper_auto_r_not_on">Bluetooth went off but did not come on again in time</string>
+    <string name="mod_bthelper_auto_r_busy">Bluetooth was turning on or off</string>
+    <string name="mod_bthelper_auto_r_was_off">Bluetooth was off</string>
+    <string name="mod_bthelper_auto_r_failed">did not work: %1$s</string>
+    <string name="mod_bthelper_fail_title">Pairing insurance did not work</string>
+    <string name="mod_bthelper_fail_gone">the Bluetooth helper was removed, install it again in the pump window</string>
+    <string name="mod_bthelper_fail_foreign">the Bluetooth helper has another signature, remove it and install it again</string>
+    <string name="mod_bthelper_fail_refused">Android did not let the helper turn Bluetooth off</string>
+    <string name="mod_bthelper_fail_no_answer">the Bluetooth helper did not answer</string>
+    <string name="mod_bthelper_fail_not_off">Bluetooth did not go off</string>
+    <string name="mod_bthelper_fail_no_bluetooth">the helper found no Bluetooth</string>
+    <string name="mod_bthelper_frequent_channel">Frequent Bluetooth restarts</string>
+    <string name="mod_bthelper_frequent_title">The phone restarts Bluetooth often</string>
+    <string name="mod_bthelper_frequent_text">The pump seems to be at the edge of range and does not connect in time. To keep Android from erasing the pairing, the phone turns Bluetooth off for 1–2 s, so headphones and the watch may drop for a moment. Keep the phone closer to the pump. Restarts in the last hour: %1$d, the last at %2$s.</string>
+    <string name="mod_bthelper_daily_title">Pairing insurance does not answer</string>
+    <string name="mod_bthelper_daily_text">Open the pump window, Pairing insurance.</string>
+</resources>

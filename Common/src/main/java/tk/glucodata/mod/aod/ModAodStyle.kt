@@ -29,6 +29,9 @@ data class ModAodPalette(
     val labelEdge: Int?,
     /** Upstream's range colours in their dark-theme variant (light on dark). */
     val darkTheme: Boolean,
+    /** The pump's mark (build 48): a red disc and the "!" on it. The only colour of ours in the block. */
+    val alert: Int,
+    val alertSign: Int,
 )
 
 object ModAodStyle {
@@ -60,6 +63,9 @@ object ModAodStyle {
         forecast = 0xFFA6A5A2.toInt(),
         labelEdge = 0xFF000000.toInt(),
         darkTheme = true,
+        // brighter than upstream's "low" red: the always-on screen dims everything, red the most
+        alert = 0xFFFF3B30.toInt(),
+        alertSign = WHITE,
     )
 
     val ON_LIGHT = ModAodPalette(
@@ -73,6 +79,8 @@ object ModAodStyle {
         forecast = 0xFF707070.toInt(),
         labelEdge = null,
         darkTheme = false,
+        alert = 0xFFC62828.toInt(),
+        alertSign = WHITE,
     )
 
     /** The largest dot radius; closer dots are smaller so they never run into each other. */

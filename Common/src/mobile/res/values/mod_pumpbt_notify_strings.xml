@@ -19,6 +19,23 @@
     <string name="mod_pumpbt_notify_bond_lost_text">The pump is no longer among the phone\'s paired Bluetooth devices, so its data cannot come. Open the pump window and pair again.</string>
     <string name="mod_pumpbt_notify_front_title">Pump: turn Bluetooth off and on now</string>
     <string name="mod_pumpbt_notify_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before JugglucoNGmod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. The sensor and the watch drop off for a moment.</string>
+    <!-- build 48: before the text above when the button mod_pumpbt_notify_front_restart is there -->
+    <string name="mod_pumpbt_notify_front_press">Press “Restart Bluetooth”.</string>
+    <!-- build 48: the same without that button, after "Sound back at 14:05." -->
+    <string name="mod_pumpbt_notify_front_by_hand">Turn Bluetooth off and on.</string>
+    <!-- build 48: instead of the text above while the pump is being paired, with the same button -->
+    <string name="mod_pumpbt_notify_front_pairing_text">Press “Restart Bluetooth”, then go on with the pairing on the pump: another app got hold of Bluetooth before JugglucoNGmod, and the pairing may fail.</string>
+    <!-- build 48: the Bluetooth helper restarted Bluetooth and it did not help; the button below is mod_pumpbt_notify_front_restart -->
+    <string name="mod_pumpbt_notify_front_failed_title">Pump: restarting Bluetooth did not help</string>
+    <string name="mod_pumpbt_notify_front_failed_text">Stop the apps of other Bluetooth devices (blood pressure monitor, scales and the like), then press “Restart Bluetooth”. Where: Settings → Apps → the app\'s name → Force stop. While one of them is in the way, the phone may erase the pump\'s pairing.</string>
+    <string name="mod_pumpbt_notify_front_failed_omron_text">Stop OMRON connect, then press “Restart Bluetooth”. Where: Settings → Apps → OMRON connect → Force stop. Most likely it is the one in the way; while it is, the phone may erase the pump\'s pairing.</string>
+    <string name="mod_pumpbt_notify_front_restarting_title">Pump: restarting Bluetooth…</string>
+    <string name="mod_pumpbt_notify_front_restarting_text">The sensor and the watch drop off for a moment.</string>
+    <string name="mod_pumpbt_notify_front_restart">Restart Bluetooth</string>
+    <!-- the sound of this notification only; not "pause": next to the word "Pump" it reads as stopping the insulin -->
+    <string name="mod_pumpbt_notify_front_pause">Mute 1 h</string>
+    <!-- before the text above while the sound is paused; %1$s - the clock time, e.g. 14:05 -->
+    <string name="mod_pumpbt_notify_front_paused">Sound back at %1$s.</string>
     <string name="mod_pumpbt_notify_foreign_app_title">OMRON connect may get in the pump\'s way</string>
     <string name="mod_pumpbt_notify_foreign_app_text">If OMRON connect\'s Bluetooth server gets in before ours, the pump may get stuck on it, and the phone erases its pairing. Add OMRON connect to the deep sleeping apps in the phone\'s battery settings.</string>
     <!-- build 19: the urgent channel (high importance) -->

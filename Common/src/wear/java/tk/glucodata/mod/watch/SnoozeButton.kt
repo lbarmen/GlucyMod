@@ -12,16 +12,18 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.widget.Toast
 import tk.glucodata.R
+import tk.glucodata.mod.watch.alarm.PhoneAlarm
 
 /**
  * JugglucoNGmod, watch block: what the "Snooze alarm" button does (watch plan, decision 3; user's decision
  * 17.11: an alert going on is snoozed as if "Snooze" was pressed on the phone, no alert - nothing).
  *
- * On a press: the watch's own alert going on is snoozed ([OngoingAlert]; upstream's `/alertack` then silences the
- * phone too) with one short buzz, and `/mod/snooze` always goes to the phone, which snoozes its own alert going on and
- * answers `/mod/snooze/done`. A "snoozed" answer buzzes once, unless the watch buzzed itself within [BUZZ_DEDUP_MS] -
- * so one press is never two buzzes; "no alert" and "late" (the phone did not get to it) are silent. A repeated press
- * is harmless: upstream's action times drop a second acknowledgement. The log never names the alert kind.
+ * On a press: the phone's alarm on the watch ([PhoneAlarm], build 43) and the watch's own alert going on
+ * ([OngoingAlert]) are snoozed (upstream's `/alertack` then silences the phone too) with one short buzz, and
+ * `/mod/snooze` always goes to the phone, which snoozes its own alert going on and answers `/mod/snooze/done`. A
+ * "snoozed" answer buzzes once, unless the watch buzzed itself within [BUZZ_DEDUP_MS] - so one press is never two
+ * buzzes; "no alert" and "late" (the phone did not get to it) are silent. A repeated press is harmless: upstream's
+ * action times drop a second acknowledgement. The log never names the alert kind.
  *
  * A short text says what happened ([statusFor]; user's request 18.11: a press showed nothing): "Alarm snoozed" when
  * the watch or the phone snoozed, "No alarm" when neither had one, "Phone not connected" when [WatchPhoneLink] reached
@@ -71,7 +73,13 @@ object SnoozeButton {
         val app = context.applicationContext ?: context
         var kind: Int? = null
         try {
-            kind = OngoingAlert.snoozeOngoing()
+            // build 43: the phone's alarm here first; the watch's own one (without the phone) as before
+            kind = PhoneAlarm.snoozeGoing(app)
+        } catch (t: Throwable) {
+            ModWatchLog.w("button: phone alarm not snoozed: ${t.javaClass.simpleName}")
+        }
+        try {
+            kind = OngoingAlert.snoozeOngoing() ?: kind
             if (kind != null) buzz(app, elapsedMs, Buzz.PRESS)
             ModWatchLog.i("button: " + if (kind != null) "snoozed on the watch" else "no alert on the watch")
         } catch (t: Throwable) {

@@ -253,6 +253,12 @@ internal object PumpLinkRules {
      */
     const val FRONT_RECHECK_MS = 60_000L
 
+    /**
+     * Build 48: the check after the pump left our server with another app's in front - at once, only the callbacks of
+     * its leaving go first.
+     */
+    const val FRONT_PUMP_LEFT_MS = 1_000L
+
     /** Of the checks in a row that find the same server in front, every this many is written to the journal. */
     const val FRONT_STILL_WRITTEN_EVERY = 10
 

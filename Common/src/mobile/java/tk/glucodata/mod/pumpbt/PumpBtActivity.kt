@@ -102,6 +102,8 @@ class PumpBtActivity : ComponentActivity() {
         } catch (_: Throwable) {
         }
         PumpBtTrial.onScreenOpened(this)
+        // a notice of the pairing insurance opens the window at its page (not again when the screen turns)
+        if (savedInstanceState == null) ModBtHelper.pageAsked(intent)
         val themeMode = CareLinkTheme.mode(this)
         setContent {
             JugglucoTheme(themeMode = themeMode) {
@@ -133,6 +135,7 @@ class PumpBtActivity : ComponentActivity() {
                         onKeepScreenOn = ::keepScreenOn,
                         onPumpRead = ::refreshPumpNow,
                         onWarnAfter = settings::setWarnAfter,
+                        onRepeat = settings::setRepeat,
                         onInsulin = settings::setInsulin,
                         onWriteCarbs = settings::setWriteCarbs,
                         onNightscout = settings::setSendToNightscout,
@@ -145,6 +148,12 @@ class PumpBtActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        ModBtHelper.pageAsked(intent)
     }
 
     /** Only while a pairing goes on (plan G2b, point 1): the phone must not lock before the pump asks to pair. */

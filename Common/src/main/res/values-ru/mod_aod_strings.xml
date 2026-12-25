@@ -3,4 +3,5 @@
 <resources>
     <string name="mod_aod_iob">АИ</string>
     <string name="mod_aod_reservoir">Рез</string>
+    <string name="mod_aod_pump">Помпа</string>
 </resources>

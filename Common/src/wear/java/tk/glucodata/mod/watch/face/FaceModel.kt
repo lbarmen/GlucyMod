@@ -34,11 +34,11 @@ data class FaceModel(
     /** The age in ms of what [ageText] is about (`null` - no reading): the lit face's frame rate follows it (20.11). */
     val ageMs: Long? = null,
     /**
-     * The pump's active insulin, the third row beside the number (20.11, 1a with fixes): "2,3 ЕД", "99+ ЕД", "— ЕД";
+     * The pump's active insulin, the third row beside the number (20.11, 1a with fixes): "АИ 2,3", "АИ 99+", "АИ —";
      * `null` - none (two rows, as before).
      */
     val iobText: String? = null,
-    /** How [iobText] is coloured: fresh light blue, stale dim blue, unknown ("— ЕД") as stale. */
+    /** How [iobText] is coloured: fresh light blue, stale dim blue, unknown ("АИ —") as stale. */
     val iobState: FaceValues.IobState? = null,
     /** The short weekday under the date, "Wed" / "Ср" (the owner's word 03.12); empty - none. */
     val weekdayText: String = "",

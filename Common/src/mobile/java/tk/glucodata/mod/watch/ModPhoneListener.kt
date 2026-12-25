@@ -17,7 +17,8 @@ import tk.glucodata.MessageSender
  * `/mod/snooze` (the watch's button): the standard alert going on here is snoozed as upstream's "Snooze" does, and
  * `/mod/snooze/done` goes back to the same watch - "snoozed kind N", "no alert" or "late". A repeated message is
  * harmless: upstream's action times drop a second acknowledgement. Ignored, like upstream's own receiver does, while the user
- * has the watch companion switched off on the phone. Paths of later parts are ignored until they are added here.
+ * has the watch companion switched off on the phone. `/mod/alarm/...` (build 43) goes to [AlarmRelay]. Paths of later
+ * parts are ignored until they are added here.
  *
  * CAPABILITY_CHANGED of the watch app's capability (part 2, filter in the same manifest): our watch app became
  * reachable - an extra `/mod/tick` and the tick cycle back to every 5 minutes ([WatchTicker.onWatchAppeared]), or a
@@ -45,6 +46,7 @@ class ModPhoneListener : WearableListenerService() {
         try {
             if (capabilityInfo.name != ModWatchMessages.CAPABILITY_WATCH || capabilityInfo.nodes.isEmpty()) return
             WatchTicker.onWatchAppeared(applicationContext) // on our own thread: /mod/snooze is not held up
+            AlarmRelay.onWatchAppeared() // build 43: an alarm still going on
         } catch (t: Throwable) {
             ModWatchLog.w("phone listener: capability failed: ${t.javaClass.simpleName}")
         }
@@ -57,6 +59,8 @@ class ModPhoneListener : WearableListenerService() {
                 ModWatchLog.i("phone listener: watch companion off, message ignored")
                 return
             }
+            // build 43: the watch's side of the alarms
+            if (AlarmRelay.onMessage(messageEvent.path, messageEvent.data, messageEvent.sourceNodeId)) return
             when (messageEvent.path) {
                 ModWatchMessages.PATH_SNOOZE -> {
                     val reply = answerSnooze(messageEvent.data) { OngoingAlert.snoozeOngoingOnMain() } ?: return

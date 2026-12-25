@@ -20,19 +20,23 @@ import tk.glucodata.ui.symbols.Symbols
 @Composable
 fun ModCareLinkEntry(sharingColor: Color) {
     val context = LocalContext.current
-    val intent = remember(context) { tk.glucodata.mod.pumpbt.PumpBtActivity.intentIfDeclared(context) } ?: return
-    SettingsItem(
-        title = stringResource(R.string.mod_carelink_title),
-        subtitle = stringResource(R.string.mod_carelink_entry_subtitle),
-        icon = Symbols.BluetoothFilled,
-        iconTint = sharingColor,
-        position = CardPosition.MIDDLE,
-        onClick = {
-            try {
-                context.startActivity(intent)
-            } catch (t: Throwable) {
-                CareLinkLog.w("pump window not opened (${t.javaClass.simpleName})")
-            }
-        },
-    )
+    val intent = remember(context) { tk.glucodata.mod.pumpbt.PumpBtActivity.intentIfDeclared(context) }
+    if (intent != null) {
+        SettingsItem(
+            title = stringResource(R.string.mod_carelink_title),
+            subtitle = stringResource(R.string.mod_carelink_entry_subtitle),
+            icon = Symbols.BluetoothFilled,
+            iconTint = sharingColor,
+            position = CardPosition.MIDDLE,
+            onClick = {
+                try {
+                    context.startActivity(intent)
+                } catch (t: Throwable) {
+                    CareLinkLog.w("pump window not opened (${t.javaClass.simpleName})")
+                }
+            },
+        )
+    }
+    // calibration reminder (06.12, plan variant A): its row right under "Pump", in the same hook - no new hook
+    tk.glucodata.mod.calreminder.CalReminderEntry(sharingColor)
 }

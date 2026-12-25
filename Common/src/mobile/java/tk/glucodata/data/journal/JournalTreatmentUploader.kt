@@ -392,8 +392,8 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
                 val deleteRemoteId = resolveDeleteRemoteId(baseUrl, rawSecret, tomb.nsRemoteId, useV3)
                 val deleteUrl = treatmentDeleteUrl(baseUrl, deleteRemoteId, useV3)
                 val code = NightPost.deleteUrlCode(deleteUrl, secretHashed)
-                val attempts = tomb.attempts + 1
-                when (tombstoneAction(code, tomb.attempts)) {
+                val attempts = tomb.attempts + tk.glucodata.mod.nightscout.ModTreatmentRetry.deletionTries(code) // MOD-HOOK:ns-retry-delete
+                when (tombstoneAction(code, attempts - 1)) {
                     TombstoneAction.CLEAR -> {
                         dao.clearPendingNightscoutDelete(tomb.entryId)
                         // A 404 also clears the tombstone, but it is not proof that the
@@ -466,7 +466,7 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
                     // A partial update belongs at the concrete document endpoint. Collection
                     // POST is only for a create and requires date, while PATCH deliberately
                     // omits the immutable time and identity fields.
-                    val write = treatmentWrite(entry.nsRemoteId, remoteId)
+                    val write = treatmentWrite(tk.glucodata.mod.nightscout.ModTreatmentRepair.remoteIdOnServer(entry), remoteId) // MOD-HOOK:ns-retry-gone
                     if (write == TreatmentWrite.UPDATE) {
                         JournalTreatmentTransfer.stripImmutableForUpdate(json)
                     }
@@ -479,7 +479,8 @@ object JournalTreatmentUploader : JournalTreatmentUploadBridge {
                 val now = System.currentTimeMillis()
                 if (!isUploadOk(result.code, useV3)) {
                     Log.e(LOG_ID, "upload failed entry id=${entry.id} code=${failureText(result.code, result.message)}")
-                    sendBackoff.recordFailure(entry.id, now)
+                    if (tk.glucodata.mod.nightscout.ModTreatmentRepair.holdAfterFailure(entry, remoteId, useV3, result.code)) // MOD-HOOK:ns-retry-hold
+                        sendBackoff.recordFailure(entry.id, now)
                     uploadFailureCode = result.code
                     uploadOk = false
                     break

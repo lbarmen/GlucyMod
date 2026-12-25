@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod alert pause (tk.glucodata.mod.snooze): our strings, mod_snooze_ prefix. Upstream's strings.xml is never edited. -->
+<resources>
+    <string name="mod_snooze_title">Alert pause</string>
+    <string name="mod_snooze_none">No pause</string>
+    <string name="mod_snooze_min">%1$d min</string>
+    <string name="mod_snooze_hours">%1$d h</string>
+    <string name="mod_snooze_hours_min">%1$d h %2$d min</string>
+    <string name="mod_snooze_tomorrow">tomorrow %1$s</string>
+    <string name="mod_snooze_until">until %1$s</string>
+    <string name="mod_snooze_part_all">all glucose alerts until %1$s</string>
+    <string name="mod_snooze_part_low">lows until %1$s</string>
+    <string name="mod_snooze_part_high">highs until %1$s</string>
+    <string name="mod_snooze_part_custom">custom alerts until %1$s</string>
+    <string name="mod_snooze_kind_all">All glucose alerts</string>
+    <string name="mod_snooze_kind_low">Lows</string>
+    <string name="mod_snooze_kind_high">Highs</string>
+    <string name="mod_snooze_kind_custom">Custom alerts</string>
+    <string name="mod_snooze_pause_low">Pause lows</string>
+    <string name="mod_snooze_pause_high">Pause highs</string>
+    <string name="mod_snooze_pause_all">Pause all</string>
+    <string name="mod_snooze_warn_choose">Pausing lows or all: no low glucose alert, not even \"Very low\", will sound until %1$s</string>
+    <string name="mod_snooze_warn_now">No low glucose alert, not even \"Very low\", will sound until %1$s</string>
+    <string name="mod_snooze_now">On pause now</string>
+    <string name="mod_snooze_now_none">No pause now</string>
+    <string name="mod_snooze_turn_on">Turn on</string>
+    <string name="mod_snooze_turn_all_on">Turn all on</string>
+    <string name="mod_snooze_groups">Pause lows: %1$s. Pause highs: %2$s. Pause all: both groups and custom alerts.</string>
+    <string name="mod_snooze_excluded">Always sound, never paused: %1$s.</string>
+    <string name="mod_snooze_note_title">Alerts paused</string>
+    <string name="mod_snooze_ended_title">Pause over</string>
+    <string name="mod_snooze_ended_text">Alerts are on again</string>
+    <string name="mod_snooze_channel_name">Alert pause</string>
+    <string name="mod_snooze_channel_description">While alerts are paused and when the pause is over</string>
+    <string name="mod_snooze_how_long">Pause for how long</string>
+    <string name="mod_snooze_quoted">\"%1$s\"</string>
+    <string name="mod_snooze_toast">Alerts paused: %1$s</string>
+</resources>

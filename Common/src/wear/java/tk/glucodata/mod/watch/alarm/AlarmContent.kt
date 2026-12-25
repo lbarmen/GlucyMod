@@ -63,7 +63,12 @@ internal object AlarmContent {
 
     fun build(context: Context, intent: Intent): AlarmModel {
         val alertTypeId = intent.getIntExtra(AlarmActivity.EXTRA_ALERT_TYPE_ID, -1)
-        val alertType = AlertType.fromId(Notify.resolveAlertKind(alertTypeId))
+        // build 43: the phone's alarm says its kind itself (a custom alert has none) - never the watch's own last one
+        val alertType = when {
+            !PhoneAlarm.isPhoneAlarm(intent) -> AlertType.fromId(Notify.resolveAlertKind(alertTypeId))
+            intent.getBooleanExtra(PhoneAlarm.EXTRA_CUSTOM, false) -> null
+            else -> AlertType.fromId(alertTypeId)
+        }
         val snapshot = runCatching { CurrentDisplaySource.resolveCurrent() }.getOrNull()
         val fallback = fallbackGlucose(intent)
         val rate = snapshot?.rate ?: intent.getFloatExtra(AlarmActivity.EXTRA_RATE, Float.NaN)
@@ -72,7 +77,8 @@ internal object AlarmContent {
                 .ifBlank { intent.getStringExtra(AlarmActivity.EXTRA_ALARM_TYPE).orEmpty() }
                 .ifBlank { context.getString(R.string.alarms) }
         val config = alertType?.let { runCatching { AlertRepository.loadConfig(it) }.getOrNull() }
-        val snoozeMinutes = config?.defaultSnoozeMinutes ?: DEFAULT_SNOOZE_MINUTES
+        val snoozeMinutes = intent.getIntExtra(PhoneAlarm.EXTRA_SNOOZE, 0).takeIf { it > 0 }
+            ?: config?.defaultSnoozeMinutes ?: DEFAULT_SNOOZE_MINUTES
         val isMmol = snapshot?.isMmol ?: (Applic.unit == 1)
         val colorValue = snapshot?.primaryValue ?: fallback?.let { parse(it) }
         val threshold = config?.threshold

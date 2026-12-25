@@ -41,7 +41,7 @@ import tk.glucodata.ui.AlarmActivityAccess
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class OngoingAlertTest {
 
-    class TestApplication : Applic() {
+    open class TestApplication : Applic() {
         override fun onCreate() {}
         override fun startActivity(intent: android.content.Intent) {}
     }

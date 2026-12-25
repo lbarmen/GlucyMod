@@ -18,7 +18,8 @@
 // again once the pump said it does not support it; the reconnect advertisement waits while another app's GATT
 // services lie in front of ours (build 17); the link probe of builds 24-26 (PumpProbeRules: link parameters; the long
 // signal-loss timeout asked of the pump's NOS port after every handshake, always since build 26; the early client for
-// the signal level during the pump's walk, off by default).
+// the signal level during the pump's walk, off by default); the paired pump's connection time kept on disk across a
+// restart of the process (build 46, PumpServerLink).
 //
 // Roles: the pump is the BLE central and SAKE client, the phone is the BLE peripheral and SAKE server. After the SAKE
 // handshake the phone additionally acts as GATT client on the same link to read the pump's services.
@@ -54,7 +55,11 @@ import android.os.Looper
 import android.os.ParcelUuid
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import androidx.annotation.Keep
+import androidx.core.content.ContextCompat
+import tk.glucodata.mod.pumpbt.ModBtHelper
+import tk.glucodata.mod.pumpbt.ModBtHelperRules
 import tk.glucodata.mod.pumpbt.PumpBtFront
 import tk.glucodata.mod.pumpbt.PumpBtHistory
 import tk.glucodata.mod.pumpbt.PumpBtJournal
@@ -65,6 +70,7 @@ import tk.glucodata.mod.pumpbt.PumpBtReturn
 import tk.glucodata.mod.pumpbt.PumpBtStage
 import tk.glucodata.mod.pumpbt.PumpBtStore
 import tk.glucodata.mod.pumpbt.PumpBtValues
+import tk.glucodata.mod.pumpbt.PumpFrontCall
 import tk.glucodata.mod.pumpbt.ble.PumpLinkRules.HistoryEnding
 import tk.glucodata.mod.pumpbt.ble.PumpLinkRules.LinkOp
 import tk.glucodata.mod.pumpbt.core.ActiveBasalRate
@@ -127,6 +133,8 @@ internal class PumpLink(
     private var advertiseToken = 0
     /** Android confirmed the current advertisement. */
     @Volatile private var advertisingOn = false
+    /** elapsedRealtime when Android confirmed the current advertisement; null - none (for the watchdog's restart). */
+    @Volatile private var advertisingSinceElapsed: Long? = null
     @Volatile private var sake: SakeServer? = null
     @Volatile private var pumpDevice: BluetoothDevice? = null
     /** [pumpDevice] has written to SAKE (not only read our device information). */
@@ -135,6 +143,26 @@ internal class PumpLink(
     private val serverStates = mutableMapOf<String, Int>()
     /** elapsedRealtime when a device connected to our server (for a failed pairing: left within 5 s). */
     private val serverConnectedAt = mutableMapOf<String, Long>()
+    /**
+     * Build 46: devices Android counted as connected (GATT server profile) just before our server opened - their first
+     * "connected" reports a link that was there before (after a restart of the process), not a new connection.
+     * Cleared when our services are ready (Android reports such links right after the server registers).
+     */
+    private val serverPreLinked = mutableSetOf<String>()
+    /** Build 46: elapsedRealtime of the last openGattServer; null - none since our server closed. */
+    private var serverOpenedAt: Long? = null
+    /** Build 46: our server is open and no onServiceAdded came yet ("connected" now reports an earlier link). */
+    private var serverOpening = false
+    /** Build 46: Settings.Global.BOOT_COUNT once per link object; -1 - not known. */
+    private val bootCount: Int by lazy {
+        try {
+            Settings.Global.getInt(this.context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        } catch (_: Exception) {
+            -1
+        }
+    }
+    /** Build 46: the paired pump's real connection time on disk, for a new process of the app ([PumpServerLink]). */
+    private val linkKeeper = PumpServerLinkKeeper({ store.serverLink }, { store.serverLink = it }, { bootCount })
     /** Addresses that counted as the pump during their current connection. */
     private val identifiedAddresses = mutableSetOf<String>()
     /** Another device left and the pump did not look connected: asked again after [PumpLinkRules.RECHECK_MS]. */
@@ -191,6 +219,11 @@ internal class PumpLink(
     private var front: PumpBtFront? = null
     private val frontRecheck = Runnable { recheckFront() }
     /**
+     * Build 48: when [frontRecheck] is due (elapsedRealtime); null - not posted. The Handler's clock stands still while
+     * the phone sleeps, so [frontTick] - called by an alarm - does an overdue one.
+     */
+    private var frontRecheckDueAt: Long? = null
+    /**
      * Build 19: our server is being opened anew by [recheckFront] (every minute during a pause) - its routine lines
      * stay out of the journal, so that a long pause does not push the trial lines out (critic of build 19, N5).
      */
@@ -203,6 +236,21 @@ internal class PumpLink(
     private val heldChecks = mutableMapOf<String, Runnable>()
     /** When the last such check found the pump held (phone clock); null - none pending. */
     private var heldAtMs: Long? = null
+    /**
+     * Pairing insurance, step 2: per address, the check [ModBtHelperRules.AUTO_RESTART_MS] after the paired pump
+     * connected - still held, the Bluetooth helper restarts Bluetooth ([ModBtHelper.autoRestart]).
+     */
+    private val autoChecks = mutableMapOf<String, Runnable>()
+    /** Per address, the binding of the helper in advance ([ModBtHelperRules.PREBIND_AT_MS] after the connection). */
+    private val prebinds = mutableMapOf<String, Runnable>()
+    /**
+     * Build 46: addresses whose armed check got the wake hold and the binding in advance ([armAutoExtras]) - right at
+     * [armAutoCheck] or when the helper became ready later ([ModBtHelper.onAutoReady]: after a process start its state
+     * is read in the background, 17.12 0.53 s after the start).
+     */
+    private val autoExtras = mutableSetOf<String>()
+    /** Build 46: the helper became ready - the armed checks get what [armAutoCheck] skipped. Main thread. */
+    private val autoReadyHook: () -> Unit = { if (running) autoChecks.keys.toList().forEach { armAutoExtras(it) } }
 
     // Central side (GATT client on the pump)
     private var gatt: BluetoothGatt? = null
@@ -435,11 +483,87 @@ internal class PumpLink(
         null
     }
 
-    private fun holdWalkWake() {
+    private fun holdWalkWake(ms: Long = 31_000) {
         try {
-            walkWake?.acquire(31_000)
+            walkWake?.acquire(ms)
         } catch (_: Exception) {
         }
+    }
+
+    /** The walk's hold is let go early only when no walk is watched (the early client's walk keeps its own end). */
+    private fun releaseWalkWakeUnlessWalk() {
+        if (walk == null) releaseWalkWake()
+    }
+
+    /**
+     * [address] encrypted the link or asked our server something: the pump is not held. Without a watched walk the
+     * hold taken for the automatic restart ([armAutoCheck]) goes at once.
+     */
+    private fun markAsked(address: String) {
+        encryptedOrAsked += address
+    }
+
+    /**
+     * Pairing insurance: addresses whose link is secured - encryption on (Android 14+) or the pump subscribed to SAKE
+     * (which it does only after encrypting). Android erases the pairing on "no encryption within 30 s" whether or not the
+     * pump asked our server anything, so the 25 s restart looks at this, not at [encryptedOrAsked] (owner's review 06.12:
+     * a slow walk asks all the time and still runs past 30 s).
+     */
+    private val secured = mutableSetOf<String>()
+
+    private fun markSecured(address: String) {
+        secured += address
+        if (address in autoChecks && isPumpAddress(address)) releaseWalkWakeUnlessWalk()
+        if (isPumpAddress(address)) {
+            cancelPrebind(address)
+            // build 46: a new process finding this link connected knows it was secured
+            linkKeeper.secured(address, serverConnectedAt[address] ?: SystemClock.elapsedRealtime())
+        }
+    }
+
+    /** The helper's binding in advance for [address] is not needed (secured, left): its timer and the binding go. */
+    private fun cancelPrebind(address: String) {
+        prebinds.remove(address)?.let { main.removeCallbacks(it) }
+        ModBtHelper.pumpWindowClosed()
+    }
+
+    /** The automatic restart's timers for [address] (or all, null) go, with the binding in advance. */
+    private fun cancelAutoChecks(address: String? = null) {
+        if (address == null) {
+            if (autoChecks.isNotEmpty()) releaseWalkWakeUnlessWalk()
+            autoChecks.values.forEach { main.removeCallbacks(it) }
+            autoChecks.clear()
+            autoExtras.clear()
+            prebinds.values.forEach { main.removeCallbacks(it) }
+            prebinds.clear()
+            ModBtHelper.pumpWindowClosed()
+            return
+        }
+        autoChecks.remove(address)?.let {
+            main.removeCallbacks(it)
+            releaseWalkWakeUnlessWalk()
+        }
+        autoExtras.remove(address)
+        cancelPrebind(address)
+    }
+
+    /**
+     * Our GATT server closed without "disconnected" for its links: their connection times and checks are forgotten, so
+     * a later connection of the pump is counted from its own moment (an old time would start the restart at once,
+     * critic of step 2). Build 46: the pump's connection record on disk stays (our server opened anew in this process
+     * finds the pump's link "connected" and counts from the record); it goes on "disconnected", a lost bond, Bluetooth
+     * off and the link's stop ([tearDown]).
+     */
+    private fun forgetServerLinks() {
+        serverPreLinked.clear()
+        serverOpening = false
+        serverOpenedAt = null
+        serverConnectedAt.clear()
+        heldChecks.values.forEach { main.removeCallbacks(it) }
+        heldChecks.clear()
+        cancelAutoChecks()
+        encryptedOrAsked.clear()
+        secured.clear()
     }
 
     private fun releaseWalkWake() {
@@ -455,7 +579,51 @@ internal class PumpLink(
 
     /** For the watchdog: running, advertising, the pump connected (and since when), last cycle and last history read. */
     val health: PumpLinkHealth
-        get() = PumpLinkHealth(running, advertisingOn, pumpDevice != null, lastCycleAtMs, lastHistoryAtMs, pumpConnectedAtMs)
+        get() = PumpLinkHealth(
+            running, advertisingOn, pumpDevice != null, lastCycleAtMs, lastHistoryAtMs, pumpConnectedAtMs,
+            advertisingForMs = advertisingSinceElapsed?.takeIf { advertisingOn }?.let { SystemClock.elapsedRealtime() - it },
+            pairing = pairMode,
+        )
+
+    /**
+     * The watchdog, the pump away and our advertisement on for [tk.glucodata.mod.pumpbt.PumpBtWatchdogRules.ADVERT_RESTART_MS]:
+     * the advertisement is stopped and started again. Night of 07.12 (build 39): the pump stayed away 81 min while Android
+     * had confirmed our advertisement and nothing at all connected to our server; the pump's 55 other returns that week
+     * took 0.4-24 min. A fresh advertisement costs nothing, and the pump coming right after one tells that the phone's
+     * side had gone quiet. Not while pairing, with the pump connected (or connecting to our server), with another app's
+     * server in front, during a recovery or while our services are being added.
+     */
+    fun restartAdvertising() {
+        if (!running || !advertisingOn) return
+        val since = advertisingSinceElapsed ?: return
+        val now = SystemClock.elapsedRealtime()
+        val min = (now - since) / 60_000
+        // the pump may come under another (random) address and is identified only after its handshake: any device on our
+        // server for less than a minute may be the pump on its way (critic, 07.12)
+        val skip = when {
+            pairMode -> "pairing"
+            pumpDevice != null || serverConnectedAt.keys.any { isPumpAddress(it) } -> "the pump on our server"
+            serverConnectedAt.values.any { now - it < RESTART_QUIET_MS } -> "a device connected less than a minute ago"
+            front != null -> "another app's server in front"
+            recoverScheduled -> "a recovery is due"
+            server == null || !servicesReady || pendingServices.isNotEmpty() -> "our server not ready"
+            else -> null
+        }
+        if (skip != null) {
+            // a skip that repeats (a mark left on the server) must be seen in the journal, but not every 5 min
+            if (restartSkipLineAt.let { it == null || now - it >= RESTART_SKIP_LINE_MS }) {
+                restartSkipLineAt = now
+                journal("advertising not restarted by the watchdog: $skip (the advertisement on for $min min)")
+            }
+            return
+        }
+        restartSkipLineAt = null
+        journal("advertising restarted by the watchdog: the pump away, the advertisement on for $min min (check of the phone's side)")
+        updateAdvertising()
+    }
+
+    /** elapsedRealtime of the last "not restarted" line; null - the last watchdog call restarted. */
+    private var restartSkipLineAt: Long? = null
 
     /**
      * Since when the pump is connected (wall clock, as [lastCycleAtMs]): set when [pumpDevice] goes from none to the
@@ -481,6 +649,8 @@ internal class PumpLink(
         running = true
         pairMode = pair
         recoverFailures = 0
+        // build 46: the helper's state read after a check was armed still gives it the wake hold and the binding
+        ModBtHelper.onAutoReady = autoReadyHook
         update {
             it.copy(
                 running = true, pairMode = pair, error = null, lastProblem = null, lastProblemAtMs = null,
@@ -533,6 +703,7 @@ internal class PumpLink(
         journal("link stopped")
         endWalk("link stopped")
         running = false
+        if (ModBtHelper.onAutoReady === autoReadyHook) ModBtHelper.onAutoReady = null
         pairMode = false
         main.removeCallbacks(recoverRun)
         recoverScheduled = false
@@ -540,6 +711,7 @@ internal class PumpLink(
         setFront(null)
         heldChecks.values.forEach { main.removeCallbacks(it) }
         heldChecks.clear()
+        cancelAutoChecks()
         releaseWalkWake()
         heldAtMs = null
         unregisterReceivers()
@@ -680,9 +852,9 @@ internal class PumpLink(
     // MARK: - Receivers (Bluetooth on/off, bond state)
 
     /**
-     * Like upstream (SensorBluetooth.java, ACTION_PAIRING_REQUEST): no export flag - these are protected system
-     * broadcasts sent by the Bluetooth process, which RECEIVER_NOT_EXPORTED would reject. Only system actions in the
-     * filters.
+     * Like upstream (SensorBluetooth.java): Bluetooth on/off and bond state without an export flag - protected system
+     * broadcasts sent by the Bluetooth process. The encryption change and the pairing request with RECEIVER_EXPORTED
+     * (below). Only system actions in the filters.
      */
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun registerReceivers() {
@@ -694,17 +866,27 @@ internal class PumpLink(
         } catch (e: Exception) {
             journal("receivers not registered (${e.javaClass.simpleName})")
         }
-        // build 17: only written to the journal (when the pump encrypts, whether it asks to pair)
+        // build 17: the journal (when the pump encrypts, whether it asks to pair); pairing insurance: the 25 s check.
+        // ACTION_ENCRYPTION_CHANGE (Android 14) is not on the phone's list of protected broadcasts: registered without a
+        // flag it threw SecurityException at every start of the link on the owner's S24 (Android 14) since 28.11
+        // (docs: "One of RECEIVER_EXPORTED or RECEIVER_NOT_EXPORTED should be specified"). It is sent by the Bluetooth
+        // process, not by our app, so RECEIVER_EXPORTED; the receiver only writes and marks addresses on our server
+        // or the paired pump, a forged "encrypted" could at worst skip one restart. The pairing request is protected and
+        // registered without a flag; it gets the same explicit flag (nothing else can send it, so nothing changes).
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                context.registerReceiver(encryptionReceiver, IntentFilter(BluetoothDevice.ACTION_ENCRYPTION_CHANGE))
+                ContextCompat.registerReceiver(
+                    context, encryptionReceiver, IntentFilter(BluetoothDevice.ACTION_ENCRYPTION_CHANGE), ContextCompat.RECEIVER_EXPORTED,
+                )
                 encryptionReceiverOn = true
             }
         } catch (e: Exception) {
-            journal("encryption receiver not registered (${e.javaClass.simpleName})")
+            journal("encryption receiver not registered (${e.javaClass.simpleName}): encryption not visible - the 25 s check relies on the SAKE subscription")
         }
         try {
-            context.registerReceiver(pairingReceiver, IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST))
+            ContextCompat.registerReceiver(
+                context, pairingReceiver, IntentFilter(BluetoothDevice.ACTION_PAIRING_REQUEST), ContextCompat.RECEIVER_EXPORTED,
+            )
             pairingReceiverOn = true
         } catch (e: Exception) {
             journal("pairing request receiver not registered (${e.javaClass.simpleName})")
@@ -766,7 +948,12 @@ internal class PumpLink(
             val address = deviceOf(intent)?.address ?: return
             if (address !in serverConnectedAt && !isPumpAddress(address)) return
             val enabled = intent.getBooleanExtra(BluetoothDevice.EXTRA_ENCRYPTION_ENABLED, false)
-            if (enabled) encryptedOrAsked += address
+            if (enabled) {
+                markAsked(address)
+                markSecured(address)
+                // pairing insurance: the pump came through - the automatic restart's count starts again
+                if (isPumpAddress(address)) ModBtHelper.pumpEncrypted(context)
+            }
             journal(
                 PumpLinkRules.encryptionLine(
                     mac(address), enabled,
@@ -831,6 +1018,8 @@ internal class PumpLink(
             val before = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1)
             val address = device.address ?: return
             journal(bondLine(mac(address), before, now, intent.getIntExtra(EXTRA_BOND_REASON, -1)))
+            // build 46: a lost bond ends what the pump's connection record could tell
+            if (now == BluetoothDevice.BOND_NONE) linkKeeper.gone(address)
             if (now == BluetoothDevice.BOND_NONE && (isPumpAddress(address) || address == pumpDevice?.address) &&
                 PumpLinkRules.heldBondLoss(heldAtMs, System.currentTimeMillis())
             ) {
@@ -888,7 +1077,9 @@ internal class PumpLink(
         main.postDelayed(advertiseAgainLater, PumpLinkRules.ADVERTISE_AGAIN_DELAY_MS)
     }
 
+    /** Bluetooth off ([cancelPump] false) or the link stopped: the pump's connection record on disk goes too (build 46). */
     private fun tearDown(cancelPump: Boolean) {
+        linkKeeper.gone(null)
         endWalk("link stopped")
         stopAdvertising()
         if (cancelPump) {
@@ -902,7 +1093,9 @@ internal class PumpLink(
         identifiedAddresses.clear()
         heldChecks.values.forEach { main.removeCallbacks(it) }
         heldChecks.clear()
+        cancelAutoChecks()
         encryptedOrAsked.clear()
+        secured.clear()
         main.removeCallbacks(advertiseAgainLater)
         wake.release()
         releaseWalkWake()
@@ -914,6 +1107,7 @@ internal class PumpLink(
         } catch (_: Exception) {
         }
         server = null
+        forgetServerLinks()
         sakePort = null
         servicesReady = false
         pendingServices.clear()
@@ -944,6 +1138,10 @@ internal class PumpLink(
         }
         rechecking = false
         setFront(if (f == PumpLinkRules.Front.FOREIGN) PumpBtFront(front?.sinceMs ?: System.currentTimeMillis(), handle, first) else null)
+        // pairing insurance, step 2: still in front at the first re-check - the helper restarts Bluetooth; build 48: whom
+        // to call when that does not help, and the end of it
+        ModBtHelper.frontJudged(context, f == PumpLinkRules.Front.FOREIGN, still, pairMode, pumpDevice != null)
+        PumpFrontCall.judged(context, f == PumpLinkRules.Front.FOREIGN)
         // the window shows the wait, not "not started"
         if (f == PumpLinkRules.Front.FOREIGN && state.stage in ADVERTISE_STAGES) {
             setStage(if (pairMode) PumpBtStage.ADVERTISING_PAIR else PumpBtStage.WAITING)
@@ -952,10 +1150,10 @@ internal class PumpLink(
 
     private fun setFront(f: PumpBtFront?) {
         main.removeCallbacks(frontRecheck)
+        frontRecheckDueAt = null
         if (f != null && running) {
             // the first check soon: right after an update our own old process may still lie in front
-            val delay = if (front == null) PumpLinkRules.FRONT_FIRST_RECHECK_MS else PumpLinkRules.FRONT_RECHECK_MS
-            main.postDelayed(frontRecheck, delay)
+            recheckFrontIn(if (front == null) PumpLinkRules.FRONT_FIRST_RECHECK_MS else PumpLinkRules.FRONT_RECHECK_MS)
         }
         if (f != front) {
             front = f
@@ -963,11 +1161,35 @@ internal class PumpLink(
         }
     }
 
+    /** The next [recheckFront] in [delayMs]; one posted before goes. */
+    private fun recheckFrontIn(delayMs: Long) {
+        main.removeCallbacks(frontRecheck)
+        frontRecheckDueAt = SystemClock.elapsedRealtime() + delayMs
+        main.postDelayed(frontRecheck, delayMs)
+    }
+
+    /**
+     * Build 48: the pump left (or a device that may be it) with another app's server in front: checked again now, not
+     * within the minute - the helper waits for this moment to restart Bluetooth without breaking a working link.
+     */
+    private fun pumpLeftFront() {
+        if (running && front != null) recheckFrontIn(PumpLinkRules.FRONT_PUMP_LEFT_MS)
+    }
+
+    /** Build 48, the alarm of [PumpFrontCall]: a re-check that is overdue because the phone slept. Main thread. */
+    fun frontTick() {
+        val due = frontRecheckDueAt ?: return
+        if (!running || front == null || SystemClock.elapsedRealtime() < due) return
+        main.removeCallbacks(frontRecheck)
+        recheckFront()
+    }
+
     /**
      * [PumpLinkRules.FRONT_FIRST_RECHECK_MS] after the pause appeared, then every [PumpLinkRules.FRONT_RECHECK_MS]
      * with another app's server in front: our server opened anew shows whether it is still there.
      */
     private fun recheckFront() {
+        frontRecheckDueAt = null
         if (!running || front == null) return
         val a = adapter
         if (a == null || !isEnabled(a)) return
@@ -976,7 +1198,7 @@ internal class PumpLink(
         ) {
             // not in the middle of a pairing or of the pump's session (or its connection to our server), and not while
             // our services are being added (a late onServiceAdded of the closed server would fail the new one): later
-            main.postDelayed(frontRecheck, PumpLinkRules.FRONT_RECHECK_MS)
+            recheckFrontIn(PumpLinkRules.FRONT_RECHECK_MS)
             return
         }
         if (stillChecks % PumpLinkRules.FRONT_STILL_WRITTEN_EVERY == 0) journal("checking again whether another app's server still lies in front: our GATT server opened anew")
@@ -995,6 +1217,7 @@ internal class PumpLink(
         journal("the person lets the pump come although another app's server lies in front (SAKE at handle ${f.ourHandle})")
         acceptedHandle = f.ourHandle
         setFront(null)
+        PumpFrontCall.ended(context, "the person lets the pump come anyway")
         if (!recoverScheduled) updateAdvertising()
     }
 
@@ -1003,7 +1226,86 @@ internal class PumpLink(
         heldChecks.remove(address)?.let { main.removeCallbacks(it) }
         val check = Runnable { heldCheck(address) }
         heldChecks[address] = check
-        main.postDelayed(check, PumpLinkRules.STUCK_CHECK_MS)
+        // build 46: counted from the connection time (the record's after a restart), as the automatic restart's check
+        val since = sinceConnected(address) ?: 0L
+        main.postDelayed(check, (PumpLinkRules.STUCK_CHECK_MS - since).coerceAtLeast(0L))
+        armAutoCheck(address)
+    }
+
+    /**
+     * Pairing insurance, step 2: [ModBtHelperRules.AUTO_RESTART_MS] after the paired pump's connection (counted from
+     * its first "connected" of this link, as the 30 s of Android) the same sign as [heldCheck] asks the Bluetooth helper
+     * for a restart. With the restart ready ([ModBtHelper.autoReady]) the walk's wake hold covers the time (Android may
+     * otherwise let the phone sleep past the 30 s); it goes when the pump encrypts or asks, leaves, or at the check.
+     * With the restart ready the helper is also bound in advance at [ModBtHelperRules.PREBIND_AT_MS] if the pump has
+     * not secured the link by then ([ModBtHelper.pumpWindowOpen]). A connection time [ModBtHelperRules.BOND_ERASE_MS]
+     * or more ago arms nothing (left over or too late, critic of step 2).
+     */
+    private fun armAutoCheck(address: String) {
+        autoChecks.remove(address)?.let { main.removeCallbacks(it) }
+        prebinds.remove(address)?.let { main.removeCallbacks(it) }
+        autoExtras.remove(address)
+        val since = sinceConnected(address) ?: 0L
+        val delay = ModBtHelperRules.autoCheckDelay(since)
+        if (delay == null) {
+            journal("pairing insurance: ${mac(address)} counted as connected $since ms ago - no automatic restart check armed")
+            return
+        }
+        val r = Runnable { autoCheck(address) }
+        autoChecks[address] = r
+        main.postDelayed(r, delay)
+        armAutoExtras(address)
+    }
+
+    /**
+     * With the restart ready ([ModBtHelper.autoReady]): the wake hold and the helper's binding in advance for the armed
+     * check of [address], once per check - from [armAutoCheck], or from [autoReadyHook] when the helper's state was read
+     * only after the check was armed (build 46). Nothing for a link secured already.
+     */
+    private fun armAutoExtras(address: String) {
+        if (!ModBtHelper.autoReady || address !in autoChecks || address in autoExtras || address in secured) return
+        val since = sinceConnected(address) ?: return
+        autoExtras += address
+        if (walk == null) holdWalkWake(ModBtHelperRules.AUTO_WAKE_MS - since.coerceAtMost(ModBtHelperRules.AUTO_RESTART_MS))
+        ModBtHelperRules.prebindDelay(since)?.let { d ->
+            val p = Runnable {
+                prebinds.remove(address)
+                if (running && address in serverConnectedAt && address !in secured) ModBtHelper.pumpWindowOpen(context)
+            }
+            prebinds[address] = p
+            main.postDelayed(p, d)
+        }
+    }
+
+    private fun autoCheck(address: String) {
+        autoChecks.remove(address)
+        autoExtras.remove(address)
+        var asked = false
+        try {
+            if (!running) return
+            val connectedAt = serverConnectedAt[address] ?: return
+            val device = try {
+                adapter?.getRemoteDevice(address)
+            } catch (_: Exception) {
+                null
+            } ?: return
+            val bonded = try {
+                device.bondState == BluetoothDevice.BOND_BONDED
+            } catch (_: Exception) {
+                false
+            }
+            // not secured by now - asked or not (a slow walk asks and still runs past Android's 30 s)
+            if (!PumpLinkRules.pumpHeld(isLinked(device), bonded, address in secured)) return
+            // a pump being paired is a new one: never restarted (the helper's side says so in the journal)
+            val pairing = pairMode || pairingShownAddress != null
+            asked = true
+            ModBtHelper.autoRestart(context, connectedAt, pairing)
+        } finally {
+            // the restart took its own hold before this one goes; the binding in advance stays for it (the helper's
+            // side lets it go once its cycle holds its own binding or the restart does not go)
+            releaseWalkWakeUnlessWalk()
+            if (!asked) cancelPrebind(address)
+        }
     }
 
     private fun heldCheck(address: String) {
@@ -1191,6 +1493,11 @@ internal class PumpLink(
 
     private fun setUpServer() {
         if (!running || server != null) return
+        // build 46: links there before our server opens are reported "connected" too - not new connections
+        serverPreLinked.clear()
+        serverPreLinked += connectedToServers()
+        serverOpenedAt = SystemClock.elapsedRealtime()
+        serverOpening = true
         val s = try {
             manager.openGattServer(context, serverCallback)
         } catch (e: SecurityException) {
@@ -1239,6 +1546,8 @@ internal class PumpLink(
         val next = pendingServices.removeFirstOrNull()
         if (next == null) {
             servicesReady = true
+            // build 46: links there before the server opened were reported by now; later ones are new
+            serverPreLinked.clear()
             if (!rechecking) journal("GATT server ready (SAKE 0xFE82 at handle $sakeHandle, device information 0x0900 at $infoHandle)")
             judgeFront()
             updateAdvertising()
@@ -1333,6 +1642,7 @@ internal class PumpLink(
                 main.post {
                     if (token != advertiseToken) return@post
                     advertisingOn = true
+                    advertisingSinceElapsed = SystemClock.elapsedRealtime()
                     journal("advertising started: $what")
                 }
             }
@@ -1342,6 +1652,7 @@ internal class PumpLink(
                     if (token != advertiseToken) return@post
                     if (advertiseCallback === this) advertiseCallback = null
                     advertisingOn = false
+                    advertisingSinceElapsed = null
                     fail("advertising failed: ${PumpLinkRules.advertiseError(errorCode)}")
                 }
             }
@@ -1358,6 +1669,7 @@ internal class PumpLink(
     private fun stopAdvertising() {
         advertiseToken++
         advertisingOn = false
+        advertisingSinceElapsed = null
         val cb = advertiseCallback ?: return
         advertiseCallback = null
         try {
@@ -1479,6 +1791,8 @@ internal class PumpLink(
         gate.crypt = server.crypt
         decryptFailures = 0
         recoverFailures = 0
+        // pairing insurance: also where Android (13 and older) tells nothing of the encryption
+        ModBtHelper.pumpEncrypted(context)
         store.paired = true
         pumpDevice?.let { store.pumpAddress = it.address }
         // build 17: a pause for another app's server in front stays after the handshake (a pairing with it may pass once)
@@ -1537,6 +1851,13 @@ internal class PumpLink(
         manager.getConnectionState(device, BluetoothProfile.GATT_SERVER) == BluetoothProfile.STATE_CONNECTED
     } catch (_: Exception) {
         false
+    }
+
+    /** Build 46: addresses Android counts as connected for the GATT server profile now; empty when not readable. */
+    private fun connectedToServers(): Set<String> = try {
+        manager.getConnectedDevices(BluetoothProfile.GATT_SERVER).mapNotNull { it.address }.toSet()
+    } catch (_: Exception) {
+        emptySet()
     }
 
     private fun connectAsGattClient() {
@@ -2614,6 +2935,8 @@ internal class PumpLink(
                 0
             }
             main.post {
+                // build 46: from our first service on, a "connected" is a new connection (unless listed before the open)
+                serverOpening = false
                 if (status != BluetoothGatt.GATT_SUCCESS) {
                     fail("service ${PumpUuid.short(service.uuid)} not added to the GATT server (status $status)")
                     return@post
@@ -2645,9 +2968,21 @@ internal class PumpLink(
                 )
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     val newLink = address !in serverConnectedAt
-                    serverConnectedAt.getOrPut(address) { SystemClock.elapsedRealtime() }
+                    // build 46: a link there before our server opened (listed by Android just before, or reported
+                    // before our first service was added; within 2 s of the open) - after a restart of the process or
+                    // our server opened anew, not a new connection: counted from the pump's record, never written
+                    val now = SystemClock.elapsedRealtime()
+                    val earlier = PumpServerLinkRules.earlierLink(
+                        serverPreLinked.remove(address), serverOpening, serverOpenedAt?.let { now - it },
+                    )
+                    val pumpBonded = bondState == BluetoothDevice.BOND_BONDED && isPumpAddress(address)
+                    if (newLink) {
+                        val c = linkKeeper.connected(earlier, pumpBonded, address, now)
+                        serverConnectedAt[address] = c.fromMs
+                        c.count?.let { journal(PumpServerLinkRules.line(mac(address), it)) }
+                    }
                     encryptedOrAsked.remove(address)
-                    if (bondState == BluetoothDevice.BOND_BONDED && isPumpAddress(address)) {
+                    if (pumpBonded) {
                         armHeldCheck(address)
                         // link probe: a new link of the paired pump (a repeated "connected" of the same link resets nothing)
                         if (newLink) {
@@ -2660,8 +2995,13 @@ internal class PumpLink(
                     return@post
                 }
                 if (newState != BluetoothProfile.STATE_DISCONNECTED) return@post
+                // build 46: the link left - its connection record goes (a later link is counted from its own moment)
+                serverPreLinked.remove(address)
+                linkKeeper.gone(address)
                 heldChecks.remove(address)?.let { main.removeCallbacks(it) }
+                if (isPumpAddress(address) || address in autoChecks) cancelAutoChecks(address)
                 encryptedOrAsked.remove(address)
+                secured.remove(address)
                 val connectedFor = serverConnectedAt.remove(address)?.let { SystemClock.elapsedRealtime() - it }
                 if (address == walk?.address) endWalk("disconnected (status $status)")
                 if (address == earlyAddress && pumpDevice?.address != address) {
@@ -2702,6 +3042,8 @@ internal class PumpLink(
                     }
                     PumpLinkRules.Drop.NOTHING -> {}
                 }
+                // build 48: also one that left before it was identified, or that we dropped ourselves
+                if (isPumpAddress(address)) pumpLeftFront()
             }
         }
 
@@ -2717,7 +3059,7 @@ internal class PumpLink(
                 else -> s.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value.copyOfRange(offset, value.size))
             }
             main.post {
-                encryptedOrAsked += device.address
+                markAsked(device.address)
                 if (value == null) {
                     journal("${mac(device.address)} reads $short: refused")
                     return@post
@@ -2738,7 +3080,7 @@ internal class PumpLink(
             }
             val copy = value?.copyOf()
             main.post {
-                encryptedOrAsked += device.address
+                markAsked(device.address)
                 if (!served || copy == null) {
                     journal("${mac(device.address)} writes ${PumpUuid.short(characteristic.uuid)}: refused")
                     return@post
@@ -2756,7 +3098,7 @@ internal class PumpLink(
             } else {
                 server?.sendResponse(device, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, 0, null)
             }
-            main.post { encryptedOrAsked += device.address }
+            main.post { markAsked(device.address) }
         }
 
         override fun onDescriptorWriteRequest(
@@ -2769,11 +3111,12 @@ internal class PumpLink(
             if (responseNeeded) {
                 server?.sendResponse(device, requestId, if (served) BluetoothGatt.GATT_SUCCESS else BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null)
             }
-            main.post { encryptedOrAsked += device.address }
+            main.post { markAsked(device.address) }
             if (!served || value == null || value.size < 2) return
             val subscribed = value[0].toInt() and 0x03 != 0
             main.post {
                 if (!pumpSignal(device, if (subscribed) "subscribed to SAKE" else "unsubscribed from SAKE", bySake = true)) return@post
+                if (subscribed) markSecured(device.address)
                 if (subscribed) sakeSubscribed(device) else journal("the pump ended its SAKE subscription")
             }
         }
@@ -2883,6 +3226,7 @@ internal class PumpLink(
         update { it.copy(lostAtMs = it.lostAtMs ?: now) }
         setStage(PumpBtStage.LOST)
         if (!recoverScheduled) updateAdvertising()
+        pumpLeftFront()
     }
 
     // MARK: - GATT client callback (binder threads → main)
@@ -3066,6 +3410,12 @@ internal class PumpLink(
         private val SAKE_SERVICE_UUID = PumpUuid.parse(PumpUuid.SAKE_SERVICE)
         private val INFO_SERVICE_UUID = PumpUuid.parse(PumpUuid.APP_DEVICE_INFO_SERVICE)
 
+        /** The watchdog's advertisement restart waits this long after any device connected to our server. */
+        private const val RESTART_QUIET_MS = 60_000L
+
+        /** "Advertising not restarted" is written at most this often. */
+        private const val RESTART_SKIP_LINE_MS = 30 * 60_000L
+
         /** Stages an advertisement start may replace (not the pump's own stages, not LOST). */
         private val ADVERTISE_STAGES = setOf(
             PumpBtStage.NOT_STARTED, PumpBtStage.STOPPED, PumpBtStage.ERROR, PumpBtStage.ADVERTISING_PAIR, PumpBtStage.WAITING,
@@ -3131,4 +3481,8 @@ internal data class PumpLinkHealth(
     val lastCycleAtMs: Long?,
     val lastHistoryAtMs: Long?,
     val connectedAtMs: Long? = null,
+    /** How long Android has confirmed the current advertisement (by the uptime clock, not the wall clock); null - none. */
+    val advertisingForMs: Long? = null,
+    /** Advertising for pairing (FE82), not for the paired pump's return. */
+    val pairing: Boolean = false,
 )

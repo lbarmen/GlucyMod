@@ -2,6 +2,7 @@ package tk.glucodata.mod.watch.alarm
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import tk.glucodata.mod.watch.ModWatchLog
@@ -14,15 +15,29 @@ import tk.glucodata.mod.watch.ModWatchLog
  */
 class ModAlarmStarter : ContentProvider() {
 
+    private companion object {
+        const val TRIAL_CLASS = "tk.glucodata.mod.watch.trial.TrialPhoneAlarm"
+    }
+
     override fun onCreate(): Boolean {
         try {
             context?.let {
                 // the Application exists before any provider: follow the alarm screens from the first activity on
                 AlarmScreens.register(it)
                 ModAlarmScreen.claimAfterStart(it)
+                // build 43: the watch's own alarms wait for the phone's word, the phone's come here
+                PhoneLead.start(it)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { PhoneAlarm.announce(it) }
             }
         } catch (t: Throwable) {
             ModWatchLog.w("alarm screen starter failed: ${t.javaClass.simpleName}")
+        }
+        try {
+            // local test builds only, never in this repository: the phone's alarms made up by adb
+            context?.let { Class.forName(TRIAL_CLASS).getDeclaredConstructor(Context::class.java).newInstance(it) }
+        } catch (_: ClassNotFoundException) {
+        } catch (t: Throwable) {
+            ModWatchLog.w("phone alarm trial unusable: ${t.javaClass.simpleName}")
         }
         return true
     }

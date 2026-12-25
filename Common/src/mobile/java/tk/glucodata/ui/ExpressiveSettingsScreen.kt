@@ -489,6 +489,7 @@ fun ExpressiveSettingsScreen(
                     iconTint = MaterialTheme.colorScheme.error,
                     position = CardPosition.TOP,
                 )
+                tk.glucodata.mod.snooze.ModSnoozeEntry(everydayColor) // MOD-HOOK:snooze-settings
                 SettingsNavSwitchItem(
                     title = stringResource(R.string.settings_calibration_title),
                     subtitle = stringResource(

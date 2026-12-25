@@ -494,10 +494,10 @@ class FacePainterTest {
 
     private fun iob(tenths: Int, ageMin: Int) = FacePumpIob(tenths, now - ageMin * minute)
 
-    /** 6,2 · 45 с · 2,3 ЕД. */
+    /** 6,2 · 45 с · АИ 2,3. */
     private fun usual(iob: FacePumpIob? = iob(23, 3)) = aged(inRange(), 45).copy(pumpIob = iob)
 
-    /** 11,7 · 12 мин (red) · 12,5 ЕД: the widest value row of the critics. */
+    /** 11,7 · 12 мин (red) · АИ 12,5: the widest value row of the critics. */
     private fun hard() = scenario(
         curve = { back -> if (back > 60) calm(back) else calm(60) + (11.7f - calm(60)) * (1f - (back - 12) / 48f) },
         rate = 1.2f,
@@ -562,7 +562,7 @@ class FacePainterTest {
         assertEquals(0, count(stale, layout.value, iobFresh))
         val unknown = paint(usual(iob(23, 40)), ambient = false, name = "9_iob_unknown")
         assertTrue(count(unknown, layout.value, iobStale) > 5)
-        // "— ЕД" is narrower than "2,3 ЕД": fewer blue pixels
+        // "АИ —" is narrower than "АИ 2,3": fewer blue pixels
         assertTrue(count(unknown, layout.value, iobStale) < count(stale, layout.value, iobStale))
         val over = paint(usual(iob(1234, 2)), ambient = false, name = "9_iob_99plus")
         assertTrue(count(over, layout.value, iobFresh) > 10)

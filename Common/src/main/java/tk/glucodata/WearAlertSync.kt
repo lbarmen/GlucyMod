@@ -42,7 +42,7 @@ object WearAlertSync {
     }
 
     @JvmStatic
-    fun isSuppressed(kind: Int): Boolean = current(kind)?.let {
+    fun isSuppressed(kind: Int): Boolean = tk.glucodata.mod.watch.PhoneLeads.holds(kind) || current(kind)?.let { // MOD-HOOK:alarm-lead
         !it.isCancellation && it.untilMs > System.currentTimeMillis()
     } ?: false
 

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod Bluetooth helper: one service, no activity, no launcher icon. Only JugglucoNGmod signed with the same
+     key may use it: the service checks the caller's signature on every call (RestartService). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- target 30: both are install-time permissions, no dialog; BluetoothAdapter.disable()/enable() need them -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- the off-and-on cycle runs under a partial wake lock (at most 40 s) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- the caller's signature check by uid sees JugglucoNGmod (package visibility of Android 11+) -->
+    <queries>
+        <package android:name="tk.glucodata.ng.mod" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_helper"
+        android:label="@string/helper_label">
+        <!-- Bound by JugglucoNGmod with an explicit component. Exported without a permission or an intent filter: the
+             binder itself refuses every caller whose signature differs from the helper's own. -->
+        <service
+            android:name=".RestartService"
+            android:exported="true" />
+        <!-- After an update of the helper: Bluetooth back on if the old process died mid-cycle. MY_PACKAGE_REPLACED is a
+             protected broadcast only the system sends; Android 12+ wants exported stated with an intent filter. -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

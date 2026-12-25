@@ -27,8 +27,8 @@ data class FaceLabels(
     val secondsFormat: String = "%1\$d s",
     /** The age from 100 minutes, one integer of whole hours ("%1$d h"; 20.11). */
     val hoursFormat: String = "%1\$d h",
-    /** The pump's active insulin, one string - the number, "99+" or "-" ("%1$s U"; 20.11). */
-    val iobFormat: String = "%1\$s U",
+    /** The pump's active insulin, one string - the number, "99+" or "-" ("IOB %1$s"; 20.11, the label 05.12). */
+    val iobFormat: String = "IOB %1\$s",
 ) {
     companion object {
         /** The labels for the context's current locale. */
@@ -128,9 +128,10 @@ object FaceText {
     const val IOB_OVER = "99+"
 
     /**
-     * The pump's active insulin: always one decimal in the locale's separator, "0,0 ЕД" a known zero, "12,5 ЕД"; from
-     * 100 units "99+ ЕД"; `null` [tenths] (unknown or too old) "— ЕД" (20.11; never upstream's "under 0.05 hidden" or
-     * "3" for "3.0" - not for a dose decision).
+     * The pump's active insulin: always one decimal in the locale's separator, "АИ 0,0" a known zero, "АИ 12,5"; from
+     * 100 units "АИ 99+"; `null` [tenths] (unknown or too old) "АИ —" (20.11; never upstream's "under 0.05 hidden" or
+     * "3" for "3.0" - not for a dose decision). Labelled "АИ" / "IOB" as on the phone's AOD and widget, not by the
+     * unit (the owner's word 05.12: "2,3 ЕД" said how much, not what).
      */
     fun iob(tenths: Int?, labels: FaceLabels, locale: Locale = Locale.getDefault()): String {
         val number = when {
@@ -141,7 +142,7 @@ object FaceText {
         return try {
             String.format(Locale.ROOT, labels.iobFormat, number)
         } catch (_: Throwable) {
-            "$number U"
+            "IOB $number"
         }
     }
 

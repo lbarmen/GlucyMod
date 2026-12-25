@@ -583,6 +583,61 @@ def check_mod_components(phone, wear, release):
           f'{len(dexes)} dex file(s)' + (f' (found: {sorted(hits)[:10]})' if hits else ''))
 
 
+# Pairing insurance: the Bluetooth helper (mod/bthelper) inside the phone APK (mod/mod-init.gradle puts it there).
+HELPER_ASSET = 'assets/mod_bthelper.apk'
+HELPER_PACKAGE = 'tk.glucodata.ng.mod.bthelper'
+# Bluetooth may be turned off by an app only up to this target (RESTRICT_ENABLE_DISABLE from 33 on)
+HELPER_MAX_TARGET = 32
+
+
+def helper_badging(apk):
+    """Package and targetSdk of [apk] (aapt2 dump badging)."""
+    out = run([build_tool('aapt2'), 'dump', 'badging', apk])
+    pkg = re.search(r"^package: name='([^']*)'", out, re.M)
+    target = re.search(r"^targetSdkVersion:'(\d+)'", out, re.M)
+    return (pkg.group(1) if pkg else None), (int(target.group(1)) if target else None)
+
+
+def check_helper(phone, wear, mode, phone_certs):
+    """The Bluetooth helper: in the phone APK as assets/mod_bthelper.apk, package tk.glucodata.ng.mod.bthelper,
+    targetSdk at most 32, not signed with an upstream key; its certificate = the phone APK's (release: = mod-cert.sha256).
+    A test build may carry a helper signed with our key while the phone APK has the one-time key (tools/device-build.py
+    signs the phone APK afterwards, the helper before: -PmodHelperApk) - then the helper's certificate is ours.
+    Not in the wear APK."""
+    import tempfile
+    with zipfile.ZipFile(wear) as z:
+        check(HELPER_ASSET not in z.namelist(), f'wear APK: no {HELPER_ASSET} (the helper is for the phone only)')
+    with zipfile.ZipFile(phone) as z:
+        if not check(HELPER_ASSET in z.namelist(), f'phone APK: {HELPER_ASSET} present (pairing insurance)'):
+            return
+        data = z.read(HELPER_ASSET)
+    tmp = tempfile.mkdtemp(prefix='mod-check-helper-')
+    path = os.path.join(tmp, 'mod_bthelper.apk')
+    try:
+        with open(path, 'wb') as f:
+            f.write(data)
+        pkg, target = helper_badging(path)
+        check(pkg == HELPER_PACKAGE, f'helper: package {pkg} (expected {HELPER_PACKAGE})')
+        check(target is not None and target <= HELPER_MAX_TARGET,
+              f'helper: targetSdk {target} <= {HELPER_MAX_TARGET} (a higher target may not turn Bluetooth off)')
+        certs = apk_cert(path)
+        for what, digest in upstream_certs().items():
+            check(digest not in certs, f'helper: not signed with {what}')
+        ours = norm_hex(open('mod/mod-cert.sha256').read())
+        if mode == 'release':
+            check(certs == phone_certs and certs == {ours},
+                  'helper: signed with the phone APK\'s key = our key (mod/mod-cert.sha256)')
+        else:
+            same = certs == phone_certs
+            check(bool(certs) and (same or certs == {ours}),
+                  'helper: signed with the phone APK\'s key' + ('' if same else ' - no: with our key (mod/mod-cert.sha256), '
+                                                               'the phone is signed afterwards (tools/device-build.py)'))
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+        os.rmdir(tmp)
+
+
 def check_upstream_hooks():
     """Upstream files of HEAD: only MOD-HOOK changes within the budget - mod/check-hooks.py (marks <-> mod/HOOKS.md,
     every changed hunk next to a mark, at most 15 files and 60 lines). Replaced "0 changes in upstream files" so that
@@ -703,6 +758,7 @@ def main():
     if missing:
         ap.error(f'required: {" ".join(missing)} (or --trial-absent PHONE_APK alone)')
     codes = {}
+    certs_of = {}
 
     up_code = int(build_gradle_value('appVersionCode'))
     expect = {'phone': up_code * 100 + a.release, 'wear': 1000000 + up_code * 100 + a.release}
@@ -720,6 +776,7 @@ def main():
         check(labels and not wrong, f'{kind}: app label "{APP_NAME}" in {len(labels)} locales'
               + (f' (other: {wrong})' if wrong else ''))
         certs = apk_cert(apk)
+        certs_of[kind] = certs
         for what, digest in upstream_certs().items():
             check(digest not in certs, f'{kind}: not signed with {what}')
         if a.mode == 'release':
@@ -736,6 +793,7 @@ def main():
     check_watchface_resources(a.wear)
     check_xml_drawable_constructors(a.wear)
     check_mod_components(a.phone, a.wear, a.release)
+    check_helper(a.phone, a.wear, a.mode, certs_of['phone'])
     if not a.no_vendor:
         check_vendor(a.phone)
     check_upstream_hooks()

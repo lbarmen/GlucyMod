@@ -10,6 +10,7 @@ import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import tk.glucodata.Log
 import tk.glucodata.Notify
+import tk.glucodata.mod.watch.AlarmRelayMessages
 import tk.glucodata.mod.watch.ModWatchLog
 import tk.glucodata.receivers.AlarmActionReceiver
 import tk.glucodata.ui.AlarmActivityAccess
@@ -29,6 +30,8 @@ import tk.glucodata.ui.AlarmActivityAccess
  * cancelled once shown (`cancelQueuedAlarmActivityLaunch`); the buttons send their `AlarmActionReceiver` actions -
  * Snooze with the alert's snooze minutes, Dismiss - and close. Sound and vibration are theirs, untouched. Our
  * "Snooze alarm" button closes this screen as theirs: `OngoingAlert.snooze` -> `AlarmActivityAccess.acknowledge`.
+ *
+ * The phone's alarm (build 43, [PhoneAlarm]) comes here as well: it is closed by [PhoneAlarm] and its buttons go there.
  *
  * Any failure of ours (content, view, drawing) opens their screen with the same extras ([ModAlarmScreen.openUpstream])
  * and closes this one: the alarm must never be lost to our code. Never two alarm screens at once ([AlarmScreens]):
@@ -96,13 +99,17 @@ class ModAlarmActivity : Activity() {
 
     private fun observeAcknowledgement() {
         AlarmActivityAccess.removeObserver(this)
+        if (PhoneAlarm.isPhoneAlarm(intent)) return // build 43: PhoneAlarm closes this screen itself
         if (intent.getStringExtra(Notify.EXTRA_CUSTOM_ALERT_ID) == null) {
             AlarmActivityAccess.observeAcknowledgement(this, intent.getIntExtra(tk.glucodata.ui.AlarmActivity.EXTRA_ALERT_TYPE_ID, -1)) { finish() }
         }
     }
 
     private fun closeIfAcknowledged(): Boolean {
-        if (!AlarmActivityAccess.isAcknowledged(intent)) return false
+        // build 43: the phone's alarm is open as long as the phone says so
+        val over = if (PhoneAlarm.isPhoneAlarm(intent)) !PhoneAlarm.isGoing(intent)
+            else AlarmActivityAccess.isAcknowledged(intent)
+        if (!over) return false
         finish()
         return true
     }
@@ -111,7 +118,8 @@ class ModAlarmActivity : Activity() {
         if (closeIfAcknowledged()) return
         observeAcknowledgement()
         val model = AlarmContent.build(this, intent)
-        Notify.cancelQueuedAlarmActivityLaunch(
+        val phoneAlarm = PhoneAlarm.isPhoneAlarm(intent)
+        if (!phoneAlarm) Notify.cancelQueuedAlarmActivityLaunch(
             Notify.resolveAlertKind(model.alertTypeId),
             model.customAlertId,
             "mod-wear-alarm-activity-visible"
@@ -122,16 +130,30 @@ class ModAlarmActivity : Activity() {
                 this,
                 model.ui,
                 onSnooze = {
-                    sendAlarmAction(AlarmActionReceiver.ACTION_SNOOZE, model.alertTypeId, model.customAlertId, model.snoozeMinutes)
+                    if (phoneAlarm) phoneAlarmAction(AlarmRelayMessages.ACTION_SNOOZE)
+                    else sendAlarmAction(AlarmActionReceiver.ACTION_SNOOZE, model.alertTypeId, model.customAlertId, model.snoozeMinutes)
                 },
                 onDismiss = {
-                    sendAlarmAction(AlarmActionReceiver.ACTION_DISMISS, model.alertTypeId, model.customAlertId, null)
+                    if (phoneAlarm) phoneAlarmAction(AlarmRelayMessages.ACTION_DISMISS)
+                    else sendAlarmAction(AlarmActionReceiver.ACTION_DISMISS, model.alertTypeId, model.customAlertId, null)
                 },
                 onFailure = { fallBack("view", it) },
             )
         )
         // an older alarm on their screen (opened by an old notification of ours over it): ours is the newer one
         AlarmScreens.closeUpstream()
+        if (phoneAlarm) PhoneAlarm.onScreen(this, intent)
+    }
+
+    /** A button of the phone's alarm (build 43). */
+    private fun phoneAlarmAction(action: Int) {
+        try {
+            PhoneAlarm.act(this, intent.getLongExtra(PhoneAlarm.EXTRA_ID, 0L), action)
+        } catch (t: Throwable) {
+            ModWatchLog.w("phone alarm button failed: ${t.javaClass.simpleName}")
+        } finally {
+            finish()
+        }
     }
 
     /** Their `sendAlarmAction`: the action to their receiver, then close (also when the send fails). */

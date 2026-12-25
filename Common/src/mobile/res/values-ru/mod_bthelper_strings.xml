@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod, pump pairing insurance (the Bluetooth helper): Russian strings. -->
+<resources>
+    <string name="mod_bthelper_section">Страховка сопряжения</string>
+    <string name="mod_bthelper_item">Помощник Bluetooth</string>
+    <string name="mod_bthelper_short_not_installed">Не установлен</string>
+    <string name="mod_bthelper_short_works">Работает, версия %1$d</string>
+    <string name="mod_bthelper_short_update">Нужно обновить</string>
+    <string name="mod_bthelper_short_foreign">Другая подпись</string>
+
+    <string name="mod_bthelper_explain">Если помпа не успеет подключиться за 30 секунд, Android сотрёт сопряжение. Помощник выключит и включит Bluetooth примерно на 10 секунд, и сопряжение сохранится; датчик и часы подключатся снова сами. Ставится один раз, значка у него нет. Обновления JugglucoNGmod его не трогают.</string>
+    <string name="mod_bthelper_installed">Установлен: версия %1$d</string>
+    <string name="mod_bthelper_not_installed">Не установлен</string>
+    <string name="mod_bthelper_signature_ours">Подпись: та же, что у JugglucoNGmod</string>
+    <string name="mod_bthelper_signature_foreign">Помощник с другой подписью: удалите его и установите заново</string>
+    <string name="mod_bthelper_bundled">В этой версии JugglucoNGmod: версия %1$d</string>
+
+    <string name="mod_bthelper_install">Установить помощника</string>
+    <string name="mod_bthelper_update">Обновить помощника</string>
+    <string name="mod_bthelper_delete">Удалить</string>
+    <string name="mod_bthelper_check_now">Проверить сейчас</string>
+
+    <string name="mod_bthelper_note_permission">Разрешите JugglucoNGmod устанавливать приложения, вернитесь и нажмите кнопку ещё раз.</string>
+    <string name="mod_bthelper_note_installing">Устанавливаю…</string>
+    <string name="mod_bthelper_note_confirm">Подтвердите установку в окне Android.</string>
+    <string name="mod_bthelper_note_installed">Установлен.</string>
+    <string name="mod_bthelper_note_failed">Не установлен: %1$s</string>
+
+    <string name="mod_bthelper_bt_off">Для проверки включите Bluetooth.</string>
+    <string name="mod_bthelper_checking">Проверяю: Bluetooth выключится и включится, до 40 секунд…</string>
+    <string name="mod_bthelper_delayed_title">Проверка страховки через 60 с</string>
+    <string name="mod_bthelper_delayed_sub">Нажмите, заблокируйте телефон и уберите; итог — в журнале</string>
+    <string name="mod_bthelper_delayed_set">Проверка начнётся в %1$s: заблокируйте телефон и уберите</string>
+
+    <string name="mod_bthelper_last_none">Ещё не проверяли.</string>
+    <string name="mod_bthelper_last_ok">Проверка %1$s: Bluetooth выключился через %2$s с, включился через %3$s с; сопряжение с помпой осталось.</string>
+    <string name="mod_bthelper_last_bond_lost">Проверка %1$s: Bluetooth выключился через %2$s с, включился через %3$s с, но помпы больше нет среди сопряжённых устройств.</string>
+    <string name="mod_bthelper_last_not_off">Проверка %1$s: Bluetooth не выключился.</string>
+    <string name="mod_bthelper_last_not_on">Проверка %1$s: Bluetooth выключился, но вовремя не включился. Проверьте его в настройках телефона.</string>
+    <string name="mod_bthelper_last_refused">Проверка %1$s: Android не дал помощнику выключить Bluetooth.</string>
+    <string name="mod_bthelper_last_busy">Проверка %1$s: Bluetooth как раз включался или выключался, попробуйте ещё раз.</string>
+    <string name="mod_bthelper_last_no_bluetooth">Проверка %1$s: помощник не нашёл Bluetooth.</string>
+    <string name="mod_bthelper_last_was_off">Проверка %1$s: Bluetooth был выключен, его не включали.</string>
+    <string name="mod_bthelper_last_not_ours">Проверка %1$s: помощник отказал, подписи разные.</string>
+    <string name="mod_bthelper_last_no_answer">Проверка %1$s: помощник не ответил.</string>
+    <string name="mod_bthelper_newer">Помощник новее JugglucoNGmod: обновите JugglucoNGmod.</string>
+
+    <string name="mod_bthelper_notify_title">Помощник Bluetooth: есть обновление</string>
+    <string name="mod_bthelper_notify_text">Откройте окно «Помпа», раздел «Страховка сопряжения», и нажмите «Обновить помощника».</string>
+    <string name="mod_bthelper_last_ok_no_pump">Последняя проверка %1$s: Bluetooth выключился через %2$s с, включился через %3$s с. Сопряжение с помпой не проверено: сопряжённой помпы телефон пока не знает.</string>
+    <string name="mod_bthelper_bt_still_off_title">Bluetooth выключен</string>
+    <string name="mod_bthelper_bt_still_off_text">После проверки Bluetooth не включился: датчик и помпа без связи. Нажмите, чтобы включить.</string>
+
+    <!-- шаг 2: автоматический перезапуск, батарея помощника, уведомления -->
+    <string name="mod_bthelper_short_works_restricted">Работает, батарея с ограничениями</string>
+    <string name="mod_bthelper_battery_free">Батарея: без ограничений</string>
+    <string name="mod_bthelper_battery_restricted">Батарея: с ограничениями — нажмите, чтобы открыть настройки помощника</string>
+    <string name="mod_bthelper_battery_hint">Батарея → Без ограничений</string>
+    <string name="mod_bthelper_auto_title">Перезапускать Bluetooth автоматически</string>
+    <string name="mod_bthelper_auto_sub">Если помпа не успела за 25 с или другое приложение заняло Bluetooth</string>
+    <string name="mod_bthelper_auto_none">Автоматического перезапуска ещё не было.</string>
+    <string name="mod_bthelper_auto_last">Последний автоматический: %1$s, %2$s.</string>
+    <string name="mod_bthelper_auto_r_ok">Bluetooth перезапущен, сопряжение с помпой осталось</string>
+    <string name="mod_bthelper_auto_r_ok_no_pump">Bluetooth перезапущен</string>
+    <string name="mod_bthelper_auto_r_bond_lost">Bluetooth перезапущен, но помпы больше нет среди сопряжённых устройств</string>
+    <string name="mod_bthelper_auto_r_not_on">Bluetooth выключился, но вовремя не включился</string>
+    <string name="mod_bthelper_auto_r_busy">Bluetooth как раз включался или выключался</string>
+    <string name="mod_bthelper_auto_r_was_off">Bluetooth был выключен</string>
+    <string name="mod_bthelper_auto_r_failed">не сработал: %1$s</string>
+    <string name="mod_bthelper_fail_title">Страховка сопряжения не сработала</string>
+    <string name="mod_bthelper_fail_gone">помощник Bluetooth удалён, установите его снова в окне «Помпа»</string>
+    <string name="mod_bthelper_fail_foreign">у помощника Bluetooth другая подпись, удалите его и установите снова</string>
+    <string name="mod_bthelper_fail_refused">Android не дал помощнику выключить Bluetooth</string>
+    <string name="mod_bthelper_fail_no_answer">помощник Bluetooth не ответил</string>
+    <string name="mod_bthelper_fail_not_off">Bluetooth не выключился</string>
+    <string name="mod_bthelper_fail_no_bluetooth">помощник не нашёл Bluetooth</string>
+    <string name="mod_bthelper_frequent_channel">Частые перезапуски Bluetooth</string>
+    <string name="mod_bthelper_frequent_title">Телефон часто перезапускает Bluetooth</string>
+    <string name="mod_bthelper_frequent_text">Помпа, похоже, на краю связи и не успевает подключиться. Чтобы Android не стёр сопряжение, телефон на 1–2 с выключает Bluetooth, поэтому на миг могут отключаться наушники и часы. Держите телефон ближе к помпе. Перезапусков за последний час: %1$d, последний в %2$s.</string>
+    <string name="mod_bthelper_daily_title">Страховка сопряжения не отвечает</string>
+    <string name="mod_bthelper_daily_text">Откройте окно «Помпа» → «Страховка сопряжения».</string>
+</resources>

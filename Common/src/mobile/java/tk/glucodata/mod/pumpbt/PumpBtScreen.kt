@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -116,6 +117,8 @@ internal class PumpBtScreenActions(
     val onPumpRead: () -> Unit,
     // settings ([PumpBtSettingsModel]) and the phone ([PumpBtActivity])
     val onWarnAfter: (Int) -> Unit,
+    /** "Repeat notification", minutes (0 - off; 07.12). */
+    val onRepeat: (Int) -> Unit,
     val onInsulin: (Long) -> Unit,
     val onWriteCarbs: (Boolean) -> Unit,
     val onNightscout: (Boolean) -> Unit,
@@ -128,8 +131,11 @@ internal class PumpBtScreenActions(
     val onBluetoothSettings: () -> Unit,
 )
 
-/** A page inside the pump window: the window itself, the link journal, the key database, the warnings under "?". */
-private enum class PumpBtPage { MAIN, JOURNAL, KEYS, HELP }
+/**
+ * A page inside the pump window: the window itself, the link journal, the key database, the warnings under "?", the
+ * pairing insurance (Bluetooth helper, [ModBtHelperPage]).
+ */
+private enum class PumpBtPage { MAIN, JOURNAL, KEYS, HELP, INSURANCE }
 
 /**
  * JugglucoNGmod, pump over Bluetooth: the drawing of the one pump window (window of 02.12, the owner's "fully in the
@@ -174,6 +180,14 @@ internal fun PumpBtScreen(
         lastStep = step
     }
     BackHandler(enabled = page != PumpBtPage.MAIN) { page = PumpBtPage.MAIN }
+    // a notice of the pairing insurance asked for its page
+    val insuranceAsked by ModBtHelper.openInsurance.collectAsStateWithLifecycle()
+    LaunchedEffect(insuranceAsked) {
+        if (insuranceAsked) {
+            page = PumpBtPage.INSURANCE
+            ModBtHelper.openInsurance.value = false
+        }
+    }
     // one clock for the data ages and the wait, moving while the window is on screen (critic G2, C-1)
     val lifecycleOwner = LocalLifecycleOwner.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -192,12 +206,14 @@ internal fun PumpBtScreen(
         page == PumpBtPage.JOURNAL -> JournalPage(step, state, source, controls, journal, actions, toMain)
         page == PumpBtPage.KEYS -> KeysPage(state, actions, toMain)
         page == PumpBtPage.HELP -> HelpPage(toMain)
+        page == PumpBtPage.INSURANCE -> ModBtHelperPage(toMain)
         PumpBtWindow.setupScreen(step, windowSeen) -> PumpBtSetupScreen(
             step, state, source, actions,
             onTurnOn = { askOn = true },
             onDone = { windowSeen = true },
             onJournal = { page = PumpBtPage.JOURNAL },
             onKeys = { page = PumpBtPage.KEYS },
+            onInsurance = { page = PumpBtPage.INSURANCE },
         )
         else -> MainWindow(
             state, source, controls, settings, pumpNow, now, actions, mainScroll,
@@ -225,7 +241,7 @@ internal fun PumpBtScreen(
 
 /** A page of the window: upstream's top bar with the back arrow, the content scrolling under it. */
 @Composable
-private fun PumpBtPageScaffold(
+internal fun PumpBtPageScaffold(
     title: String,
     onBack: () -> Unit,
     barActions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
@@ -275,7 +291,12 @@ private fun MainWindow(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // the urgent things first: they are what to do now
-            if (PumpBtWindow.frontCard(source)) ForeignServerCard(actions)
+            val front by PumpFrontCall.look.collectAsStateWithLifecycle()
+            if (PumpBtWindow.frontCard(source, front)) {
+                val look = front ?: FrontLook()
+                // build 48: nothing to do while the helper does it
+                if (look.byItself) NoticeCard(stringResource(R.string.mod_pumpbt_front_by_itself)) else ForeignServerCard(look, actions)
+            }
             if (PumpBtWindow.pairAgainShown(source)) {
                 PairingAgainCard(state, source, actions)
             } else if (PumpBtWindow.bondAdvice(source)) {
@@ -297,7 +318,7 @@ private fun MainWindow(
             if (source.enabled && !source.sensorBluetooth) NoticeCard(stringResource(R.string.mod_pumpbt_sensor_bluetooth_off))
             if (source.memoryLoadFailed) NoticeCard(stringResource(R.string.mod_pumpbt_memory_load_failed))
             // the urgent card already names the deep sleeping apps (build 19)
-            if (PumpBtWindow.foreignAppHint(source) && !PumpBtWindow.frontCard(source)) {
+            if (PumpBtWindow.foreignAppHint(source) && !PumpBtWindow.frontCard(source, front)) {
                 NoticeCard(stringResource(R.string.mod_pumpbt_foreign_app_hint))
             }
             for (w in PumpBtWindow.warnings(source.warnings)) NoticeCard(warningText(w))
@@ -305,7 +326,10 @@ private fun MainWindow(
             DeviceCard(state, source, controls, pumpNow, now, actions)
         }
         SettingsSection(settings, actions)
+        // pairing insurance: the Bluetooth helper (shown only when this APK carries it - the `mod` build)
+        ModBtHelperSection(onOpen = { onPage(PumpBtPage.INSURANCE) })
         SectionLabel(stringResource(R.string.mod_pumpbt_section_diagnostics))
+        val helperCheck = modBtHelperDelayedShown()
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val last = source.link.returns.firstOrNull()
             SettingsItem(
@@ -320,16 +344,17 @@ private fun MainWindow(
                 title = stringResource(R.string.mod_pumpbt_wizard_key_title),
                 subtitle = keyShortText(state),
                 icon = Symbols.KeyFilled,
-                position = CardPosition.BOTTOM,
+                position = if (helperCheck) CardPosition.MIDDLE else CardPosition.BOTTOM,
                 onClick = { onPage(PumpBtPage.KEYS) },
                 trailingContent = { Chevron() },
             )
+            if (helperCheck) ModBtHelperDelayedItem(CardPosition.BOTTOM)
         }
     }
 }
 
 @Composable
-private fun Chevron() {
+internal fun Chevron() {
     Icon(Symbols.ChevronRightFilled, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -706,14 +731,28 @@ private fun UrgentButton(text: String, onClick: () -> Unit, enabled: Boolean = t
  * the paired pump is not called - but it may still connect any minute (the phone's own connectable advertisement, 28.11)
  * and the phone would erase the pairing, so the card says that honestly. Bluetooth settings (off and on clears it), or -
  * after a warning - call the pump anyway. At the top of the window: it is the first thing to do.
+ * Build 48: the same words and button as the notification ([PumpFrontCall.look]) - the Bluetooth helper restarts it when
+ * it is there, and after restarts that did not help the other app has to be stopped first.
  */
 @Composable
-private fun ForeignServerCard(actions: PumpBtScreenActions) {
+private fun ForeignServerCard(look: FrontLook, actions: PumpBtScreenActions) {
     var ask by rememberSaveable { mutableStateOf(false) }
-    UrgentCard(stringResource(R.string.mod_pumpbt_front_title)) {
-        Text(firstSentenceBold(stringResource(R.string.mod_pumpbt_front_text)), style = MaterialTheme.typography.bodyMedium)
+    val context = LocalContext.current
+    UrgentCard(stringResource(if (look.notHelped) R.string.mod_pumpbt_front_failed_title else R.string.mod_pumpbt_front_title)) {
+        Text(
+            firstSentenceBold(stringResource(if (look.notHelped) PumpBtNotifier.frontFailedText(look) else R.string.mod_pumpbt_front_text)),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Spacer(Modifier.height(4.dp))
-        UrgentButton(stringResource(R.string.mod_pumpbt_front_settings), actions.onBluetoothSettings)
+        if (look.canRestart) {
+            UrgentButton(
+                stringResource(if (look.restarting) R.string.mod_pumpbt_front_restarting else R.string.mod_pumpbt_notify_front_restart),
+                { PumpFrontCall.restartPressed(context) },
+                enabled = !look.restarting,
+            )
+        } else {
+            UrgentButton(stringResource(R.string.mod_pumpbt_front_settings), actions.onBluetoothSettings)
+        }
         TextButton(
             onClick = { ask = true },
             modifier = Modifier.align(Alignment.CenterHorizontally),

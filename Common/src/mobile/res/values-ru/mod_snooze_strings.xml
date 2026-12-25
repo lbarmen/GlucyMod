@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod alert pause (tk.glucodata.mod.snooze): Russian strings. -->
+<resources>
+    <string name="mod_snooze_title">Пауза тревог</string>
+    <string name="mod_snooze_none">Нет паузы</string>
+    <string name="mod_snooze_min">%1$d мин</string>
+    <string name="mod_snooze_hours">%1$d ч</string>
+    <string name="mod_snooze_hours_min">%1$d ч %2$d мин</string>
+    <string name="mod_snooze_tomorrow">завтра %1$s</string>
+    <string name="mod_snooze_until">до %1$s</string>
+    <string name="mod_snooze_part_all">все тревоги сахара до %1$s</string>
+    <string name="mod_snooze_part_low">низкие до %1$s</string>
+    <string name="mod_snooze_part_high">высокие до %1$s</string>
+    <string name="mod_snooze_part_custom">свои тревоги до %1$s</string>
+    <string name="mod_snooze_kind_all">Все тревоги сахара</string>
+    <string name="mod_snooze_kind_low">Низкие</string>
+    <string name="mod_snooze_kind_high">Высокие</string>
+    <string name="mod_snooze_kind_custom">Свои тревоги</string>
+    <string name="mod_snooze_pause_low">Пауза низких</string>
+    <string name="mod_snooze_pause_high">Пауза высоких</string>
+    <string name="mod_snooze_pause_all">Пауза всех</string>
+    <string name="mod_snooze_warn_choose">Пауза низких или всех: тревоги о низком сахаре, даже «Очень низкий», не прозвенят до %1$s</string>
+    <string name="mod_snooze_warn_now">Тревоги о низком сахаре, даже «Очень низкий», не прозвенят до %1$s</string>
+    <string name="mod_snooze_now">Сейчас на паузе</string>
+    <string name="mod_snooze_now_none">Сейчас паузы нет</string>
+    <string name="mod_snooze_turn_on">Включить</string>
+    <string name="mod_snooze_turn_all_on">Включить все</string>
+    <string name="mod_snooze_groups">Пауза низких — %1$s. Пауза высоких — %2$s. Пауза всех — обе группы и свои тревоги.</string>
+    <string name="mod_snooze_excluded">Всегда звенят, пауза их не касается: %1$s.</string>
+    <string name="mod_snooze_note_title">Тревоги на паузе</string>
+    <string name="mod_snooze_ended_title">Пауза кончилась</string>
+    <string name="mod_snooze_ended_text">Тревоги снова включены</string>
+    <string name="mod_snooze_channel_name">Пауза тревог</string>
+    <string name="mod_snooze_channel_description">Пока тревоги на паузе и когда пауза кончилась</string>
+    <string name="mod_snooze_how_long">На сколько поставить паузу</string>
+    <string name="mod_snooze_quoted">«%1$s»</string>
+    <string name="mod_snooze_toast">Тревоги на паузе: %1$s</string>
+</resources>

@@ -161,7 +161,11 @@ class HistoryTest {
     fun parsesAnnunciationWithAuxData() {
         // flags 0x01, id 0x0102, type 0xF069 (low reservoir), status pending, timestamp, aux data
         val raw = bytesOf(0x10, 0xF0, 5, 0, 0, 0, 10, 0, 0x01, 0x02, 0x01, 0x69, 0xF0, 0x33, 1, 2, 3, 4, 0xAA, 0xBB)
-        assertEquals(HistoryEvent.Annunciation(0x0102, 0x0069, 0x33), HistoryRecord.parse(raw).event)
+        // the 4 bytes after the status are the timestamp (D: in every annunciation); the 2 extra bytes are left
+        assertEquals(
+            HistoryEvent.Annunciation(0x0102, 0x0069, 0x33, flags = 0x01, timestamp = 0x04030201L, rawType = 0xF069),
+            HistoryRecord.parse(raw).event,
+        )
         assertTrue(StatusChangedFlags.ANNUNCIATION in StatusChangedFlags.parse(bytesOf(0x08, 0x00))!!)
     }
 

@@ -78,6 +78,8 @@ internal fun PumpBtSetupScreen(
     onDone: () -> Unit,
     onJournal: () -> Unit,
     onKeys: () -> Unit,
+    /** The pairing insurance page (Bluetooth helper): offered while setting up too (the owner's decision 05.12). */
+    onInsurance: () -> Unit = {},
 ) {
     val controls = PumpBtWindow.controls(state, source)
     // every step starts at its top ("Got it" used to land the next step where the warnings were scrolled); a turned
@@ -160,6 +162,8 @@ internal fun PumpBtSetupScreen(
                 // the line comes last, under the button, as in the mock-up
                 BtHint(stringResource(R.string.mod_pumpbt_key_needs_internet), Modifier.fillMaxWidth().padding(horizontal = 8.dp))
             }
+            // pairing insurance at the bottom of every step after the warnings (shown only when this APK carries the helper)
+            if (step != PumpBtWizardStep.WARNINGS) Column { ModBtHelperSection(onOpen = onInsurance) }
         }
     }
 }

@@ -3,6 +3,8 @@ package tk.glucodata.mod.watch
 import android.content.Context
 import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.WearableListenerService
+import tk.glucodata.mod.watch.alarm.PhoneAlarm
+import tk.glucodata.mod.watch.alarm.PhoneLead
 
 /**
  * JugglucoNGmod, watch block: our Data Layer messages on the watch (filter `/mod/` in
@@ -22,13 +24,21 @@ import com.google.android.gms.wearable.WearableListenerService
  * `/mod/alerts` (parts 7b, 7d): the phone's alert settings, written into upstream's alert preferences and native
  * thresholds of the watch unless overtaken ([WatchAlertStore]) - their Notify and AlertRepository read them at the
  * next alarm.
+ *
+ * `/mod/alarm` (build 43): the phone's alarm begins or is over, or "no alarm" in answer to our question
+ * ([PhoneAlarm]); the mark "the phone decides about the alarms" in a tick and a forecast goes to [PhoneLead].
  */
 class ModWearListener : WearableListenerService() {
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
         // build 32: this watch app takes the phone's forecast (once a process; the face declares it as well)
         PhoneForecastStore.announce(applicationContext)
+        PhoneAlarm.announce(applicationContext)
         try {
+            if (messageEvent.path == AlarmRelayMessages.PATH_ALARM) {
+                PhoneAlarm.onMessage(applicationContext, messageEvent.data, messageEvent.sourceNodeId)
+                return
+            }
             handle(applicationContext, messageEvent.path, messageEvent.data)
         } catch (t: Throwable) {
             ModWatchLog.w("watch listener failed: ${t.javaClass.simpleName}")
@@ -68,6 +78,7 @@ class ModWearListener : WearableListenerService() {
                         } else {
                             ModWatchLog.i("watch listener: tick out of order")
                         }
+                        PhoneLead.onSign(tick.leads, nowMs, edit)
                         edit.apply()
                     } catch (t: Throwable) {
                         iobChange = null
@@ -89,6 +100,7 @@ class ModWearListener : WearableListenerService() {
                         ModWatchLog.w("watch listener: bad $path message")
                         return false
                     }
+                    PhoneLead.onSign(forecast.leads, nowMs, null)
                     // build 32: in memory only - no file write, no hand-over, no hole check, no claims (the 5-minute
                     // tick does those); the active insulin rides along, the face is woken once by the forecast
                     // (the listener's one thread: the order checked, the active insulin kept, then the forecast

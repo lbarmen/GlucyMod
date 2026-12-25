@@ -188,7 +188,7 @@ object PhoneForecast {
         when (ForecastLine.state(enabled, chart)) {
             ModWatchMessages.FORECAST_OFF -> return ModWatchMessages.Forecast(
                 ModWatchMessages.FORECAST_OFF, now, isMmol, ModWatchMessages.LANE_AUTO, emptyList(),
-                iob,
+                iob, AlarmRelay.leads(),
             )
             null -> return null
         }
@@ -206,7 +206,7 @@ object PhoneForecast {
             viewMode,
         ) ?: return null
         return ModWatchMessages.Forecast(
-            ModWatchMessages.FORECAST_ON, now, isMmol, line.first, line.second, iob,
+            ModWatchMessages.FORECAST_ON, now, isMmol, line.first, line.second, iob, AlarmRelay.leads(),
         )
     }
 }

@@ -1217,6 +1217,7 @@ static bool uploadJournalTreatmentsViaJava(bool useV3) {
 static uintptr_t retrypending=0;
 static int treatmentbackoffmin=0;
 static std::chrono::steady_clock::time_point treatmentnextattempt{};
+#include "../../mod/nsretry.hpp" // MOD-HOOK:ns-retry-gate
 
 static void uploaderthread() {
     int waitmin=0;
@@ -1319,7 +1320,8 @@ static void uploaderthread() {
         /* Treatments are attempted even when the glucose upload has just failed. They are
            separate endpoints failing for separate reasons, and returning here meant one bad
            reading upload also swallowed the wake a journal entry had raised. */
-        if(aside&&(current&treatmentwakes)&&!treatmentsdue) {
+        const bool modnow=aside&&(current&treatmentwakes)&&!treatmentsdue&&modTreatmentsDue(getenv()); // MOD-HOOK:ns-retry-gate
+        if(aside&&(current&treatmentwakes)&&!treatmentsdue&&!modnow) {
             /* Still holding off after a refusal. Keep the reason so it is asked again once
                the hold is up, rather than losing it to this pass. */
             retrypending|=Backup::waketreatments;

@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <!-- Subscribe again after a restart of the watch (upstream declares it too; merged into one) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The phone's alarm on the watch (build 43, AlarmBuzz): its vibration is another than upstream's. -->
+    <attribution android:tag="mod_alarm" android:label="@string/mod_watch_alarm_channel" />
     <application>
         <!-- "Snooze alarm": a launcher entry without a screen for a hardware button of the watch. Theme.NoDisplay
              (the activity finishes inside onCreate), out of recents and history, its own task so it never brings
@@ -133,6 +135,10 @@
             android:turnScreenOn="true"
             android:launchMode="singleTask"
             android:theme="@style/Theme.AppCompat.NoActionBar" />
+        <!-- "Snooze" and "Dismiss" of the phone's alarm in its notification (build 43). Private. -->
+        <receiver
+            android:name="tk.glucodata.mod.watch.alarm.PhoneAlarmReceiver"
+            android:exported="false" />
         <!-- Puts our alarm screen in upstream's slot at process start (no hook in their Application); its own
              provider, so a failure here or in the health starter never stops the other. -->
         <provider

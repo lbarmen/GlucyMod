@@ -498,6 +498,7 @@ static public boolean uploadJournalTreatments(boolean useV3) {
         return false;
         }
     }
+@Keep static public boolean modTreatmentsDue() { return tk.glucodata.mod.nightscout.ModTreatmentRetry.due(); } // MOD-HOOK:ns-retry-due
 
 /**
  * Phone battery charge as a percentage, or -1 when it cannot be read.
@@ -668,6 +669,7 @@ static public int upload(String httpurl,byte[] postdata,String secret,boolean pu
 @Keep
 static public int uploadNative(String httpurl,byte[] postdata,String secret,boolean put) {
     final int code=upload(httpurl,postdata,secret,put);
+    tk.glucodata.mod.nightscout.ModTreatmentRetry.glucoseAnswered(code); // MOD-HOOK:ns-retry-glucose
     lastNativeUploadResponseBody=lastPrimaryResponseBody;
     return code;
     }

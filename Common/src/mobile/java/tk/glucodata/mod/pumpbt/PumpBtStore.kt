@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import tk.glucodata.mod.pumpbt.ble.PumpServerLink
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.Executors
@@ -25,8 +26,8 @@ internal enum class PumpBtNameVariant {
  * JugglucoNGmod, pump over Bluetooth: the small state of the link kept between runs - the 6 digits of the advertised
  * name (the pump knows the phone by them: new digits mean a new pairing), the name variant, "paired once", the pump's
  * address, the accepted warnings of the pairing wizard, the phone's own Bluetooth name while variant B has changed it, the reference time of the window's history
- * lines, the detailed journal switch (off by default), the link probe's switch (builds 24-26, off by default) and what
- * the source's notifications already told ([PumpBtAlertMemory]). No key material, no session, no history: the history memory and its number are
+ * lines, the detailed journal switch (off by default), the link probe's switch (builds 24-26, off by default), what
+ * the source's notifications already told ([PumpBtAlertMemory]) and up to which record the pump signals are decided. No key material, no session, no history: the history memory and its number are
  * [PumpBtHistoryStore]'s.
  *
  * A file, not a preference (critic B1, C1): upstream's settings import clears or rewrites every shared_prefs file, and
@@ -139,6 +140,37 @@ internal class PumpBtStore internal constructor(private val file: File, private 
             writeNow(values.toString(), version)
         }
 
+    /**
+     * Build 46: the paired pump's real connection to our GATT server ([PumpServerLink]); null - none (it left, or our
+     * server closed). On disk (synced) before the setter returns: the process may end seconds after the connection.
+     */
+    var serverLink: PumpServerLink?
+        get() = synchronized(lock) {
+            val o = values.optJSONObject(K_SERVER_LINK) ?: return@synchronized null
+            try {
+                PumpServerLink(o.getString("address"), o.getLong("at"), o.getInt("boot"), o.optBoolean("secured", false))
+            } catch (t: Throwable) {
+                null
+            }
+        }
+        set(v) = synchronized(lock) {
+            if (v == null) {
+                if (!values.has(K_SERVER_LINK)) return@synchronized
+                values.remove(K_SERVER_LINK)
+            } else {
+                val o = JSONObject().apply {
+                    put("address", v.address)
+                    put("at", v.connectedAtMs)
+                    put("boot", v.boot)
+                    put("secured", v.secured)
+                }
+                if (values.optJSONObject(K_SERVER_LINK)?.toString() == o.toString()) return@synchronized
+                values.put(K_SERVER_LINK, o)
+            }
+            version++
+            writeNow(values.toString(), version)
+        }
+
     /** What the source's notifications already told (once per type, per bolus, the clock drift once a day, the lost bond). */
     var alerts: PumpBtAlertMemory
         get() = synchronized(lock) {
@@ -150,6 +182,7 @@ internal class PumpBtStore internal constructor(private val file: File, private 
                     noResultKeys = o.optJSONArray("noResult")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet(),
                     driftAtMs = if (o.has("driftAt")) o.getLong("driftAt") else null,
                     bondLostTold = o.optBoolean("bondLostTold", false),
+                    bondLostToldAtMs = if (o.has("bondLostAt")) o.getLong("bondLostAt") else null,
                 )
             } catch (t: Throwable) {
                 PumpBtAlertMemory()
@@ -164,8 +197,40 @@ internal class PumpBtStore internal constructor(private val file: File, private 
                     put("noResult", JSONArray(v.noResultKeys.sorted()))
                     v.driftAtMs?.let { put("driftAt", it) }
                     put("bondLostTold", v.bondLostTold)
+                    v.bondLostToldAtMs?.let { put("bondLostAt", it) }
                 },
             )
+        }
+
+    /**
+     * Pump signals (09.12): the history records up to this number are decided ([PumpNoticeRules]); null - none yet.
+     */
+    var noticeMark: Long?
+        get() = synchronized(lock) { if (values.has(K_NOTICE_MARK)) values.optLong(K_NOTICE_MARK) else null }
+        set(v) = synchronized(lock) {
+            if (v == null) {
+                if (values.has(K_NOTICE_MARK)) {
+                    values.remove(K_NOTICE_MARK)
+                    write()
+                }
+            } else if (!values.has(K_NOTICE_MARK) || values.optLong(K_NOTICE_MARK) != v) {
+                values.put(K_NOTICE_MARK, v)
+                write()
+            }
+        }
+
+    /** Pump signals: annunciation ids told in the last 12 h (id - phone ms), so that a later record of one is not told again. */
+    var noticeRecent: Map<Int, Long>
+        get() = synchronized(lock) {
+            val o = values.optJSONObject(K_NOTICE_RECENT) ?: return@synchronized emptyMap()
+            try {
+                o.keys().asSequence().associate { it.toInt() to o.getLong(it) }
+            } catch (t: Throwable) {
+                emptyMap()
+            }
+        }
+        set(v) = synchronized(lock) {
+            put(K_NOTICE_RECENT, JSONObject().apply { v.entries.sortedBy { it.key }.forEach { (id, ms) -> put(id.toString(), ms) } })
         }
 
     private fun ints(a: JSONArray?): Set<Int> = if (a == null) emptySet() else (0 until a.length()).map { a.getInt(it) }.toSet()
@@ -286,6 +351,9 @@ internal class PumpBtStore internal constructor(private val file: File, private 
         const val K_WARNINGS = "warnings_accepted"
         const val K_FOREIGN_APP_TOLD = "foreign_app_told"
         const val K_PROBE_EARLY = "probe_early_client"
+        const val K_NOTICE_MARK = "notice_mark"
+        const val K_NOTICE_RECENT = "notice_recent"
+        const val K_SERVER_LINK = "server_link"
 
         /** In the old preferences: their values were moved to the file. */
         const val K_MOVED = "moved_to_file"

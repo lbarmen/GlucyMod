@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import tk.glucodata.R
 import tk.glucodata.mod.carelink.CareLinkNotifier
+import tk.glucodata.mod.carelink.NotifyRepeatRules
 import tk.glucodata.ui.components.CardPosition
 import tk.glucodata.ui.components.ExpandableSettingsCard
 import tk.glucodata.ui.components.SectionLabel
@@ -42,7 +43,7 @@ import tk.glucodata.ui.util.ConnectedButtonGroup
  * rows (window of 02.12). "Pump data": the insulin type of pump boluses, the active insulin row of the active insulin
  * part ([tk.glucodata.mod.iob.ModIobModeRow] - its texts and logic, our place: second), the calculator's carbs,
  * Nightscout. "Warnings": "No pump data" opening to the threshold 20/30/60 min and why not less (the Bluetooth floor,
- * [CareLinkNotifier.BLUETOOTH_MIN_WARN_MIN]), battery optimization, notifications and our channel only when needed, the
+ * [CareLinkNotifier.BLUETOOTH_MIN_WARN_MIN]), "Repeat notification" (07.12: off, 15 min - 4 h), battery optimization, notifications and our channel only when needed, the
  * sound of our channel; and that the pump's own alarms do not come to the phone. The insulin dialog as before.
  */
 @Composable
@@ -89,6 +90,7 @@ internal fun SettingsSection(state: PumpBtSettingsState, actions: PumpBtScreenAc
     }
     SectionLabel(stringResource(R.string.mod_pumpbt_section_warnings))
     var warnOpen by rememberSaveable { mutableStateOf(false) }
+    var repeatOpen by rememberSaveable { mutableStateOf(false) }
     val phone = phoneRows(state, actions)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         ExpandableSettingsCard(
@@ -116,6 +118,27 @@ internal fun SettingsSection(state: PumpBtSettingsState, actions: PumpBtScreenAc
                 BtHint(stringResource(R.string.mod_pumpbt_warn_min, CareLinkNotifier.BLUETOOTH_MIN_WARN_MIN))
             }
         }
+        // 07.12: the important pump notifications again while their cause holds ([NotifyRepeatRules])
+        ExpandableSettingsCard(
+            title = stringResource(R.string.mod_pumpbt_repeat_row),
+            summary = if (state.repeatMin == NotifyRepeatRules.OFF) stringResource(R.string.mod_pumpbt_repeat_off)
+            else stringResource(R.string.mod_pumpbt_repeat_every, repeatLabel(state.repeatMin)),
+            icon = Symbols.NotificationsFilled,
+            expanded = repeatOpen,
+            onExpandedChange = { repeatOpen = it },
+            position = CardPosition.MIDDLE,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConnectedButtonGroup(
+                    options = state.repeatChoices,
+                    selectedOption = state.repeatMin,
+                    onOptionSelected = actions.onRepeat,
+                    label = { Text(repeatLabel(it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                BtHint(stringResource(R.string.mod_pumpbt_repeat_hint))
+            }
+        }
         phone.forEachIndexed { i, r ->
             SettingsItem(
                 title = r.title, subtitle = r.hint, icon = r.icon, iconTint = MaterialTheme.colorScheme.primary,
@@ -124,6 +147,14 @@ internal fun SettingsSection(state: PumpBtSettingsState, actions: PumpBtScreenAc
         }
     }
     BtHint(stringResource(R.string.mod_pumpbt_no_pump_alerts), Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp))
+}
+
+/** A repeat interval as a button and in the summary: "off", "15 min", "1 h". */
+@Composable
+private fun repeatLabel(min: Int): String = when {
+    min == NotifyRepeatRules.OFF -> stringResource(R.string.mod_pumpbt_repeat_off_short)
+    min < 60 -> stringResource(R.string.mod_carelink_minutes, min)
+    else -> stringResource(R.string.mod_pumpbt_hours, min / 60)
 }
 
 private class PhoneRow(val title: String, val hint: String, val icon: ImageVector, val onClick: () -> Unit)

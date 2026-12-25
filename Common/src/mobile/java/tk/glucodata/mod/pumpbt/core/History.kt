@@ -4,7 +4,7 @@
 // Modified for JugglucoNGmod: package name; bolus programmed parts (0x005A, 0x0066), all fields of the bolus delivered
 // parts (0x0069, 0x0096), Therapy Context (0xF004); a body that does not match its format is returned as Unparsed
 // instead of throwing; IEEE-11073 special values as null; raw records (RawHistoryRecord) and the pump-local reference
-// (HistoryReferenceLocal) replace the time-zone based timeline.
+// (HistoryReferenceLocal) replace the time-zone based timeline; the annunciation's flags, timestamp and aux data.
 // IDD History Data records (IDS + Medtronic events), read via the IDD RACP.
 // Record layout and event formats from OpenMinimed (PythonPumpConnector history/data.py,
 // Documentation/idd-service.md). Records arrive SAKE-encrypted and are decrypted first.
@@ -73,10 +73,24 @@ sealed class HistoryEvent {
     data class SensorGlucose(val mgdl: Int?) : HistoryEvent()
 
     /**
-     * Pump alert/alarm (Annunciation Consolidated). Status: 0x33 pending, 0x3C snoozed,
-     * 0x55 confirmed. Type without the 0xF000 marker.
+     * Pump alert/alarm (Annunciation Consolidated). Status: 0x0F undetermined, 0x33 pending, 0x3C snoozed,
+     * 0x55 confirmed. [type] without the 0xF000 marker; [rawType] - the type as sent (null - not known, e.g. made by
+     * older code). [flags]: bits 0-5 - AuxInfo1-6 present, bit 6 - alert silenced. [timestamp] - seconds since
+     * 2000-01-01 00:00:00 by the pump's clock (local, no time zone; AuxInfo1+2), null - not in the record.
+     * [aux3]..[aux6] - AuxInfo3-6 (u16), their meaning depends on the type (see PumpNoticeRules).
      */
-    data class Annunciation(val id: Int, val type: Int, val status: Int) : HistoryEvent()
+    data class Annunciation(
+        val id: Int,
+        val type: Int,
+        val status: Int,
+        val flags: Int = 0,
+        val timestamp: Long? = null,
+        val aux3: Int? = null,
+        val aux4: Int? = null,
+        val aux5: Int? = null,
+        val aux6: Int? = null,
+        val rawType: Int? = null,
+    ) : HistoryEvent()
 
     /** A type without a decoder here (see PumpEvents.KNOWN_TYPES for the ones skipped on purpose). */
     data class Other(val type: Int) : HistoryEvent()
@@ -228,14 +242,36 @@ data class HistoryRecord(
                 HistoryEvent.SensorGlucose(if (sg < 0x0300 && sg in 40..400) sg else null)
             }
             0xF010 -> { // Annunciation Consolidated: flags, id, type (0xF…), status, timestamp, aux…
-                r.u8()
+                val flags = r.u8()
                 val id = r.u16()
                 val annType = r.u16()
                 val status = r.u8()
-                // The auxiliary data that follows depends on the type; it is not needed here.
-                HistoryEvent.Annunciation(id, annType and 0x0FFF, status)
+                annunciation(flags, id, annType, status, r)
             }
             else -> HistoryEvent.Other(type)
+        }
+
+        /**
+         * The rest of an annunciation record (OpenMinimed idd-service.md, D 37ac341f9): Timestamp = AuxInfo1+2 as one
+         * u32, then AuxInfo3-6 (u16 each) by flag bits 2-5. The document finds the timestamp in every annunciation,
+         * so it is read when bits 0 and 1 say so, and otherwise when the bytes are there for it and the announced
+         * AuxInfo3-6; failing that, a lone AuxInfo1 or 2 is a u16 as in IDS. Never throws: what is missing is null,
+         * extra bytes are left.
+         */
+        private fun annunciation(flags: Int, id: Int, annType: Int, status: Int, r: ByteReader): HistoryEvent.Annunciation {
+            fun bit(n: Int) = flags and (1 shl n) != 0
+            val auxBytes = 2 * (2..5).count(::bit)
+            val stamped = if (bit(0) && bit(1)) r.remaining >= 4 else r.remaining >= 4 + auxBytes
+            val timestamp = if (stamped) r.u32() else null
+            if (!stamped && (bit(0) xor bit(1)) && r.remaining >= 2) r.u16()
+            fun aux(n: Int): Int? = if (bit(n) && r.remaining >= 2) r.u16() else null
+            val aux3 = aux(2)
+            val aux4 = aux(3)
+            val aux5 = aux(4)
+            val aux6 = aux(5)
+            return HistoryEvent.Annunciation(
+                id, annType and 0x0FFF, status, flags, timestamp, aux3, aux4, aux5, aux6, rawType = annType,
+            )
         }
     }
 }

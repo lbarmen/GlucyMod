@@ -23,6 +23,8 @@ Common/src/test/java/mod/
 # too), so its strings with the mod_ prefix sit next to theirs in Common/src/main/res
 Common/src/main/res/values/mod_*
 Common/src/main/res/values-ru/mod_*
+# native code of ours, included by the author's files at a MOD-HOOK (the Nightscout uploader)
+Common/src/main/cpp/mod/
 # watch block: watch-only code (every watch build compiles it, components only in Common/src/wearMod/), its tests,
 # strings and drawables with the mod_ prefix next to theirs
 Common/src/wear/java/tk/glucodata/mod/

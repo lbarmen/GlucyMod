@@ -72,7 +72,7 @@ object WatchTicker {
             // the pump's active insulin for the watch face (only the pump's number; none - the watch drops its copy)
             val iob = PumpIobPhone.forTick(context, nowMs)
             val data = ModWatchMessages.encodeTick(
-                ModWatchMessages.Tick(battery?.percent, battery?.charging == true, nowMs, reason, iob)
+                ModWatchMessages.Tick(battery?.percent, battery?.charging == true, nowMs, reason, iob, AlarmRelay.leads())
             )
             val client = Wearable.getMessageClient(context)
             val reached = ArrayList<String>(nodes.size)

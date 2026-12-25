@@ -189,7 +189,7 @@
     <string name="mod_pumpbt_delivery_stopped">delivery stopped</string>
     <!-- %1$d - the lowest threshold over Bluetooth (CareLinkNotifier.BLUETOOTH_MIN_WARN_MIN) -->
     <string name="mod_pumpbt_warn_min">Less than %1$d min is not offered: the pump brings its data about every 8 minutes, so a shorter wait would warn for nothing.</string>
-    <string name="mod_pumpbt_no_pump_alerts">The pump\'s own alarms do not come to the phone: the pump beeps by itself.</string>
+    <string name="mod_pumpbt_no_pump_alerts">Pump signals come to the phone as silent notifications, up to 10 minutes late. The pump itself beeps.</string>
     <string name="mod_pumpbt_section_diagnostics">Diagnostics</string>
 
     <!-- %1$s - "2 h 5 min ago": the active insulin's own time; the plate does not show it either -->
@@ -201,6 +201,11 @@
     <!-- build 17, texts of build 19: another app's Bluetooth server sits in front of ours; the pump may still connect and the phone erase the pairing -->
     <string name="mod_pumpbt_front_title">Turn Bluetooth off and on now</string>
     <string name="mod_pumpbt_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before JugglucoNGmod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. Then the pump has to be paired again. The sensor and the watch drop off for a moment. After that the warning usually goes away by itself (the app checks every minute); if it comes back, do it again. To keep it from happening, add the other app to the deep sleeping apps in the phone\'s battery settings.</string>
+    <!-- build 48: after the helper's restarts; the text is the notification's (mod_pumpbt_notify_front_failed_text) -->
+    <!-- build 48: instead of the two above while the Bluetooth helper is about to restart it -->
+    <string name="mod_pumpbt_front_by_itself">Another app got hold of Bluetooth before JugglucoNGmod. The Bluetooth helper restarts Bluetooth by itself within two minutes, there is nothing to do. The sensor and the watch drop off for a moment.</string>
+    <string name="mod_pumpbt_front_failed_title">Restarting Bluetooth did not help</string>
+    <string name="mod_pumpbt_front_restarting">Restarting…</string>
     <string name="mod_pumpbt_front_settings">Bluetooth settings</string>
     <string name="mod_pumpbt_front_anyway">Call the pump anyway</string>
     <string name="mod_pumpbt_front_anyway_ask">While the other app is in the way, the pump may get stuck on it when it connects, after 30 seconds the phone erases the pairing, and the pump has to be paired again. Calling the pump makes it connect more often, so the risk is higher. Turning Bluetooth off and on is safer. Call the pump anyway?</string>
@@ -270,4 +275,42 @@
     <string name="mod_pumpbt_key_short_loaded">Loaded</string>
     <string name="mod_pumpbt_key_short_none">Not loaded</string>
     <string name="mod_pumpbt_status">Status</string>
+    <string name="mod_pumpbt_repeat_row">Repeat notification</string>
+    <!-- %1$s - an interval: "15 min", "1 h" -->
+    <string name="mod_pumpbt_repeat_every">Again after %1$s</string>
+    <string name="mod_pumpbt_repeat_off">Do not repeat</string>
+    <string name="mod_pumpbt_repeat_off_short">Off</string>
+    <!-- %1$d - hours -->
+    <string name="mod_pumpbt_hours">%1$d h</string>
+    <string name="mod_pumpbt_repeat_hint">While the cause lasts, the notification comes again with its sound, even if you swiped it: \"No pump data for over … min\", \"Pump records are not saved\", \"The phone forgot the pump\" and \"Bluetooth is off\". \"Off\" - once. At night the phone\'s Do not disturb keeps it quiet.</string>
+
+    <!-- Pump signals (09.12): quiet notifications of what the pump announced. "%2$s" of the texts (and %1$s of
+         mod_pumpbt_notice_at) - the signal's time: mod_pumpbt_notice_time_today or mod_pumpbt_notice_time_day -->
+    <string name="mod_pumpbt_notice_channel_name">Pump signals</string>
+    <string name="mod_pumpbt_notice_channel_description">What the pump reported: low reservoir, infusion set change and more. No sound or vibration - the pump itself beeps. They may come up to 10 minutes late.</string>
+    <!-- %1$s - 04:22 -->
+    <string name="mod_pumpbt_notice_time_today">at %1$s</string>
+    <!-- %1$s - 08.12, %2$s - 04:22 -->
+    <string name="mod_pumpbt_notice_time_day">%1$s at %2$s</string>
+    <string name="mod_pumpbt_notice_at">Signal %1$s</string>
+    <string name="mod_pumpbt_notice_low_title">Pump: low reservoir</string>
+    <!-- %1$s - units left at the signal, e.g. 18 or 18.5 -->
+    <string name="mod_pumpbt_notice_low_text">%1$s U left then · %2$s</string>
+    <string name="mod_pumpbt_notice_set_title">Pump: time to change the infusion set</string>
+    <!-- %1$d - days since the set change -->
+    <plurals name="mod_pumpbt_notice_set_text">
+        <item quantity="one">Set in for %1$d day · %2$s</item>
+        <item quantity="other">Set in for %1$d days · %2$s</item>
+    </plurals>
+    <string name="mod_pumpbt_notice_personal_title">Pump: personal reminder</string>
+    <string name="mod_pumpbt_notice_check_bg_title">Pump: check glucose after the bolus</string>
+    <string name="mod_pumpbt_notice_no_delivery_title">Pump: no delivery, possible blockage</string>
+    <string name="mod_pumpbt_notice_pump_error_title">Pump: error, delivery stopped</string>
+    <string name="mod_pumpbt_notice_battery_title">Pump: battery failure, replace it</string>
+    <string name="mod_pumpbt_notice_bolus_stopped_title">Pump: bolus stopped, check the dose</string>
+    <string name="mod_pumpbt_notice_max_fill_title">Pump: max fill reached</string>
+    <string name="mod_pumpbt_notice_iob_cleared_title">Pump: active insulin cleared</string>
+    <string name="mod_pumpbt_notice_other_title">Pump: signal</string>
+    <!-- %2$s - the pump's code of the signal, e.g. 0x06C -->
+    <string name="mod_pumpbt_notice_other_text">Details on the pump · %1$s (code %2$s)</string>
 </resources>

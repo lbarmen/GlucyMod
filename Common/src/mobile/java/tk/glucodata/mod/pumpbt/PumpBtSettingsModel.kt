@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import tk.glucodata.mod.carelink.CareLinkInsulin
 import tk.glucodata.mod.carelink.CareLinkNotifier
 import tk.glucodata.mod.carelink.CareLinkSettings
+import tk.glucodata.mod.carelink.NotifyRepeatRules
 
 /** One insulin type the pump window offers: upstream's id and name. */
 data class PumpBtInsulinChoice(val id: Long, val name: String)
@@ -38,11 +39,16 @@ data class PumpBtSettingsState(
     val notificationsAllowed: Boolean = true,
     /** The app may notify, but our channel (`mod_carelink`) is turned off in the system. */
     val channelOff: Boolean = false,
+    /** "Repeat notification" (07.12): minutes, [NotifyRepeatRules.OFF] - once. */
+    val repeatMin: Int = NotifyRepeatRules.DEFAULT_MIN,
 ) {
     val insulinName: String? get() = insulinChoices.firstOrNull { it.id == insulinId }?.name
 
     /** The threshold choices the window offers. */
     val warnChoices: List<Int> get() = CareLinkSettings.WARN_CHOICES
+
+    /** The repeat choices the window offers. */
+    val repeatChoices: List<Int> get() = NotifyRepeatRules.CHOICES_MIN
 }
 
 /**
@@ -101,7 +107,23 @@ class PumpBtSettingsModel(application: Application) : AndroidViewModel(applicati
             batteryExempt = batteryExempt(),
             notificationsAllowed = notificationsAllowed(),
             channelOff = channelOff(),
+            repeatMin = settings.repeatMin,
         ).also { _state.value = it }
+    }
+
+    /**
+     * One of [NotifyRepeatRules.CHOICES_MIN]; anything else is ignored. Counts at once: the repeats due under the new
+     * interval come now ("no data", "not saved", "the phone forgot the pump", the helper's "Bluetooth is off").
+     */
+    fun setRepeat(min: Int) {
+        if (min !in NotifyRepeatRules.CHOICES_MIN) return
+        CareLinkSettings(app).repeatMin = min
+        viewModelScope.launch(Dispatchers.IO) {
+            guard("repeat check not run") { CareLinkNotifier.watchdogRound(app) }
+            guard("bond not checked") { if (PumpBtSource.bondLostToTell()) PumpBtSource.recheckBond(app) }
+            guard("helper notice not checked") { ModBtHelper.bluetoothOffRound(app) }
+        }
+        refresh()
     }
 
     /** One of [CareLinkSettings.WARN_CHOICES]; anything else is ignored. The new threshold counts at once. */

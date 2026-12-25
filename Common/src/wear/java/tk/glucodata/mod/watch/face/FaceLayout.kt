@@ -58,7 +58,7 @@ object FaceLayout {
     /**
      * The pump's active insulin beside the number (20.11, "1a with fixes", critics' shares of the diameter): three rows
      * on fixed places - change / age / active insulin - their text [SIDE_TEXT_IOB] (24.3 px on 450, so the number is
-     * not shrunk even at "11,7 · 12 мин · 12,5 ЕД"), their centres [SIDE_STEP] apart around [SIDE_CENTER] from the top,
+     * not shrunk even at "11,7 · 12 мин · АИ 12,5"; "12,5 ЕД" before 05.12), their centres [SIDE_STEP] apart around [SIDE_CENTER] from the top,
      * the active insulin row [IOB_EXTRA] lower still (~2 px). Without the active insulin the two rows stay as before.
      */
     const val SIDE_TEXT_IOB = 0.054f

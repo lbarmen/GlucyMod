@@ -46,6 +46,16 @@ object WatchPhoneLink {
     fun sendSyncRequest(context: Context, data: ByteArray): Boolean =
         send(context.applicationContext ?: context, WearMessagePath.SYNC2_REQ.wire, data)
 
+    /** Sends [data] to the phone on the worker; returns at once (build 43: the alarm messages). */
+    fun sendAsync(context: Context, path: String, data: ByteArray) {
+        val app = context.applicationContext ?: context
+        try {
+            worker.execute { send(app, path, data) }
+        } catch (t: Throwable) {
+            ModWatchLog.w("send $path not queued: ${t.javaClass.simpleName}")
+        }
+    }
+
     /** Returns true when at least one phone node took the message. */
     private fun send(context: Context, path: String, data: ByteArray): Boolean {
         try {

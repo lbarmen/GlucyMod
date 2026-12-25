@@ -52,7 +52,7 @@ data class FaceStyle(
     val valueBold: Boolean = true,
     /** The pump's active insulin under 15 minutes (20.11: light blue). */
     val iobFresh: Int = IOB_FRESH,
-    /** ... 15-30 minutes old and "— ЕД" (20.11: a dim blue, not grey - grey sank into the pale age). */
+    /** ... 15-30 minutes old and "АИ —" (20.11: a dim blue, not grey - grey sank into the pale age). */
     val iobStale: Int = IOB_STALE,
     /** The age while not red in the three rows with the active insulin (20.11: paler than the change above it). */
     val agePale: Int = AGE_PALE,

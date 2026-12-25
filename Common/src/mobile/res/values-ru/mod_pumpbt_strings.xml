@@ -166,7 +166,7 @@
     <string name="mod_pumpbt_temp_basal_type">идёт, тип %1$s</string>
     <string name="mod_pumpbt_delivery_stopped">подача остановлена</string>
     <string name="mod_pumpbt_warn_min">Меньше %1$d мин выбрать нельзя: помпа отдаёт данные примерно раз в 8 минут, и предупреждение приходило бы зря.</string>
-    <string name="mod_pumpbt_no_pump_alerts">Тревоги самой помпы на телефон не приходят: помпа пищит сама.</string>
+    <string name="mod_pumpbt_no_pump_alerts">Сигналы помпы приходят тихими уведомлениями, до 10 минут позже. Громко сигналит сама помпа.</string>
     <string name="mod_pumpbt_section_diagnostics">Диагностика</string>
 
     <string name="mod_pumpbt_iob_old">старше 30 мин (%1$s) — смотрите на помпе</string>
@@ -176,6 +176,9 @@
 
     <string name="mod_pumpbt_front_title">Выключите и включите Bluetooth сейчас</string>
     <string name="mod_pumpbt_front_text">Иначе телефон может стереть сопряжение с помпой. Другое приложение заняло Bluetooth раньше JugglucoNGmod. Помпа может подключиться в любую минуту, даже если приложение её не зовёт; тогда она может зависнуть на этом приложении, и через 30 секунд телефон сотрёт сопряжение. Тогда помпу придётся сопрягать заново. Датчик и часы ненадолго отключатся. После этого предупреждение обычно пропадает само (приложение проверяет раз в минуту); появилось снова — повторите. Чтобы не повторялось, добавьте другое приложение в «Приложения в глубоком сне» в настройках батареи.</string>
+    <string name="mod_pumpbt_front_by_itself">Другое приложение заняло Bluetooth раньше JugglucoNGmod. Помощник Bluetooth сам перезапустит Bluetooth в ближайшие две минуты, делать ничего не нужно. Датчик и часы ненадолго отключатся.</string>
+    <string name="mod_pumpbt_front_failed_title">Перезапуск Bluetooth не помог</string>
+    <string name="mod_pumpbt_front_restarting">Перезапускаю…</string>
     <string name="mod_pumpbt_front_settings">Настройки Bluetooth</string>
     <string name="mod_pumpbt_front_anyway">Всё равно звать помпу</string>
     <string name="mod_pumpbt_front_anyway_ask">Пока другое приложение мешает, помпа при подключении может зависнуть на нём, через 30 секунд телефон сотрёт сопряжение, и помпу придётся сопрягать заново. Если звать помпу, она будет подключаться чаще, и риск выше. Надёжнее выключить и включить Bluetooth. Всё равно звать помпу?</string>
@@ -238,4 +241,35 @@
     <string name="mod_pumpbt_key_short_loaded">Загружена</string>
     <string name="mod_pumpbt_key_short_none">Не загружена</string>
     <string name="mod_pumpbt_status">Статус</string>
+    <string name="mod_pumpbt_repeat_row">Повторять уведомление</string>
+    <string name="mod_pumpbt_repeat_every">Снова через %1$s</string>
+    <string name="mod_pumpbt_repeat_off">Не повторять</string>
+    <string name="mod_pumpbt_repeat_off_short">Выкл</string>
+    <string name="mod_pumpbt_hours">%1$d ч</string>
+    <string name="mod_pumpbt_repeat_hint">Пока причина не ушла, уведомление приходит снова со звуком, даже если его смахнули: «Данных помпы нет больше … мин», «Записи помпы не сохраняются», «Телефон забыл помпу» и «Bluetooth выключен». «Выкл» — один раз. Ночью тишину даёт «Не беспокоить» телефона.</string>
+
+    <string name="mod_pumpbt_notice_channel_name">Сигналы помпы</string>
+    <string name="mod_pumpbt_notice_channel_description">Что сообщила помпа: мало инсулина, смена набора и другое. Без звука и вибрации — громко сигналит сама помпа. Приходят с задержкой до 10 минут.</string>
+    <string name="mod_pumpbt_notice_time_today">в %1$s</string>
+    <string name="mod_pumpbt_notice_time_day">%1$s в %2$s</string>
+    <string name="mod_pumpbt_notice_at">Сигнал %1$s</string>
+    <string name="mod_pumpbt_notice_low_title">Помпа: мало инсулина</string>
+    <string name="mod_pumpbt_notice_low_text">Было %1$s ЕД · %2$s</string>
+    <string name="mod_pumpbt_notice_set_title">Помпа: пора сменить набор</string>
+    <plurals name="mod_pumpbt_notice_set_text">
+        <item quantity="one">Набор стоит %1$d дн. · %2$s</item>
+        <item quantity="few">Набор стоит %1$d дн. · %2$s</item>
+        <item quantity="many">Набор стоит %1$d дн. · %2$s</item>
+        <item quantity="other">Набор стоит %1$d дн. · %2$s</item>
+    </plurals>
+    <string name="mod_pumpbt_notice_personal_title">Помпа: личное напоминание</string>
+    <string name="mod_pumpbt_notice_check_bg_title">Помпа: проверьте сахар после болюса</string>
+    <string name="mod_pumpbt_notice_no_delivery_title">Помпа: нет подачи, возможна закупорка</string>
+    <string name="mod_pumpbt_notice_pump_error_title">Помпа: ошибка, подача остановлена</string>
+    <string name="mod_pumpbt_notice_battery_title">Помпа: сбой батарейки, замените её</string>
+    <string name="mod_pumpbt_notice_bolus_stopped_title">Помпа: болюс прерван, сверьте дозу</string>
+    <string name="mod_pumpbt_notice_max_fill_title">Помпа: предел заполнения трубки</string>
+    <string name="mod_pumpbt_notice_iob_cleared_title">Помпа: активный инсулин обнулён</string>
+    <string name="mod_pumpbt_notice_other_title">Помпа: сигнал</string>
+    <string name="mod_pumpbt_notice_other_text">Подробности на помпе · %1$s (код %2$s)</string>
 </resources>

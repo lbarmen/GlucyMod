@@ -78,6 +78,34 @@ internal object AlarmScreens : Application.ActivityLifecycleCallbacks {
         }
     }
 
+    /** The phone's alarm [id] (build 43) is on the screen now - on our alarm screen or on theirs. */
+    fun phoneAlarmShown(id: Long): Boolean =
+        (oursStarted && shows(ours?.get(), id)) || (upstreamStarted() && shows(upstreamActivity(), id))
+
+    private fun shows(activity: Activity?, id: Long): Boolean =
+        activity != null && !activity.isFinishing && !activity.isDestroyed &&
+            activity.intent?.getLongExtra(PhoneAlarm.EXTRA_ID, 0L) == id
+
+    /** The phone's alarm [id] is over: the screen that shows it goes. Main thread. */
+    fun closePhoneAlarm(id: Long) {
+        try {
+            listOf(ours?.get(), upstreamActivity()).filter { shows(it, id) }.forEach { it?.finish() }
+        } catch (t: Throwable) {
+            ModWatchLog.w("alarm screen not closed: ${t.javaClass.simpleName}")
+        }
+    }
+
+    /** The phone's alarm [id] no longer vibrates: its screen stays, but may go dark. Main thread. */
+    fun letPhoneAlarmSleep(id: Long) {
+        try {
+            listOf(ours?.get(), upstreamActivity()).filter { shows(it, id) }.forEach {
+                it?.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        } catch (t: Throwable) {
+            ModWatchLog.w("alarm screen kept on: ${t.javaClass.simpleName}")
+        }
+    }
+
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
         when (activity) {
             is AlarmActivity -> {
@@ -95,7 +123,10 @@ internal object AlarmScreens : Application.ActivityLifecycleCallbacks {
     override fun onActivityStarted(activity: Activity) {
         when (activity) {
             is AlarmActivity -> upstreamStarted = true
-            is ModAlarmActivity -> oursStarted = true
+            is ModAlarmActivity -> {
+                ours = WeakReference(activity)
+                oursStarted = true
+            }
         }
     }
 
@@ -106,8 +137,9 @@ internal object AlarmScreens : Application.ActivityLifecycleCallbacks {
                 if (oursStarted) keepVisible()
             }
             is ModAlarmActivity -> {
-                oursStarted = false
-                if (upstreamStarted()) keepVisible()
+                // (an older one of ours stops after the newer one is up: build 43, the phone's next alarm)
+                if (ours?.get() === activity) oursStarted = false
+                if (oursStarted || upstreamStarted()) keepVisible()
             }
         }
     }

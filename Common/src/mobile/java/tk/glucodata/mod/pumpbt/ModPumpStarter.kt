@@ -71,6 +71,7 @@ class ModPumpStarter : ContentProvider() {
             step("trial") { s.trial(app) }
             step("source") { s.init(app) }
             step("watchdog") { s.watchdog(app) }
+            step("helper") { s.helper(app) }
         }
 
         /** The source is started with the process: it is on, or the link state holds a pump's address. */
@@ -113,12 +114,16 @@ internal interface StarterSteps {
     fun trial(app: Context)
     fun init(app: Context)
     fun watchdog(app: Context)
+
+    /** Pairing insurance: the Bluetooth helper's update notice ([ModBtHelper.checkUpdate], in the background). */
+    fun helper(app: Context) {}
 }
 
 internal object RealStarterSteps : StarterSteps {
     override fun notifier() {
         PumpBtSource.alert = PumpBtNotifier::show
         PumpBtSource.cancelAlert = PumpBtNotifier::cancel
+        PumpBtSource.notice = PumpNoticeNotifier::show
     }
 
     override fun trial(app: Context) = ModPumpStarter.installTrial(app)
@@ -128,7 +133,9 @@ internal object RealStarterSteps : StarterSteps {
      * start reads no history memory and registers no bond receiver (critic B2c, N6); the trial window calls
      * [PumpBtSource.init] itself when it opens, and turning the source on works without it. The address is only read:
      * no link state file is made for someone who never used the pump (critic of the joints 2, N-5). Also when variant B
-     * left the phone's Bluetooth name changed (read only too): init gives it back (critic G1, C3).
+     * left the phone's Bluetooth name changed (read only too): init gives it back (critic G1, C3). Build 46: first the
+     * journal's line of this process and why the earlier ones ended ([ModProcessExits.report], read in the background) -
+     * only here, so that nobody else gets a pump journal.
      */
     override fun init(app: Context) {
         if (ModPumpStarter.needsInit(
@@ -137,6 +144,11 @@ internal object RealStarterSteps : StarterSteps {
                 { PumpBtStore.adapterNameChanged(app) },
             )
         ) {
+            try {
+                PumpBtJournal.init(app)
+                ModProcessExits.report(app)
+            } catch (_: Throwable) {
+            }
             PumpBtSource.init(app)
             // the phone's own active insulin: shown at once after a process start, before the pump's next reading
             tk.glucodata.mod.iob.ModIob.start(app)
@@ -149,4 +161,6 @@ internal object RealStarterSteps : StarterSteps {
         PumpBtWatchdog.follow(app)
         PumpBtWatchdog.sync(app)
     }
+
+    override fun helper(app: Context) = ModBtHelper.checkUpdate(app)
 }

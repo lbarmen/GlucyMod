@@ -6,4 +6,6 @@
     <string name="mod_aod_iob">IOB</string>
     <!-- before the insulin left in the pump's reservoir, whole units, on the same line: "IOB 2.4 · Res 85" -->
     <string name="mod_aod_reservoir">Res</string>
+    <!-- before the red "!" on the same line when the pump gives no data to stand there: "+0.2 · 17:01 · Pump !" -->
+    <string name="mod_aod_pump">Pump</string>
 </resources>

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod, calibration reminder: Russian strings (English in values). -->
+<resources>
+    <string name="mod_calrem_channel_name">Напоминание о калибровке</string>
+    <string name="mod_calrem_channel_description">Когда откалибровать датчик GS1 пальцем: днём, при ровном сахаре, обычно не чаще раза в сутки.</string>
+    <string name="mod_calrem_title">Калибровка датчика</string>
+    <string name="mod_calrem_title_result">Итог калибровки</string>
+    <plurals name="mod_calrem_check">
+        <item quantity="one">Последней калибровке %1$d день. Сахар ровный, %2$s — хороший момент проверить пальцем.</item>
+        <item quantity="few">Последней калибровке %1$d дня. Сахар ровный, %2$s — хороший момент проверить пальцем.</item>
+        <item quantity="many">Последней калибровке %1$d дней. Сахар ровный, %2$s — хороший момент проверить пальцем.</item>
+        <item quantity="other">Последней калибровке %1$d дня. Сахар ровный, %2$s — хороший момент проверить пальцем.</item>
+    </plurals>
+    <string name="mod_calrem_check_none">На этом датчике ещё нет калибровки. Сахар ровный, %1$s — хороший момент откалибровать.</string>
+    <string name="mod_calrem_level_low">На этом датчике нет свежей калибровки на низком сахаре. Сейчас %1$s и ровный — можно откалибровать.</string>
+    <string name="mod_calrem_level_mid">На этом датчике нет свежей калибровки на среднем сахаре. Сейчас %1$s и ровный — можно откалибровать.</string>
+    <string name="mod_calrem_level_high">На этом датчике нет свежей калибровки на высоком сахаре. Сейчас %1$s и ровный — можно откалибровать.</string>
+    <string name="mod_calrem_second">Сахар ровный, %1$s — вторая точка здесь уточнит поправку после прошлой разницы.</string>
+    <string name="mod_calrem_fine">Калибровки в порядке: датчик %1$s, палец %2$s.</string>
+    <string name="mod_calrem_off_high">Разница %1$s (датчик %2$s, палец %3$s). Вторая точка на высоком сахаре уточнит поправку — напомню в ближайшие 12 ч, если сахар там будет ровный.</string>
+    <string name="mod_calrem_off_low">Разница %1$s (датчик %2$s, палец %3$s). Вторая точка на низком сахаре уточнит поправку — напомню в ближайшие 12 ч, если сахар там будет ровный.</string>
+    <string name="mod_calrem_off_plain">Разница %1$s (датчик %2$s, палец %3$s) — больше допустимой разницы.</string>
+    <string name="mod_calrem_later">Позже, 2 ч</string>
+    <string name="mod_calrem_not_today">Не сегодня</string>
+    <string name="mod_calrem_settings">Настройки</string>
+    <string name="mod_calrem_sample_prefix">Пример. </string>
+    <string name="mod_calrem_sample_sent">Пример отправлен</string>
+    <string name="mod_calrem_sample_blocked">Уведомления приложения или канала «Напоминание о калибровке» выключены</string>
+
+    <string name="mod_calrem_settings_title">Напоминание о калибровке</string>
+    <string name="mod_calrem_entry_subtitle">Когда откалибровать GS1 пальцем</string>
+    <string name="mod_calrem_intro">Только для Sibionics GS1 с калибровкой. Два вида напоминаний: «проверка» — если калибровки давно не было (каждая калибровка обнуляет счёт), и «точка на уровне» — если на низком или высоком сахаре нет свежей калибровки (на среднем — только если нет свежей хотя бы на одном из них). Только днём, при ровном сахаре — по тому же правилу, что плашка «Условия оптимальные» в окне калибровки — и обычно не чаще раза в сутки.</string>
+    <string name="mod_calrem_opt_enabled">Напоминать о калибровке</string>
+    <string name="mod_calrem_opt_check">Проверка через, сут</string>
+    <string name="mod_calrem_opt_check_hint">Сколько суток после последней калибровки ждать до проверки одной точкой пальцем. Так же часто повторяется и пропущенная «точка на уровне» (при «выкл» — раз в 3 сут)</string>
+    <string name="mod_calrem_off">выкл</string>
+    <string name="mod_calrem_opt_level">Точка на уровне</string>
+    <string name="mod_calrem_opt_level_hint">Попросить калибровку на низком (ниже %1$s) или высоком (от %2$s) сахаре, если на этом уровне нет свежей; на среднем — только если нет свежей хотя бы на одном из них</string>
+    <string name="mod_calrem_opt_window">Когда можно</string>
+    <string name="mod_calrem_opt_window_hint">Вне этих часов напоминаний нет. Одинаковые часы — весь день.</string>
+    <string name="mod_calrem_from">С</string>
+    <string name="mod_calrem_to">До</string>
+    <string name="mod_calrem_sample">Показать пример</string>
+    <string name="mod_calrem_sample_hint">Уведомление сразу — посмотреть, как оно выглядит на телефоне и часах</string>
+    <string name="mod_calrem_more">Дополнительно</string>
+    <string name="mod_calrem_less">Свернуть</string>
+    <string name="mod_calrem_more_hint">Частота, уровни, новый датчик, ровный сахар, итог</string>
+    <string name="mod_calrem_section_more">Дополнительно</string>
+    <string name="mod_calrem_opt_gap">Не чаще чем раз в</string>
+    <string name="mod_calrem_hours">%1$d ч</string>
+    <string name="mod_calrem_minutes">%1$d мин</string>
+    <string name="mod_calrem_days">%1$d сут</string>
+    <string name="mod_calrem_opt_low">Низкий сахар — ниже</string>
+    <string name="mod_calrem_opt_high">Высокий сахар — от</string>
+    <string name="mod_calrem_opt_floor">Не напоминать ниже</string>
+    <string name="mod_calrem_opt_ceil">Не напоминать выше</string>
+    <string name="mod_calrem_opt_quiet">Молчать на новом датчике</string>
+    <string name="mod_calrem_opt_steady">Ровный сахар держится</string>
+    <string name="mod_calrem_opt_steady_hint">Скорость меньше 1 мг/дл (0,055 ммоль/л) в минуту — как у плашки «Условия оптимальные» в окне калибровки</string>
+    <string name="mod_calrem_opt_ok">«Калибровки в порядке», если разница</string>
+    <string name="mod_calrem_opt_ok_hint">Датчик минус палец сразу после калибровки, сделанной, пока напоминание на экране</string>
+    <string name="mod_calrem_ok_meter">как глюкометр</string>
+    <string name="mod_calrem_opt_second">Вторая точка после большой разницы</string>
+    <string name="mod_calrem_opt_second_hint">Один раз в ближайшие 12 ч напомнить о точке на другом уровне, даже если сегодня уже напоминали</string>
+    <string name="mod_calrem_opt_valid">Калибровка уровня свежая</string>
+    <string name="mod_calrem_opt_valid_hint">Сколько суток точка на уровне считается свежей</string>
+    <string name="mod_calrem_opt_repeat">Если нет ответа, напомнить через</string>
+    <string name="mod_calrem_opt_repeats">Сколько раз повторять</string>
+    <string name="mod_calrem_opt_repeats_hint">Потом напоминание придёт в свой обычный срок.</string>
+    <string name="mod_calrem_no_limit">без предела</string>
+    <string name="mod_calrem_opt_repeat_hint">Если напоминание смахнули или оно пропало само, а «Позже», «Не сегодня» и калибровки не было — напомним снова, когда сахар ровный и время в «Когда можно». Прекращается после «Позже», «Не сегодня», калибровки и конца окна.</string>
+</resources>

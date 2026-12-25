@@ -4,7 +4,10 @@
      (never "poll"), "sign-in" (never "session"). -->
 <resources>
     <string name="mod_carelink_channel_name">Pump</string>
-    <string name="mod_carelink_channel_description">Warnings: pump data is not coming in or not saved</string>
+    <string name="mod_carelink_channel_description">Warnings: no pump data, a bolus not read, the phone forgot the pump, Bluetooth is off</string>
+    <!-- the pump's old channel: service messages only -->
+    <string name="mod_carelink_other_channel_name">Pump: other</string>
+    <string name="mod_carelink_other_channel_description">Service messages: a Bluetooth helper update, another app that may get in the pump\'s way</string>
     <!-- %1$d - the warning threshold, not the age at the moment of showing (the notification is not updated) -->
     <string name="mod_carelink_no_data_title">No pump data for over %1$d min</string>
     <string name="mod_carelink_no_data_text">No new data has come from the pump. Check that the pump is near the phone and Bluetooth is on, and open the pump window. The active insulin in the app may be old; check the pump.</string>
