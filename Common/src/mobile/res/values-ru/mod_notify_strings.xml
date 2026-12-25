@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod notifications kept at the top (tk.glucodata.mod.notify): Russian strings. -->
+<resources>
+    <string name="mod_top_since">с %1$s</string>
+</resources>

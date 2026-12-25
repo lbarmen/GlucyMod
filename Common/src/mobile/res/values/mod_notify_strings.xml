@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JugglucoNGmod notifications kept at the top (tk.glucodata.mod.notify). -->
+<resources>
+    <!-- in the notification's header, in place of its clock: when the cause began -->
+    <string name="mod_top_since">since %1$s</string>
+</resources>
