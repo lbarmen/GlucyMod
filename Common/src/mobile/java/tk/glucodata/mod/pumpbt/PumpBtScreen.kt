@@ -293,8 +293,9 @@ private fun MainWindow(
             // the urgent things first: they are what to do now
             val front by PumpFrontCall.look.collectAsStateWithLifecycle()
             if (PumpBtWindow.frontCard(source, front)) {
+                val look = front ?: FrontLook()
                 // build 48: nothing to do while the helper does it
-                if (front.byItself) NoticeCard(stringResource(R.string.mod_pumpbt_front_by_itself)) else ForeignServerCard(front, actions)
+                if (look.byItself) NoticeCard(stringResource(R.string.mod_pumpbt_front_by_itself)) else ForeignServerCard(look, actions)
             }
             if (PumpBtWindow.pairAgainShown(source)) {
                 PairingAgainCard(state, source, actions)

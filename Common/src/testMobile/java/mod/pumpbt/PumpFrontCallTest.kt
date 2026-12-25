@@ -34,6 +34,7 @@ import tk.glucodata.mod.notify.ModTopNotify
 import tk.glucodata.mod.pumpbt.FrontHelper
 import tk.glucodata.mod.pumpbt.FrontLook
 import tk.glucodata.mod.pumpbt.ModBtHelper
+import tk.glucodata.mod.pumpbt.ModBtHelperRules
 import tk.glucodata.mod.pumpbt.PumpBtAlert
 import tk.glucodata.mod.pumpbt.PumpBtAlertKind
 import tk.glucodata.mod.pumpbt.PumpBtFront
@@ -75,6 +76,7 @@ class PumpFrontCallTest {
     private var helper = FrontHelper(installed = false)
     private var restarts = 0
     private var begun = 0
+    private val troubles = mutableListOf<ModBtHelperRules.Fail>()
 
     private val ready = FrontHelper(installed = true)
     private val front = PumpBtFront(sinceMs = 1_000L, ourHandle = 161, firstAppHandle = 134)
@@ -108,6 +110,7 @@ class PumpFrontCallTest {
         PumpFrontCall.helper = { helper }
         PumpFrontCall.pumpPresent = { present }
         PumpFrontCall.begins = { begun++ }
+        PumpFrontCall.tellTrouble = { _, f -> troubles += f }
         PumpFrontCall.restart = {
             restarts++
             helper = helper.copy(restarting = true)
@@ -315,7 +318,12 @@ class PumpFrontCallTest {
         check()
         assertNull(shown)
         assertFalse("the AOD's mark goes with it", PumpFrontCall.calling)
-        assertTrue(PumpFrontCall.look.value.pumpWorks)
+        assertTrue(PumpFrontCall.look.value!!.pumpWorks)
+        // "Check now" of the insurance page restarts Bluetooth: no card tells to do that by hand
+        helper = helper.copy(restarting = true)
+        check()
+        assertTrue(PumpFrontCall.look.value!!.pumpWorks)
+        helper = ready.copy(tries = 2)
         repeat(12) { tick(5 * min) }
         assertEquals(1, rings)
         assertTrue(prefs.contains("since"))
@@ -399,19 +407,90 @@ class PumpFrontCallTest {
     }
 
     @Test
-    fun theWindowSaysItIsDoneByItself() {
+    fun aPairingGivenUpIsNoWaitForTheHelper() {
         helper = ready
+        PumpBtSource.linkPublishedForTest(
+            app, PumpBtLinkState(running = true, pairMode = true, stage = PumpBtStage.ADVERTISING_PAIR, front = front),
+        )
+        settle()
+        repeat(6) { tick() }
+        assertEquals(7, rings)
+        // given up after six minutes: the helper, which leaves a pairing alone, has its turn now
         publish(front)
-        assertTrue(PumpFrontCall.look.value.byItself)
-        helper = ready.copy(restarting = true, tries = 1)
-        check()
-        assertTrue("also during the restart", PumpFrontCall.look.value.byItself)
-        val source = PumpBtSource.state.value
-        assertTrue(PumpBtWindow.frontCard(source, FrontLook(byItself = true)))
-        assertFalse("nothing to do while the pump works", PumpBtWindow.frontCard(source, FrontLook(pumpWorks = true)))
+        assertNull(shown)
+        repeat(4) { tick() }
+        assertNull(shown)
+        tick()
+        assertNotNull(shown)
+        assertEquals(1, lines("no restart came for 5 min"))
+    }
+
+    @Test
+    fun whatWasWrongWithTheHelperIsToldWhenTheCaseIsOver() {
+        val gone = FrontHelper(installed = false, trouble = ModBtHelperRules.Fail.HELPER_GONE)
+        helper = gone
+        publish(front)
+        assertEquals(1, rings)
+        assertTrue("during the case only what to do", troubles.isEmpty())
+        // the helper's file is cleared by the same judgement: what was seen before counts
+        helper = ready
+        judgedFirst()
+        assertEquals(listOf(ModBtHelperRules.Fail.HELPER_GONE), troubles)
+
+        // not when a later restart did work
+        pass(2 * min)
+        helper = ready.copy(tries = 1, failed = true, trouble = ModBtHelperRules.Fail.NOT_OFF)
+        publish(front)
+        assertEquals(1, rings)
         helper = ready.copy(tries = 2)
         check()
-        assertFalse(PumpFrontCall.look.value.byItself)
+        judgedFirst()
+        // nor when nobody was called: the pump was there all the time
+        helper = gone
+        present = true
+        publish(front)
+        judgedFirst()
+        // nor when the pump is switched off in the app
+        present = false
+        pass(2 * min)
+        publish(front)
+        assertEquals("the pump that left in the last case does not delay this one", 1, rings)
+        on = false
+        check()
+        assertNull(shown)
+        assertEquals(1, troubles.size)
+    }
+
+    @Test
+    fun theNoticeOfWhatWasWrongIsSilent() {
+        fun notice() = nm.activeNotifications.firstOrNull { it.id == 1_947_042 }?.notification
+        ModBtHelper.troubleNotice(app, ModBtHelperRules.Fail.NOT_OFF)
+        waitFor("the notice") { notice() != null }
+        val n = notice()!!
+        assertEquals("Pairing insurance did not work", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+        assertEquals(CareLinkNotifier.CHANNEL, n.channelId)
+        assertFalse(sounds(n))
+    }
+
+    @Test
+    fun theWindowSaysItIsDoneByItself() {
+        assertNull(PumpFrontCall.look.value)
+        helper = ready
+        publish(front)
+        assertTrue(PumpFrontCall.look.value!!.byItself)
+        helper = ready.copy(restarting = true, tries = 1)
+        check()
+        assertTrue("also during the restart", PumpFrontCall.look.value!!.byItself)
+        val source = PumpBtSource.state.value.copy(enabled = true)
+        assertTrue(PumpBtWindow.frontCard(source, FrontLook(byItself = true)))
+        assertFalse("nothing to do while the pump works", PumpBtWindow.frontCard(source, FrontLook(pumpWorks = true)))
+        assertFalse("not decided yet", PumpBtWindow.frontCard(source, null))
+        assertTrue("the source off: nobody decides", PumpBtWindow.frontCard(source.copy(enabled = false), null))
+        helper = ready.copy(tries = 2)
+        check()
+        assertFalse(PumpFrontCall.look.value!!.byItself)
+        judgedFirst()
+        assertNull("the next case is decided anew", PumpFrontCall.look.value)
     }
 
     @Test
@@ -544,6 +623,9 @@ class PumpFrontCallTest {
         assertTrue(generic, generic.startsWith("Stop the apps"))
         assertTrue(first, first.startsWith("Press “Restart Bluetooth”."))
         assertFalse("no such button", PumpBtNotifier.frontTexts(app, FrontLook(), null).second.contains("Press"))
+        // the sound's line stands between the title and "Otherwise ...": without the button what to do is said again
+        val muted = PumpBtNotifier.frontTexts(app, FrontLook(), now + 60 * min).second
+        assertTrue(muted, muted.startsWith("Sound back at ") && muted.contains(". Turn Bluetooth off and on. Otherwise the phone may erase"))
         // without a pause no word of the sound; while restarting neither
         assertFalse(generic.contains("Sound"))
         assertFalse(PumpBtNotifier.frontTexts(app, FrontLook(restarting = true), now).second.contains("Sound"))
@@ -622,6 +704,7 @@ class PumpFrontCallTest {
             val h = ModBtHelper.frontHelper(app)
             h.tries == 2 && h.failed && !h.restarting
         }
+        assertTrue("with its reason", JSONObject(stateFile.readText()).getString("front_failed") in ModBtHelperRules.Fail.entries.map { it.name })
     }
 
     // MARK: - The AOD's mark

@@ -47,7 +47,9 @@ For the user:
   Later restarts of the same case come once an hour. While the pump is connected and works its link is not broken and
   nobody is called: all this comes as soon as the pump leaves. When the restarts did not help, or there is no helper or it
   is switched off, the notification sounds and pops up once a minute until the cause is gone (until now once), with the
-  buttons "Restart Bluetooth" (without the helper - "Bluetooth settings") and "Mute 1 h" for the sound alone.
+  buttons "Restart Bluetooth" (without the helper - "Bluetooth settings") and "Mute 1 h" for the sound alone. When the
+  helper was to do it and could not (it was removed, Bluetooth did not turn off), a silent notification says why once
+  that is over.
 - 2026-12-25 — two marks on the phone's always-on display: a red "!" at the pump's data while the pump needs the person
   (Bluetooth has to be restarted, has been off for 1.5 minutes, or the phone forgot the pump), and a white drop left of the
   glucose while the calibration reminder waits for an answer and the glucose is steady enough for it. At a text size that

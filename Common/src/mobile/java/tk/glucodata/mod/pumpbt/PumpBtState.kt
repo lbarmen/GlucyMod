@@ -586,11 +586,12 @@ internal object PumpBtWindow {
      * The card "the pump connection is paused" (build 17): another app's GATT server lies in front of ours and the
      * paired pump is not called. Not during a pairing - the wizard's PAIRING line says it there; not with the bond lost
      * either - then one card, "the phone forgot the pump", says it. Build 48: nor while the pump is connected and works
-     * ([look]) - nobody is told to break that.
+     * ([look]) - nobody is told to break that. [look] null - not decided yet: no card for that moment; with the source off
+     * nobody decides, the plain card is there.
      */
-    fun frontCard(source: PumpBtSourceState, look: FrontLook = FrontLook()): Boolean =
+    fun frontCard(source: PumpBtSourceState, look: FrontLook? = FrontLook()): Boolean =
         source.link.running && source.link.front != null && !source.link.pairMode && !pairing(source.link) && !bondAdvice(source) &&
-            !look.pumpWorks
+            (if (look == null) !source.enabled else !look.pumpWorks)
 
     /** How long the lost-bond card says the bond went because of another app's server: 24 hours. */
     const val HELD_SHOWN_MS = 24 * 3_600_000L

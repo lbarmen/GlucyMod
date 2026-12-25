@@ -16,6 +16,7 @@
     <string name="mod_pumpbt_notify_front_title">Помпа: выключите и включите Bluetooth сейчас</string>
     <string name="mod_pumpbt_notify_front_text">Иначе телефон может стереть сопряжение с помпой. Другое приложение заняло Bluetooth раньше JugglucoNGmod. Помпа может подключиться в любую минуту, даже если приложение её не зовёт; тогда она может зависнуть на этом приложении, и через 30 секунд телефон сотрёт сопряжение. Датчик и часы ненадолго отключатся.</string>
     <string name="mod_pumpbt_notify_front_press">Нажмите «Перезапустить Bluetooth».</string>
+    <string name="mod_pumpbt_notify_front_by_hand">Выключите и включите Bluetooth.</string>
     <string name="mod_pumpbt_notify_front_pairing_text">Нажмите «Перезапустить Bluetooth», потом продолжайте сопряжение на помпе: другое приложение заняло Bluetooth раньше JugglucoNGmod, и сопряжение может сорваться.</string>
     <string name="mod_pumpbt_notify_front_failed_title">Помпа: перезапуск Bluetooth не помог</string>
     <string name="mod_pumpbt_notify_front_failed_text">Остановите приложения других Bluetooth-приборов (тонометр, весы и подобные), потом нажмите «Перезапустить Bluetooth». Где: Настройки → Приложения → название → Остановить. Пока одно из них мешает, телефон может стереть сопряжение с помпой.</string>

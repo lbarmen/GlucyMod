@@ -511,6 +511,18 @@ internal object ModBtHelperRules {
     /** Another app's server in front gets its restart with our helper installed and the switch on. */
     fun frontReady(kind: Kind, switchOn: Boolean): Boolean = installedOurs(kind) && switchOn
 
+    /**
+     * What is wrong with the insurance while another app's server lies in front: the helper was removed or is not ours
+     * (with the switch off nobody counts on it), or its last restart did not work at all ([failed]); null - nothing, or no
+     * helper was ever installed.
+     */
+    fun frontTrouble(kind: Kind, everInstalled: Boolean, switchOn: Boolean, failed: Fail?): Fail? = when (kind) {
+        Kind.NONE -> null
+        Kind.NOT_INSTALLED -> Fail.HELPER_GONE.takeIf { everInstalled && switchOn }
+        Kind.FOREIGN -> Fail.FOREIGN.takeIf { switchOn }
+        Kind.WORKS, Kind.UPDATE -> failed
+    }
+
     /** The pump encrypted: the journal's count starts again (the gap's time and the recent restarts stay). */
     fun afterEncryption(g: AutoGuard): AutoGuard = g.copy(inRow = 0)
 

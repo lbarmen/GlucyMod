@@ -159,6 +159,25 @@ class ModBtHelperAutoRulesTest {
     }
 
     @Test
+    fun whatIsWrongWithTheHelperForAServerInFront() {
+        fun trouble(kind: Kind, ever: Boolean = true, on: Boolean = true, failed: Fail? = null) =
+            ModBtHelperRules.frontTrouble(kind, ever, on, failed)
+        assertEquals(Fail.HELPER_GONE, trouble(Kind.NOT_INSTALLED))
+        assertEquals(null, trouble(Kind.NOT_INSTALLED, ever = false))
+        assertEquals(Fail.FOREIGN, trouble(Kind.FOREIGN))
+        // the switch off: nobody counts on it
+        assertEquals(null, trouble(Kind.NOT_INSTALLED, on = false))
+        assertEquals(null, trouble(Kind.FOREIGN, on = false))
+        for (k in listOf(Kind.WORKS, Kind.UPDATE)) {
+            assertEquals(null, trouble(k))
+            assertEquals(Fail.NOT_OFF, trouble(k, failed = Fail.NOT_OFF))
+            // the person's own press that did not work, too
+            assertEquals(Fail.NO_ANSWER, trouble(k, on = false, failed = Fail.NO_ANSWER))
+        }
+        assertEquals("no helper in this APK", null, trouble(Kind.NONE, failed = Fail.NOT_OFF))
+    }
+
+    @Test
     fun encryptionStartsTheJournalCountAgainOnly() {
         val g = ModBtHelperRules.afterAuto(ModBtHelperRules.afterAuto(AutoGuard(), now - 2 * min, false), now - min, false)
         assertEquals(2, g.inRow)

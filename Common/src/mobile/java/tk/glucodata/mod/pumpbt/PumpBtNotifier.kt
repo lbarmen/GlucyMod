@@ -170,8 +170,14 @@ internal object PumpBtNotifier {
         // first: the collapsed notification shows only the beginning
         val pause = pausedUntilMs?.takeIf { !look.restarting }
             ?.let { app.getString(R.string.mod_pumpbt_notify_front_paused, ModTopNotify.clock(app, it)) + " " }.orEmpty()
-        // the other texts with a button name it themselves
-        val press = if (look.canRestart && text == R.string.mod_pumpbt_notify_front_text) app.getString(R.string.mod_pumpbt_notify_front_press) + " " else ""
+        // "Otherwise ..." goes on from what to do: the button, or the title - said again when the sound's line is between
+        // them; the other texts say it themselves
+        val press = when {
+            text != R.string.mod_pumpbt_notify_front_text -> ""
+            look.canRestart -> app.getString(R.string.mod_pumpbt_notify_front_press) + " "
+            pause.isNotEmpty() -> app.getString(R.string.mod_pumpbt_notify_front_by_hand) + " "
+            else -> ""
+        }
         return app.getString(title) to pause + press + app.getString(text)
     }
 

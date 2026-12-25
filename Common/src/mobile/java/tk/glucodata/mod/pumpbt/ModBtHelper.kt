@@ -593,7 +593,7 @@ internal object ModBtHelper {
      * not declared): [important] - on the pump's top channel ([ModTopNotify.onTop], build 48), else on
      * [CareLinkNotifier.OTHER_CHANNEL]. false - not shown (notifications or the channel off).
      */
-    private fun plainNotice(app: Context, id: Int, title: String, text: String, important: Boolean): Boolean {
+    private fun plainNotice(app: Context, id: Int, title: String, text: String, important: Boolean, silent: Boolean = false): Boolean {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.areNotificationsEnabled()) return false
         if (important) CareLinkNotifier.ensureChannel(app) else CareLinkNotifier.ensureOtherChannel(app)
@@ -611,6 +611,7 @@ internal object ModBtHelper {
             .setAutoCancel(true)
             .apply { if (tap != null) setContentIntent(tap) }
             .apply { if (important) ModTopNotify.onTop(app, this, CareLinkNotifier.CHANNEL, id, now, sinceMs = null, shownMs = now) }
+            .apply { if (silent) setSilent(true) }
             .build()
         return try {
             nm.notify(id, n)
@@ -702,13 +703,13 @@ internal object ModBtHelper {
     )
 
     /** "Pairing insurance did not work: why" - not more often than once an hour. Background thread ([io]). */
-    private fun failNotice(app: Context, fail: ModBtHelperRules.Fail, nowMs: Long) {
+    private fun failNotice(app: Context, fail: ModBtHelperRules.Fail, nowMs: Long, silent: Boolean = false) {
         val last = readFile(app).optLong(K_FAIL_AT, -1L).takeIf { it >= 0 }
         if (!ModBtHelperRules.noticeDue(last, nowMs, ModBtHelperRules.FAIL_NOTICE_GAP_MS)) {
             journal(app, "helper: \"did not work\" notice not repeated (one an hour)")
             return
         }
-        if (plainNotice(app, ID_FAIL, app.getString(R.string.mod_bthelper_fail_title), failText(app, fail), important = true)) {
+        if (plainNotice(app, ID_FAIL, app.getString(R.string.mod_bthelper_fail_title), failText(app, fail), important = true, silent = silent)) {
             writeFile(app) { it.put(K_FAIL_AT, nowMs) }
             journal(app, "helper: \"did not work\" notice shown (${fail.name.lowercase()})")
         } else {
@@ -1206,12 +1207,12 @@ internal object ModBtHelper {
         journal(app, "helper: restart $tries of this case of a server in front")
     }
 
-    /** A restart for the server in front ended with [verdict]: whether it worked at all is kept for [frontHelper]. [io]. */
+    /** A restart for the server in front ended with [verdict]: why it did not work at all is kept for [frontHelper]. [io]. */
     private fun frontFinished(app: Context, verdict: Verdict) {
-        val failed = ModBtHelperRules.failOf(verdict) != null
+        val fail = ModBtHelperRules.failOf(verdict)
         writeFile(app) {
-            if (failed) {
-                it.put(K_FRONT_FAILED, true)
+            if (fail != null) {
+                it.put(K_FRONT_FAILED, fail.name)
                 // Bluetooth was not restarted: the next judgement tells nothing of it
                 it.remove(K_FRONT_AWAIT)
             } else {
@@ -1228,12 +1229,24 @@ internal object ModBtHelper {
     fun frontHelper(context: Context): FrontHelper {
         val app = context.applicationContext
         val s = if (loaded) _state.value else io.submit<State> { if (loaded) _state.value else load(app) }.get()
-        val ours = ModBtHelperRules.installedOurs(liveKind(app, s.kind))
+        val kind = liveKind(app, s.kind)
         val f = readFile(app)
+        val fail = f.optString(K_FRONT_FAILED).let { name -> ModBtHelperRules.Fail.entries.firstOrNull { it.name == name } }
         return FrontHelper(
-            installed = ours, on = s.autoOn, restarting = _state.value.checking,
-            tries = f.optInt(K_FRONT_TRIES, 0), failed = f.optBoolean(K_FRONT_FAILED, false),
+            installed = ModBtHelperRules.installedOurs(kind), on = s.autoOn, restarting = _state.value.checking,
+            tries = f.optInt(K_FRONT_TRIES, 0), failed = f.has(K_FRONT_FAILED),
+            trouble = ModBtHelperRules.frontTrouble(kind, f.optBoolean(K_EVER, false), s.autoOn, fail),
         )
+    }
+
+    /**
+     * [PumpFrontCall]: a case is over in which the person was called because the helper could not do it - now [fail], why.
+     * During the case the call said only what to do at once, and nothing else would tell: the next one to need the helper
+     * is a pump that hangs, with seconds left. Silent - nothing has to be done this minute.
+     */
+    fun troubleNotice(context: Context, fail: ModBtHelperRules.Fail) {
+        val app = context.applicationContext
+        io.execute { runCatching { failNotice(app, fail, System.currentTimeMillis(), silent = true) } }
     }
 
     /** An automatic restart did not go ([auto]): the notice says why when it is worth telling. [io]. */
@@ -1330,7 +1343,8 @@ internal object ModBtHelper {
 
     /**
      * An automatic cycle ended with [verdict]: its line on the page and, when it did not work, the notice; for a server in
-     * front [PumpFrontCall] calls the person right after it and says what to do - not two sounds for one thing. [io].
+     * front [PumpFrontCall] calls the person right after it and says what to do - not two sounds for one thing; why it did
+     * not work is told when that is over ([troubleNotice]). [io].
      */
     private fun autoFinished(app: Context, mode: Mode, verdict: Verdict, nowMs: Long) {
         val fail = ModBtHelperRules.failOf(verdict)

@@ -33,6 +33,8 @@ internal data class FrontHelper(
     val tries: Int = 0,
     /** The last of them did not restart Bluetooth at all. */
     val failed: Boolean = false,
+    /** Why the insurance does not work ([ModBtHelperRules.frontTrouble]): told when the case is over. */
+    val trouble: ModBtHelperRules.Fail? = null,
 )
 
 /** What the call shows: the notification ([PumpBtNotifier.showFront]) and the window's card. */
@@ -62,7 +64,7 @@ internal data class FrontFacts(
     /** Connected to our server, or gone a moment ago and what lies in front not looked at again yet. */
     val pumpPresent: Boolean,
     val helper: FrontHelper,
-    /** How long the server has been in front with the pump away, in this process. */
+    /** How long the server has been in front with the helper free to act, in this process. */
     val waitedMs: Long,
 )
 
@@ -223,15 +225,16 @@ internal object PumpFrontCall {
     @Volatile internal var restart: (Context) -> Boolean = { ModBtHelper.restartAsked(it) }
     @Volatile internal var begins: (Context) -> Unit = { ModBtHelper.frontBegins(it) }
     @Volatile internal var pumpPresent: () -> Boolean = { PumpBtSource.pumpPresent }
+    @Volatile internal var tellTrouble: (Context, ModBtHelperRules.Fail) -> Unit = { c, f -> ModBtHelper.troubleNotice(c, f) }
 
     /** The person is being called: the notification, also while its sound is paused ([PumpHands]). */
     @Volatile var calling = false
         private set
 
-    private val _look = MutableStateFlow(FrontLook())
+    private val _look = MutableStateFlow<FrontLook?>(null)
 
-    /** For the window's card while a server lies in front. */
-    val look: StateFlow<FrontLook> = _look.asStateFlow()
+    /** For the window's card while a server lies in front; null - not decided yet, the helper is being asked. */
+    val look: StateFlow<FrontLook?> = _look.asStateFlow()
 
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "ModPumpFrontCall").apply { isDaemon = true } }
     private val main = Handler(Looper.getMainLooper())
@@ -243,8 +246,10 @@ internal object PumpFrontCall {
     private var wake: PowerManager.WakeLock? = null
 
     // the worker's thread
-    /** Since when (elapsedRealtime) the server is in front with the pump away; null - it is not so. */
+    /** Since when (elapsedRealtime) the server is in front with the helper free to act; null - it is not so. */
     private var waitingFrom: Long? = null
+    /** What is wrong with the helper, as last seen with the server in front. */
+    private var helperTrouble: ModBtHelperRules.Fail? = null
     /** The pump was there at the last look. */
     private var pumpWas = false
     /** It has just left: until then (elapsedRealtime) the link's look at our server's place is waited for; null - not. */
@@ -293,7 +298,7 @@ internal object PumpFrontCall {
         check(app)
     }
 
-    /** "Pause 1 h": the sound goes off, the notification stays and says when it is back. */
+    /** "Mute 1 h": the sound goes off, the notification stays and says when it is back. */
     fun pausePressed(context: Context) {
         val app = context.applicationContext
         onWorker {
@@ -323,6 +328,8 @@ internal object PumpFrontCall {
                 block()
             } catch (t: Throwable) {
                 PumpBtLog.w("pump call not decided (${t.javaClass.simpleName})")
+                // the window does not wait for a decision that does not come
+                if (_look.value == null) _look.value = FrontLook()
             }
         }
     }
@@ -337,6 +344,7 @@ internal object PumpFrontCall {
             if (!front || !on) return quiet(app)
             // before the helper is asked: a case closed by the source's switch or by "call the pump anyway" left its count
             begins(app)
+            helperTrouble = null
             p.edit().putLong(K_SINCE, now).remove(K_RINGS).remove(K_PAUSED).commit()
             journal(app, "front: another app's Bluetooth server is in front of ours - the case begins")
         }
@@ -347,21 +355,32 @@ internal object PumpFrontCall {
             PumpBtLog.w("helper not looked up for the pump call (${t.javaClass.simpleName})")
             FrontHelper()
         }
+        // nothing in front any more: the helper's own file is cleared about now, what was wrong before is still to be told
+        if (front) helperTrouble = h.trouble
         val there = pumpPresent()
         // asked at every look, also with the pump there: that is how its leaving is seen
         val left = justLeft(app, there, front)
         val present = there || left
+        val pairing = PumpBtWindow.pairing(source.link)
         val facts = FrontFacts(
-            sourceOn = on, front = front, bondLost = source.bondLost, pairing = PumpBtWindow.pairing(source.link),
-            pumpPresent = present, helper = h, waitedMs = waited(front, present, h.restarting),
+            sourceOn = on, front = front, bondLost = source.bondLost, pairing = pairing, pumpPresent = present, helper = h,
+            // the helper leaves a connected pump, a pairing and a lost bond alone: that is no wait for it
+            waitedMs = waited(front, present || pairing || source.bondLost, h.restarting),
         )
         val d = PumpFrontRules.decide(facts)
         val look = PumpFrontRules.look(d, h, PumpLinkRules.OMRON_CONNECT in source.foreignApps).let {
-            // a restart nobody was called for: the window goes on saying that it is done by itself
-            if (d.state == PumpFrontRules.State.RESTARTING) it.copy(byItself = _look.value.byItself) else it
+            // a restart nobody was called for: the window goes on saying that it is done by itself, or nothing at all
+            if (d.state == PumpFrontRules.State.RESTARTING) {
+                it.copy(byItself = _look.value?.byItself == true, pumpWorks = _look.value?.pumpWorks == true)
+            } else {
+                it
+            }
         }
         _look.value = look
-        if (d.state == PumpFrontRules.State.SOURCE_OFF) return end(app, p, "the pump is switched off in the app")
+        if (d.state == PumpFrontRules.State.SOURCE_OFF) {
+            helperTrouble = null // no pump, no insurance to mend
+            return end(app, p, "the pump is switched off in the app")
+        }
         tell(app, d)
         when (d.state) {
             PumpFrontRules.State.CALL -> {
@@ -410,10 +429,13 @@ internal object PumpFrontCall {
         return lookUntil != null
     }
 
-    /** How long the server has been in front with the pump away; our own restart in between does not begin it anew. */
-    private fun waited(front: Boolean, pumpPresent: Boolean, restarting: Boolean): Long {
+    /**
+     * How long the server has been in front and nothing [held] the helper back; our own restart in between does not begin
+     * it anew.
+     */
+    private fun waited(front: Boolean, held: Boolean, restarting: Boolean): Long {
         val e = elapsed()
-        if (pumpPresent || (!front && !restarting)) waitingFrom = null
+        if (held || (!front && !restarting)) waitingFrom = null
         else if (front && waitingFrom == null) waitingFrom = e
         return waitingFrom?.let { e - it } ?: 0L
     }
@@ -478,6 +500,9 @@ internal object PumpFrontCall {
     /** No case: nothing hangs (one of a process that died may) and no alarm. */
     private fun quiet(app: Context) {
         waitingFrom = null
+        // of this case: the next one begins with a judgement of its own, whenever the pump left
+        pumpWas = false
+        lookUntil = null
         told = null
         hide(app)
         disarm(app)
@@ -489,9 +514,12 @@ internal object PumpFrontCall {
         // the last ring stays: a case that comes back at once must not sound twice within the minute
         p.edit().remove(K_SINCE).remove(K_RINGS).remove(K_PAUSED).commit()
         notShownTold = false
-        _look.value = FrontLook()
+        _look.value = null
         quiet(app)
         journal(app, "front: the case is over after $min min - $why; the call sounded $rings times")
+        // the person did by hand what the helper should have done
+        helperTrouble?.takeIf { rings > 0 }?.let { tellTrouble(app, it) }
+        helperTrouble = null
     }
 
     private fun prefs(app: Context): SharedPreferences = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -595,8 +623,10 @@ internal object PumpFrontCall {
         restart = { ModBtHelper.restartAsked(it) }
         begins = { ModBtHelper.frontBegins(it) }
         pumpPresent = { PumpBtSource.pumpPresent }
+        tellTrouble = { c, f -> ModBtHelper.troubleNotice(c, f) }
         calling = false
         waitingFrom = null
+        helperTrouble = null
         pumpWas = false
         lookUntil = null
         posted = null
@@ -608,7 +638,7 @@ internal object PumpFrontCall {
             armedFor = null
             armedSlow = false
         }
-        _look.value = FrontLook()
+        _look.value = null
     }
 }
 
