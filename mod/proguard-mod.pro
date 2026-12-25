@@ -1,4 +1,4 @@
-# JugglucoNGmod: R8 rules for build type `mod`, added by mod/mod-init.gradle after upstream's own files.
+# GlucyMod: R8 rules for build type `mod`, added by mod/mod-init.gradle after upstream's own files.
 #
 # Drawable XML <drawable class="..."> is inflated by class name (DrawableInflater) and needs the public
 # no-arg constructor. Upstream keeps only the class (Common/proguard-rules.my: -keep class ...ComplicationDrawable);

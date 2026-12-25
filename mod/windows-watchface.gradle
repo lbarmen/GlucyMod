@@ -1,4 +1,4 @@
-// JugglucoNGmod, Windows only (the owner's computer; GitHub builds on Linux and never loads it): their watch face
+// GlucyMod, Windows only (the owner's computer; GitHub builds on Linux and never loads it): their watch face
 // (1.3.4, watchface/build.sh, task build<Variant>WatchFace of every watch variant) calls "$BUILD_TOOLS/apksigner", and
 // Windows has only apksigner.bat - the watch build and even the watch unit tests stop there ("bash ... exit value 127").
 // Their task gets a small SDK of our own under Common/build/mod/ instead of the real one (the newest build tools as bash

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: hooks registry and budget of changes in upstream files (stage 2 plan, A3; spec 3.3 item 5).
+"""GlucyMod: hooks registry and budget of changes in upstream files (stage 2 plan, A3; spec 3.3 item 5).
 
   python3 mod/check-hooks.py [--ref REF] [--base UPSTREAM_POINT]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: publish a candidate for everyone - the very files the owner checked on the phone.
+"""GlucyMod: publish a candidate for everyone - the very files the owner checked on the phone.
 
 Owner's decision 25.11.2026: a GitHub release only after the owner's "all ok" on the phone for this very candidate, and
 no rebuild. The files come from the owner's copy ../apk/mod-X.Y.Z-N (mod/apk-keep.py fetch downloaded and checked it)
@@ -65,11 +65,12 @@ WORKFLOW_PATH = '.github/workflows/mod-build.yml'
 BUILD_JOB = 'mod candidate build with our key'  # start of the job name in mod-build.yml
 PROBE_PREFIX = 'probe-publish-'
 REL_TAG_RE = re.compile(r'^mod-(\d+)\.(\d+)\.(\d+)-(\d+)$')
-RUN_URL_RE = re.compile(r'^https://github\.com/' + re.escape(REPO) + r'/actions/runs/(\d+)$')
+# a candidate built before the repository got its new name has the old address in candidate.txt
+RUN_URL_RE = re.compile(rf'^https://github\.com/(?:{re.escape(REPO)}|{re.escape(keep.OLD_REPO)})/actions/runs/(\d+)$')
 # a sha256sum line inside a job log: "<job>\t<step>\t2026-11-24T12:15:41.6693528Z <hash>  <file>"
 LOG_HASH_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ([0-9a-f]{64})  (\S+)\s*$')
 NOREPLY = '@users.noreply.github.com'
-UA = 'JugglucoNGmod-publish-check'
+UA = 'GlucyMod-publish-check'
 # copies under a name that is the same in every release, for the front page's buttons (releases/latest/download/...)
 STABLE_PHONE = 'JugglucoNGmod.apk'
 STABLE_WEAR = 'JugglucoNGmod-wear.apk'
@@ -221,8 +222,7 @@ def badging(apk):
 def check_local(folder, version, n, c, not_installed=None):
     """Checks on the kept copy; returns what the next steps need, or None when they cannot go on."""
     dist = folder / 'dist'
-    phone = dist / f'JugglucoNGmod-{version}-{n}.apk'
-    wear = dist / f'JugglucoNGmod-{version}-{n}-wear.apk'
+    phone, wear = (dist / name for name in keep.apk_names(version, n))
     manifest = dist / 'update-manifest.json'
     notes = folder / 'release-notes.md'
     cand = dist / 'candidate.txt'
@@ -703,7 +703,7 @@ def main():
     version, n = m.group(1), int(m.group(2))
     tag = a.name
     vt = tuple(int(x) for x in version.split('.')) + (n,)
-    title = f'JugglucoNGmod {version}-{n}'
+    title = f'{keep.app_name(version)} {version}-{n}'
     what = 'probe' if a.probe else 'publish' if a.publish else 'verify' if a.verify else 'check (nothing written)'
     say(f'{what}: {tag} from {a.dest / tag}')
     c = Checks(gates=not a.verify)

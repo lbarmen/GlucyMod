@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# JugglucoNGmod: things that must never reach this public repository (keys, tokens, passwords,
+# GlucyMod: things that must never reach this public repository (keys, tokens, passwords,
 # Nightscout addresses, key files). Exit 1 and a list of findings if anything matches.
 # Usage:
 #   bash mod/check-secrets.sh                      staged changes: run before every commit

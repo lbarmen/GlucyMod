@@ -1,4 +1,4 @@
-# JugglucoNGmod: R8 rule of the trial entry point (the made-up Bluetooth pump, series "pump over Bluetooth" part 2,
+# GlucyMod: R8 rule of the trial entry point (the made-up Bluetooth pump, series "pump over Bluetooth" part 2,
 # part P), added to build type `mod` by mod/mod-init.gradle always.
 #
 # The trial entry point lives in Common/src/modTrial/java, compiled into the phone `mod` build only with

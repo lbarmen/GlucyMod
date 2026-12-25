@@ -1,4 +1,4 @@
-# Merging JugglucoNG releases — procedure for the chat
+# Merging Glucy releases — procedure for the chat
 
 **When.** A GitHub e-mail about a red run of `MOD sync`: the job "Release X waits for merge" is a reminder
 ("is checked and waits for the merge into main" - the check is green; "waits for the merge, but the check is red" - read the report first, see
@@ -40,6 +40,10 @@ app; what to check on the phone before installing (risk flags, spec 3.6). A cand
 - our build (`check-apk`, inheritance of `mod` from their `release`) — the author changed the build: fix in our
   files; `Common/schemas changed` - the author did not commit the export of the DB schema: check whether it is the
   same on his side, the owner decides;
+  `MOD: brand: picture …` - the author changed the icon or the lettering so that our mark does not fit: look at his new
+  picture and fix the template of the same name in `mod/brand/` (size in its `theirs` line, places of the "M", "Mod");
+  `MOD: brand: no text …` - his app has another name: that is the owner's decision, our name too;
+  `"Glucy" alone in none` red - a text of his that `ModBrandResTask` did not see: the line names it;
   `upstream boot receiver tk.glucodata.NumAlarm with BOOT_COMPLETED` red - the author renamed `NumAlarm` or took
   `BOOT_COMPLETED` from it: find his receiver that now starts the process after a reboot and put its name into
   `UPSTREAM_BOOT_RECEIVER` of `check-apk.py`; if he has none any more - ask the owner (after a reboot the pump
@@ -70,7 +74,7 @@ register); `ModAlarmContractTest` turns red on most such changes. Rollback to a 
 tapping it opens nothing until the next alarm builds a new one - tell the owner, nothing to fix.
 
 **Once a month** — `python -X utf8 mod/juggluco-summary.py` (the Juggluco summary; there is no `python3` in Git Bash
-on this machine): carry over only a fix of the sensor, alarms or watch that JugglucoNG does not have, and by the
+on this machine): carry over only a fix of the sensor, alarms or watch that Glucy does not have, and by the
 owner's word.
 
 A red PR can be merged only by bypassing the "only through a PR" ruleset, and only by the owner's word.

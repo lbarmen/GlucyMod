@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# JugglucoNGmod: the only way to run Gradle in this fork.
+# GlucyMod: the only way to run Gradle in this fork.
 # Adds the init script that defines build type `mod` (upstream build files stay untouched).
 # Usage: bash mod/gradlew-mod.sh :Common:assembleMobileMod -PmodRelease=0
 #        bash mod/gradlew-mod.sh :Common:assembleWearMod -PmodRelease=0

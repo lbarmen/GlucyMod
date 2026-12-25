@@ -1,4 +1,4 @@
-# JugglucoNGmod: our scripts always with LF line endings (they run on Linux in GitHub Actions).
+# GlucyMod: our scripts always with LF line endings (they run on Linux in GitHub Actions).
 * text eol=lf
 # Pictures (the front page's screenshots in mod/screenshots/) are binary: no line ending conversion.
 *.png binary

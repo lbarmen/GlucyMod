@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: their JVM test suites in MOD sync, retried when the red is not a red test (mod-sync.yml, tests).
+"""GlucyMod: their JVM test suites in MOD sync, retried when the red is not a red test (mod-sync.yml, tests).
 
 A red attempt is sorted out by its log and its JUnit XML:
   network  a download failed: Maven answered 429, a plugin or a dependency was not resolved, Robolectric could not

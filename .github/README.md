@@ -1,8 +1,11 @@
-# <img src="/mod/screenshots/app-icon.png" alt="" width="40" align="top"> JugglucoNGmod
+# <img src="/mod/screenshots/app-icon.png" alt="" width="40" align="top"> GlucyMod
 
-**Unofficial build of [JugglucoNG](https://github.com/ctqvva/Glucy)** for Android phones and Wear OS watches:
-the same app, plus a direct Bluetooth link to a MiniMed 7xx pump and an own watch face.
-It is not made by the author of JugglucoNG. Do not report problems of this build to the JugglucoNG or Juggluco authors.
+**Unofficial build of [Glucy](https://github.com/ctqvva/Glucy), formerly JugglucoNG,** for Android phones and Wear OS
+watches: the same app, plus a direct Bluetooth link to a MiniMed 7xx pump and an own watch face.
+It is not made by the author of Glucy. Do not report problems of this build to the Glucy or Juggluco authors.
+
+Up to mod-1.3.3-33 this build is called JugglucoNGmod, in the app and in the file names. A newer one installs over it
+and keeps the data and the settings.
 
 > [!WARNING]
 > **Not a medical device.** The app is not certified. Readings and alarms may be wrong or may not arrive.
@@ -10,7 +13,7 @@ It is not made by the author of JugglucoNG. Do not report problems of this build
 > (GPL-3.0, sections 15–16).
 
 <p align="center">
-  <img src="/mod/screenshots/watch-face.png" alt="The JugglucoNGmod watch face: glucose, arrow, change, reading age, the pump's active insulin, a 3 h chart with the forecast" height="300">
+  <img src="/mod/screenshots/watch-face.png" alt="The GlucyMod watch face: glucose, arrow, change, reading age, the pump's active insulin, a 3 h chart with the forecast" height="300">
   &nbsp;
   <img src="/mod/screenshots/pump-window.png" alt="The Pump window: the pump's active insulin, reservoir, battery and basal, permanent operation, warning delay" height="300">
 </p>
@@ -24,11 +27,11 @@ It is not made by the author of JugglucoNG. Do not report problems of this build
   <a href="https://github.com/lbarmen/JugglucoNGmod/releases/latest/download/JugglucoNGmod-wear.apk"><img src="/mod/screenshots/download-watch.png" alt="Download JugglucoNGmod for a Wear OS watch (APK)" height="60"></a>
 </p>
 <p align="center"><sub>The latest version ·
-<a href="https://github.com/lbarmen/JugglucoNGmod/releases/latest">What is new</a> ·
-<a href="https://github.com/lbarmen/JugglucoNGmod/releases">All releases</a> · how to install — below</sub></p>
+<a href="https://github.com/lbarmen/GlucyMod/releases/latest">What is new</a> ·
+<a href="https://github.com/lbarmen/GlucyMod/releases">All releases</a> · how to install — below</sub></p>
 <!-- download-links:end -->
 
-## What is different from JugglucoNG
+## What is different from Glucy
 
 - **MiniMed 740G, 770G, 780G pump over Bluetooth**, in place of the MiniMed Mobile app: no cloud and no sign-in.
   Read only: the app sends the pump no doses and no settings. Pump boluses and carbs go to the journal, the real
@@ -45,15 +48,16 @@ It is not made by the author of JugglucoNG. Do not report problems of this build
 All differences are in the table below; every change with its date is in [mod/CHANGES.md](/mod/CHANGES.md).
 
 ## Install
-The buttons above download the files of [the latest release](https://github.com/lbarmen/JugglucoNGmod/releases/latest).
-- Phone: `JugglucoNGmod-<version>.apk`. Open it on the phone and allow installing from that app. Later versions:
-  Settings → "App updates" → "Check automatically"; nothing downloads or installs on its own.
+The buttons above download the files of [the latest release](https://github.com/lbarmen/GlucyMod/releases/latest).
+- Phone: `GlucyMod-<version>.apk` (`JugglucoNGmod-<version>.apk` up to 1.3.3-33). Open it on the phone and allow
+  installing from that app. Later versions: Settings → "App updates" → "Check automatically"; nothing downloads or
+  installs on its own.
 
-  <img src="/mod/screenshots/app-icon.png" alt="The JugglucoNGmod icon: the JugglucoNG icon with an orange M badge" width="64" align="left"> In the list of apps look for **JugglucoNGmod**: the JugglucoNG icon with an orange "M" in the corner (the name may
-  be cut to "JugglucoNG…"). The official JugglucoNG, if installed, stays next to it without the "M".<br clear="left">
+  <img src="/mod/screenshots/app-icon.png" alt="The GlucyMod icon: the Glucy icon with an orange M badge" width="64" align="left"> In the list of apps look for **GlucyMod**: the Glucy icon with an orange "M" in the corner. The
+  official Glucy, if installed, stays next to it without the "M".<br clear="left">
 
-- Watch: `JugglucoNGmod-<version>-wear.apk`. Install it with adb over the watch's "Wireless debugging"
-  (`adb install -r JugglucoNGmod-<version>-wear.apk`); the watch has no in-app update. The phone and the watch should
+- Watch: `GlucyMod-<version>-wear.apk`. Install it with adb over the watch's "Wireless debugging"
+  (`adb install -r GlucyMod-<version>-wear.apk`); the watch has no in-app update. The phone and the watch should
   run the same version.
 
 Each release is built in GitHub Actions from the tagged commit; the SHA-256 of the signing certificate is in the
@@ -80,27 +84,27 @@ The pairing wizard is in the "Pump" window (settings, next to Nightscout; also a
 ## All differences
 
 <details>
-<summary>The table: what JugglucoNG has, what JugglucoNGmod has, since which version</summary>
+<summary>The table: what Glucy has, what GlucyMod has, since which version</summary>
 
-| What | JugglucoNG 1.3.2-Alpha | JugglucoNGmod | Since |
+| What | Glucy (as JugglucoNG 1.3.2-Alpha) | GlucyMod | Since |
 |---|---|---|---|
 | MiniMed 7xx pump (740G, 770G, 780G) | — | read directly over Bluetooth, read only, no cloud: pump boluses and carbs in the journal, the real basal on the chart (a pump stop is a gap with a note), sent to Nightscout; active insulin as on the pump (the pump's number carried on between readings by its curve, the active insulin time set as on the pump, self-check) or by the app's insulin; "Pump" window and pairing wizard in the author's style; warnings "No pump data for over N min", "Pump records are not saved", "The phone forgot the pump", repeated while the cause lasts; the pump's signals (low reservoir, time to change the set, blocked delivery and others) in the notification shade without a sound (checked by us on one pump of the family) | 1.3.3-27 |
 | Pump pairing insurance | — | the Bluetooth helper, a small second app inside the phone APK, restarts Bluetooth before Android erases the pump's pairing; installed from the "Pump" window | after 1.3.3-33 |
-| Own watch face | the author's face | own face on the whole circle: glucose, arrow, change, age in seconds, 1/3/6 h chart with hour lines and the phone's own forecast line (the one on its always-on display), both batteries, the date with the weekday, the pump's active insulin; dim screen brightness 70–100 %; while it is on, the author's complications are not refreshed on every reading (less battery); the author's face stays as "JugglucoNGmod classic" | 1.3.3-11 |
+| Own watch face | the author's face | own face on the whole circle: glucose, arrow, change, age in seconds, 1/3/6 h chart with hour lines and the phone's own forecast line (the one on its always-on display), both batteries, the date with the weekday, the pump's active insulin; dim screen brightness 70–100 %; while it is on, the author's complications are not refreshed on every reading (less battery); the author's face stays as "GlucyMod classic" | 1.3.3-11 |
 | Wear OS watch face | cannot be added: "String resource ID #0x0" | can be added and works | 1.3.2-2 |
 | Alarms on the watch | worked out by the watch itself, so the phone and the watch may alarm apart; only on/off of each alarm comes from the phone; buttons 52 dp | together with the phone: the phone's alarm vibrates on the watch until it is stopped on either; without the phone the watch alarms by itself; the phone's alarm settings come to the watch; vibration only; own alarm screen with large buttons; "Snooze alarm" app entry for a watch button snoozes on the watch and the phone | 1.3.3-11 |
 | Alert pause | each alert on its own | "Alert pause" in Settings: the lows, the highs or all of them at once, for 10 min to 24 h; a red line warns of a pause of the lows longer than 2 hours | after 1.3.3-33 |
 | Calibration reminder | — | for Sibionics GS1: only when a calibration is due, in the daytime, while the glucose is steady, at most one a day, repeated when not answered | after 1.3.3-33 |
 | Nightscout after an outage | readings at once; doses and meals up to four hours later | doses, meals and the pump's basal follow the readings within minutes | after 1.3.3-33 |
 | Glucose missed on the watch | — | filled in from the phone after the watch was away from it (up to 72 h) | 1.3.3-11 |
-| Heart rate and steps | — | from the watch to the phone: the "JugglucoNGmod watch" screen; off by default (switch on the watch's health page), at most every 30 min when on | 1.3.3-11 |
+| Heart rate and steps | — | from the watch to the phone: the "GlucyMod watch" screen; off by default (switch on the watch's health page), at most every 30 min when on | 1.3.3-11 |
 | Always-on display (phone) | number and arrow drift to the side when the chart is on; chart with a filled target band | in the look of the watch face's dim mode: number centred, arrow, change, reading time, the pump's active insulin and reservoir, 3 h of dots, forecast; refreshes on Samsung's always-on screen too; slow drift against burn-in; a red "!" while the pump needs the person, a white drop while a calibration is due | 1.3.3-27 |
 | Home-screen widget | a card with a 6 h chart (not transparent), and the number with arrow | a third widget in the xDrip look: transparent, number in range colour, arrow, change over 5 min, "N min ago", 3 h of dots, the pump's active insulin and reservoir; settings window with a live preview | 1.3.3-10 |
 | Install | — | own package name `tk.glucodata.ng.mod`: installs next to the official app, not over it | 1.3.2-2 |
-| Name and icon | JugglucoNG, the author's icon | "JugglucoNGmod" in 16 languages; the author's icon with an orange "M" badge | 1.3.3-11 |
+| Name and icon | Glucy, the author's icon | "GlucyMod" in every text and language of the app; the author's icon with an orange "M" badge | after 1.3.3-33 (JugglucoNGmod since 1.3.3-11) |
 | Signing | upstream key | own key, fingerprint in [`mod/mod-cert.sha256`](/mod/mod-cert.sha256) | 1.3.2-2 |
 | In-app update | — | from the releases of this repository: Settings → "App updates"; phone only | 1.3.2-2 |
-| Clone mode, BloodControl service (for AiDEX) | present | do not work: they need secrets of the JugglucoNG author | 1.3.2-2 |
+| Clone mode, BloodControl service (for AiDEX) | present | do not work: they need the author's secrets | 1.3.2-2 |
 
 A row is added when the change has been checked on a phone or a watch and merged into `main`.
 </details>
@@ -108,8 +112,8 @@ A row is added when the change has been checked on a phone or a watch and merged
 Two apps on one sensor interfere with each other: connect a sensor to one of them only.
 
 ## Questions, bugs and ideas
-Write them in [Issues](https://github.com/lbarmen/JugglucoNGmod/issues) of this repository. If a problem also happens
-in the official app, report it to [JugglucoNG Issues](https://github.com/ctqvva/Glucy/issues), checked with the
+Write them in [Issues](https://github.com/lbarmen/GlucyMod/issues) of this repository. If a problem also happens
+in the official app, report it to [Glucy Issues](https://github.com/ctqvva/Glucy/issues), checked with the
 official app. Issues are public: cut glucose values, insulin doses, sensor serial numbers and your Nightscout address
 out of logs and screenshots.
 
@@ -117,11 +121,11 @@ out of logs and screenshots.
 - [mod/CHANGES.md](/mod/CHANGES.md) — changes by version, with dates and checks.
 - [mod/README.md](/mod/README.md) — build, version number, libraries taken from the author's APK.
 - [mod/HOOKS.md](/mod/HOOKS.md) — the few marked lines in the author's files; everything else of ours lives in its
-  own files, so JugglucoNG updates merge easily.
+  own files, so Glucy updates merge easily.
 - What the app itself can do — the [author's README](/README.md).
 
 ## Credits and license
-[JugglucoNG](https://github.com/ctqvva/Glucy) — [ctqvva](https://github.com/ctqvva) and contributors;
-[Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes, JugglucoNG grew out of it. Thanks to them for
+[Glucy](https://github.com/ctqvva/Glucy), formerly JugglucoNG — [ctqvva](https://github.com/ctqvva) and contributors;
+[Juggluco](https://github.com/j-kaltes/Juggluco) — Jaap Korthals Altes, Glucy grew out of it. Thanks to them for
 the open code. License: GPL-3.0, as the original ([LICENSE.txt](/LICENSE.txt)); the sources of each version are the
 tag `mod-…` in this repository.

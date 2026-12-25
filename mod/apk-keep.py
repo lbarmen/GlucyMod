@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: keep the last 5 candidate APKs (phone + wear) on the owner's computer.
+"""GlucyMod: keep the last 5 candidate APKs (phone + wear) on the owner's computer.
 
 Owner's decision 15.11.2026: no backup copy of the repository; instead the APKs of the last 5 candidates stay on the
 computer. A candidate is a `MOD build` run started by hand with release N > 0 that uploaded its artifact
@@ -31,7 +31,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-REPO = 'lbarmen/JugglucoNGmod'
+REPO = 'lbarmen/GlucyMod'
+OLD_REPO = 'lbarmen/JugglucoNGmod'  # its name until 2026-12-25; GitHub leads it to the new one
 WORKFLOW = 'mod-build.yml'
 PACKAGE = 'tk.glucodata.ng.mod'
 KEEP = 5
@@ -141,12 +142,21 @@ def candidate_runs(only_ids):
     return out
 
 
+def app_name(version):
+    """Our name in the files and the title of a candidate: JugglucoNGmod up to upstream's 1.3.3, GlucyMod since 1.3.4."""
+    return 'GlucyMod' if tuple(int(x) for x in version.split('.')) >= (1, 3, 4) else 'JugglucoNGmod'
+
+
+def apk_names(version, n):
+    """File names of a candidate's phone and watch APKs (mod-build.yml gives them)."""
+    return f'{app_name(version)}-{version}-{n}.apk', f'{app_name(version)}-{version}-{n}-wear.apk'
+
+
 def check_candidate(folder, version, n, run_info):
     """Checks on a downloaded candidate; returns (problems, record lines)."""
     problems, rec = [], []
     dist = folder / 'dist'
-    phone = dist / f'JugglucoNGmod-{version}-{n}.apk'
-    wear = dist / f'JugglucoNGmod-{version}-{n}-wear.apk'
+    phone, wear = (dist / name for name in apk_names(version, n))
     ours = norm_hex((ROOT / 'mod' / 'mod-cert.sha256').read_text())
     env = java_env()
     for kind, apk, extra in (('phone', phone, 0), ('wear', wear, 1000000)):

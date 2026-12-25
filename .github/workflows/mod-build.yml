@@ -1,4 +1,4 @@
-# JugglucoNGmod: build of build type `mod` (phone + wear) and checks on the APKs.
+# GlucyMod: build of build type `mod` (phone + wear) and checks on the APKs.
 #
 # test-build (push to main or feature/**, not a push of .md files only; or Run workflow with release 0):
 #   no environment, no secrets. Signed with a one-time key the job creates and deletes itself; release number 0
@@ -118,7 +118,7 @@ jobs:
           echo "::add-mask::$pw"
           keytool -genkeypair -keystore "$kdir/onetime.p12" -storetype PKCS12 \
             -storepass "$pw" -keypass "$pw" -alias onetime -keyalg RSA -keysize 2048 -validity 2 \
-            -dname "CN=JugglucoNGmod one-time test key" > /dev/null 2>&1
+            -dname "CN=GlucyMod one-time test key" > /dev/null 2>&1
           export ORG_GRADLE_PROJECT_thekeyfile="$kdir/onetime.p12"
           export ORG_GRADLE_PROJECT_thepassword="$pw"
           export ORG_GRADLE_PROJECT_thekeyalias=onetime
@@ -163,7 +163,7 @@ jobs:
           echo "::add-mask::$pw"
           keytool -genkeypair -keystore "$kdir/onetime.p12" -storetype PKCS12 \
             -storepass "$pw" -keypass "$pw" -alias onetime -keyalg RSA -keysize 2048 -validity 2 \
-            -dname "CN=JugglucoNGmod one-time test key" > /dev/null 2>&1
+            -dname "CN=GlucyMod one-time test key" > /dev/null 2>&1
           export ORG_GRADLE_PROJECT_thekeyfile="$kdir/onetime.p12"
           export ORG_GRADLE_PROJECT_thepassword="$pw"
           export ORG_GRADLE_PROJECT_thekeyalias=onetime
@@ -368,8 +368,8 @@ jobs:
           [ ${#phones[@]} = 1 ] && [ ${#wears[@]} = 1 ] || {
             echo "::error::expected one phone and one wear APK: ${phones[*]} / ${wears[*]}"; exit 1; }
           mkdir dist
-          phone="dist/JugglucoNGmod-$VERSION-$RELEASE.apk"
-          wear="dist/JugglucoNGmod-$VERSION-$RELEASE-wear.apk"
+          phone="dist/GlucyMod-$VERSION-$RELEASE.apk"
+          wear="dist/GlucyMod-$VERSION-$RELEASE-wear.apk"
           cp "${phones[0]}" "$phone"
           cp "${wears[0]}" "$wear"
           python3 mod/make-update-manifest.py --phone "$phone" > dist/update-manifest.json

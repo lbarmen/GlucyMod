@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: monthly summary of Juggluco (j-kaltes/Juggluco) for the sync chat (stage 2 plan, D2; spec 3.4).
+"""GlucyMod: monthly summary of Juggluco (j-kaltes/Juggluco) for the sync chat (stage 2 plan, D2; spec 3.4).
 
 JugglucoNG does not merge Juggluco; we do not either. A reason to port something by hand: a fix in the Sibionics
 driver, alarms or the watch that JugglucoNG lacks, or a feature the owner needs. Their commit messages are version

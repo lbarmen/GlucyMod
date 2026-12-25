@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# JugglucoNGmod: merge an upstream release into main through a PR sync/<release> (plan of stage 2, D1).
+# GlucyMod: merge an upstream release into main through a PR sync/<release> (plan of stage 2, D1).
 # Run from the computer (Git Bash) by the sync chat, after reading the morning report on GitHub.
 #
 #   bash mod/sync-merge.sh prepare --decision "<text>" --minutes N [--point <tag|commit>]
@@ -19,7 +19,7 @@
 # Needs: git, gh (signed in), python 3. The point and upstream main are fetched; origin is our fork.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-REPO=lbarmen/JugglucoNGmod
+REPO=lbarmen/GlucyMod
 UP=ctqvva/Glucy
 STATE=.git/mod-sync
 PY=python3; "$PY" -c 'import sys' 2>/dev/null || PY=python
