@@ -90,7 +90,11 @@ internal object PumpNoticeNotifier {
             .setSilent(true)
             .setAutoCancel(true)
             .apply { if (tap != null) setContentIntent(tap) }
-            .let { ModTopNotify.onTop(app, it, CHANNEL, id, nextWhen(System.currentTimeMillis()), sinceMs = null) }
+            .let {
+                // the text names the day only of a signal read on a later one; still hanging tomorrow, the header does
+                ModTopNotify.onTop(app, it, CHANNEL, id, nextWhen(System.currentTimeMillis()), sinceMs = null,
+                    atMs = notice.whenMs.takeIf { notice.at.toLocalDate() == notice.readAt.toLocalDate() })
+            }
             .build()
         return try {
             nm.notify(id, n)

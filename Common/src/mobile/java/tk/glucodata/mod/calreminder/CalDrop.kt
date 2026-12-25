@@ -67,11 +67,15 @@ internal class CalDrop {
 
         /**
          * A reminder waits for an answer at [nowMs] ([minuteOfDay] - local): on screen, or swiped or gone by itself and
-         * to be repeated later; the reminder on, inside its hours. "Later", "Not today", a calibration typed while it is
-         * on screen and the end of the series clear the state, and so this.
+         * to be repeated - later, or as soon as its rules agree ([CalRepeatPhase.DUE]); the reminder on, inside its
+         * hours. "Later", "Not today", a calibration typed while it is on screen and the end of the series clear the
+         * state, and so this.
          */
         fun waits(s: CalReminderSettings, state: CalSensorState, nowMs: Long, minuteOfDay: Int): Boolean =
             s.enabled && CalReminderPolicy.inWindow(minuteOfDay, s) &&
-                (state.pendingSinceMs > 0L || CalReminderRepeat.phase(s, state, nowMs, minuteOfDay) == CalRepeatPhase.WAIT)
+                (state.pendingSinceMs > 0L || when (CalReminderRepeat.phase(s, state, nowMs, minuteOfDay)) {
+                    CalRepeatPhase.WAIT, CalRepeatPhase.DUE -> true
+                    CalRepeatPhase.NONE, CalRepeatPhase.END -> false
+                })
     }
 }

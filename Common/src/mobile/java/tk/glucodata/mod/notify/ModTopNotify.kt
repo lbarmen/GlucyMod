@@ -4,7 +4,11 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.service.notification.StatusBarNotification
+import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Locale
 import tk.glucodata.Log
 import tk.glucodata.R
@@ -21,7 +25,7 @@ import tk.glucodata.mod.iob.ModPumpIobLine
  *   row, and with it an important one.
  * - the time: among equals the newer one is higher, so what still hangs gets the present time, silently, every
  *   [LIFT_MS] ([lift], from the pump's watchdog round and the calibration check). The header's clock would then claim
- *   the notification is new, so it is off and "since 14:05" stands there instead.
+ *   the notification is new, so it is off and "since 14:05" stands there instead ([header]).
  *
  * A channel without sound and vibration never pops up either: Android shows a pop-up by importance alone, so such a
  * notification is posted silent ([NotificationCompat.Builder.setSilent]).
@@ -47,8 +51,15 @@ internal object ModTopNotify {
     /** What still hangs is lifted this often. */
     const val LIFT_MS = 10 * 60_000L
 
+    /** One shown this recently may still sound or stand popped up: a silent update would take its pop-up away. */
+    const val NEW_MS = 60_000L
+
     /** Wall clock when the notification goes by itself: a lift must not start its hour anew. */
     private const val EXTRA_UNTIL = "tk.glucodata.mod.notify.UNTIL"
+
+    /** The times behind [header], for the lift: by then the day may be over. */
+    private const val EXTRA_SINCE = "tk.glucodata.mod.notify.SINCE"
+    private const val EXTRA_AT = "tk.glucodata.mod.notify.AT"
 
     /** What a new channel takes over from the person's choice on the old one. */
     data class Taken(val off: Boolean, val silent: Boolean)
@@ -115,14 +126,18 @@ internal object ModTopNotify {
 
     /**
      * What a notification [id] on [channel] (made before) needs to stay at the top: its own group, the present time
-     * without a clock in the header, "since [sinceMs]" there instead (null - the text names the time itself), silent on
-     * a channel without sound and vibration. [untilMs] - it goes by itself then, however often it is lifted.
+     * without a clock in the header, [header] there instead - of [sinceMs], when the cause began, or of [atMs], when a
+     * text names only the hour of its event -, silent on a channel without sound and vibration. [untilMs] - it goes by
+     * itself then, however often it is lifted.
      */
     fun onTop(
-        app: Context, b: NotificationCompat.Builder, channel: String, id: Int, nowMs: Long, sinceMs: Long?, untilMs: Long? = null,
+        app: Context, b: NotificationCompat.Builder, channel: String, id: Int, nowMs: Long, sinceMs: Long?,
+        untilMs: Long? = null, atMs: Long? = null,
     ): NotificationCompat.Builder {
         b.setPriority(NotificationCompat.PRIORITY_HIGH).setGroup("mod_top_$id").setWhen(nowMs).setShowWhen(false)
-        if (sinceMs != null) b.setSubText(app.getString(R.string.mod_top_since, clock(app, sinceMs)))
+        header(app, nowMs, sinceMs, atMs)?.let { b.setSubText(it) }
+        if (sinceMs != null) b.extras.putLong(EXTRA_SINCE, sinceMs)
+        if (atMs != null) b.extras.putLong(EXTRA_AT, atMs)
         if (soundless(app, channel)) b.setSilent(true)
         if (untilMs != null) {
             b.setTimeoutAfter((untilMs - nowMs).coerceAtLeast(1L))
@@ -139,39 +154,74 @@ internal object ModTopNotify {
     /** The clock time in the phone's own format. */
     internal fun clock(app: Context, ms: Long): String {
         val locale = Locale.getDefault()
-        return ModPumpIobLine.clock(ms, java.time.ZoneId.systemDefault(), ModPumpIobLine.clockPattern(app, locale), locale)
+        return ModPumpIobLine.clock(ms, ZoneId.systemDefault(), ModPumpIobLine.clockPattern(app, locale), locale)
+    }
+
+    /**
+     * The header's line in place of its clock: "since 14:05", begun on another day - "since 24 Dec, 14:05"; for an event
+     * at [atMs] whose text names only the hour - its day, once that is not today. null - nothing to add.
+     */
+    internal fun header(app: Context, nowMs: Long, sinceMs: Long?, atMs: Long?): String? {
+        val zone = ZoneId.systemDefault()
+        fun date(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        fun day(ms: Long): String {
+            val locale = Locale.getDefault()
+            return ModPumpIobLine.clock(ms, zone, DateFormat.getBestDateTimePattern(locale, "dMMM"), locale)
+        }
+        return when {
+            sinceMs != null -> {
+                val time = clock(app, sinceMs)
+                app.getString(R.string.mod_top_since, if (date(sinceMs) == date(nowMs)) time else "${day(sinceMs)}, $time")
+            }
+            atMs != null && date(atMs) != date(nowMs) -> day(atMs)
+            else -> null
+        }
     }
 
     /** A notification of time [whenMs] is due for a lift; a time ahead of the clock (it went back) too. */
     fun liftDue(whenMs: Long, nowMs: Long): Boolean = nowMs - whenMs >= LIFT_MS || whenMs > nowMs
 
     /**
-     * Gives the present time to those of our top notifications that still hang and are [LIFT_MS] old: silently (a lift
-     * never sounds, not even when the person swiped the notification at that very moment), text, buttons and "since" as
-     * they were. One past its own end goes. Cheap when nothing hangs; any thread, never throws.
+     * Gives the present time to our top notifications that still hang once one of them is [LIFT_MS] old: silently (a
+     * lift never sounds, not even when the person swiped the notification at that very moment), text and buttons as they
+     * were, "since" with its day once that is over. All of them together and in the order they stand - one lifted alone
+     * would pass a newer one; one shown this minute ([NEW_MS]) is left as it is, above them. One past its own end goes.
+     * Cheap when nothing hangs; any thread, never throws.
      */
     fun lift(context: Context, nowMs: Long = System.currentTimeMillis()) {
         try {
             val app = context.applicationContext
             val nm = app.getSystemService(NotificationManager::class.java) ?: return
-            for (sbn in nm.activeNotifications.orEmpty()) {
-                val n = sbn.notification ?: continue
-                if (sbn.id !in IDS || n.channelId !in CHANNELS || !liftDue(n.`when`, nowMs)) continue
-                val until = n.extras?.getLong(EXTRA_UNTIL, 0L)?.takeIf { it > 0L }
-                if (until != null && until <= nowMs) {
-                    nm.cancel(sbn.tag, sbn.id)
-                    continue
-                }
-                val b = Notification.Builder.recoverBuilder(app, n)
-                    .setWhen(nowMs)
-                    .setShowWhen(false)
-                    .setOnlyAlertOnce(true)
-                    .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
-                if (until != null) b.setTimeoutAfter(until - nowMs)
-                nm.notify(sbn.tag, sbn.id, b.build())
-            }
+            val ours = active(nm)
+            if (ours.none { liftDue(it.notification.`when`, nowMs) }) return
+            val (new, hanging) = ours.partition { nowMs - it.notification.`when` in 0L until NEW_MS }
+            val top = new.minOfOrNull { it.notification.`when` - 1L } ?: nowMs
+            hanging.sortedByDescending { it.notification.`when` }.forEachIndexed { i, sbn -> liftOne(app, nm, sbn, nowMs, top - i) }
         } catch (t: Throwable) {
             Log.w(TAG, "not lifted (${t.javaClass.simpleName})")
         }
+    }
+
+    private fun active(nm: NotificationManager): List<StatusBarNotification> =
+        nm.activeNotifications.orEmpty().filter { it.id in IDS && it.notification?.channelId in CHANNELS }
+
+    private fun liftOne(app: Context, nm: NotificationManager, sbn: StatusBarNotification, nowMs: Long, whenMs: Long) {
+        val n = sbn.notification
+        fun kept(key: String) = n.extras?.getLong(key, 0L)?.takeIf { it > 0L }
+        val until = kept(EXTRA_UNTIL)
+        // answered, replaced or swiped since the list was read (another thread): the old one must not come back over it
+        if (active(nm).none { it.id == sbn.id && it.tag == sbn.tag && it.postTime == sbn.postTime }) return
+        if (until != null && until <= nowMs) {
+            nm.cancel(sbn.tag, sbn.id)
+            return
+        }
+        val b = Notification.Builder.recoverBuilder(app, n)
+            .setWhen(whenMs)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        header(app, nowMs, kept(EXTRA_SINCE), kept(EXTRA_AT))?.let { b.setSubText(it) }
+        if (until != null) b.setTimeoutAfter(until - nowMs)
+        nm.notify(sbn.tag, sbn.id, b.build())
     }
 }

@@ -20,6 +20,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
 import tk.glucodata.R
+import tk.glucodata.mod.notify.ModTopNotify
 import tk.glucodata.mod.pumpbt.PumpNotice
 import tk.glucodata.mod.pumpbt.PumpNoticeKind
 import tk.glucodata.mod.pumpbt.PumpNoticeNotifier
@@ -69,9 +70,12 @@ class PumpNoticeNotifierTest {
         assertEquals(PumpNoticeNotifier.CHANNEL, n.channelId)
         assertEquals("Pump: low reservoir", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("18.5 U left then · at 04:22", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-        // the signal's time is in the text: the header shows no clock, which a lift would make wrong
+        // the signal's hour is in the text: the header shows no clock, which a lift would make wrong - only the day, and
+        // only once it is over (this signal is of 2026-10-15)
         assertFalse(n.extras.getBoolean(Notification.EXTRA_SHOW_WHEN))
-        assertNull(n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+        val at = at(4, 22).atZone(ZONE).toInstant().toEpochMilli()
+        assertNull(ModTopNotify.header(app, at + 60_000L, null, at))
+        assertEquals(ModTopNotify.header(app, System.currentTimeMillis(), null, at), n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString())
         // quiet though at the top: posted silent, the channel without sound or vibration
         assertEquals(Notification.GROUP_ALERT_SUMMARY, n.groupAlertBehavior)
         assertFalse(channel.shouldVibrate())
@@ -106,6 +110,7 @@ class PumpNoticeNotifierTest {
         val n = shown(PumpNoticeKind.OTHER)!!
         assertEquals("Pump: signal", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Details on the pump · 14.10 at 23:10 (code 0x06B)", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertNull("the text names the day itself", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
     }
 
     @Test

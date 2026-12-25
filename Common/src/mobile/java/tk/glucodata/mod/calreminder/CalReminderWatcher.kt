@@ -155,6 +155,7 @@ object CalReminderWatcher {
                 s, judged, now, minute, sensor.ok, sensor.ageHours,
             )
             if (reason != null) {
+                if (repeat) dropOff(now, reason)
                 if (reason == "sensor") return note("sensor ${sensor.why}")
                 return note(if (repeat) "repeat: $reason" else reason)
             }
@@ -179,7 +180,10 @@ object CalReminderWatcher {
                 return note("unanswered: calibrated since, no repeat")
             }
             when (val d = CalReminderPolicy.choose(s, judged, now, reading.mmol, all)) {
-                is CalDecision.Wait -> note(if (repeat) "repeat: ${d.reason}" else d.reason)
+                is CalDecision.Wait -> {
+                    if (repeat) dropOff(now, d.reason)
+                    note(if (repeat) "repeat: ${d.reason}" else d.reason)
+                }
                 is CalDecision.Remind -> {
                     val mark = CalReminderInputs.idMark()
                     val shown = CalReminderNotifier.postReminder(app, d, reading.mmol)
@@ -205,14 +209,17 @@ object CalReminderWatcher {
      * The drop of the always-on block ([CalDrop]), apart from the reminder's own rules: their count of steady checks,
      * their five minutes and their log line stay as they are. While a reminder waits the history and the trend are read
      * with each reading - an hour, the repeats included a few hours a day at most. A swiped reminder and a calibration
-     * typed since: answered, though the rules above notice it only when the repeat is due.
+     * typed since: answered, though the rules above notice it only when the repeat is due. The repeat due: a lit drop
+     * stays until the glucose moves or those rules say no ([dropOff]); one that is out comes back with the reminder
+     * itself, so the history is not read for it till then.
      */
     private fun lookForDrop(s: CalReminderSettings, sensor: CalReminderInputs.Sensor, state: CalSensorState, now: Long, minute: Int) {
         val before = aodDrop.lit(now)
         try {
             val waits = sensor.ok && CalDrop.waits(s, state, now, minute) &&
                 !(state.unansweredMs > 0L && CalReminderRepeat.calibratedSince(state, CalReminderInputs.points(sensor.serial)))
-            if (!waits) {
+            val due = CalReminderRepeat.phase(s, state, now, minute) == CalRepeatPhase.DUE
+            if (!waits || (due && !before)) {
                 aodDrop.off()
             } else if (aodDrop.due(now)) {
                 val reading = CalReminderInputs.reading(sensor.serial, now)
@@ -224,6 +231,12 @@ object CalReminderWatcher {
         }
         val after = aodDrop.lit(now)
         if (after != before) CalReminderLog.i(if (after) "drop on: steady again" else "drop off")
+    }
+
+    /** The repeat is due and its rules say no ([why]): no calibration is asked for now. */
+    private fun dropOff(now: Long, why: String) {
+        if (aodDrop.lit(now)) CalReminderLog.i("drop off: $why")
+        aodDrop.off()
     }
 
     /**

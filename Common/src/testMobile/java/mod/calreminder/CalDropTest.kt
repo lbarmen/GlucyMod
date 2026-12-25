@@ -144,7 +144,7 @@ class CalDropTest {
         val swiped = CalReminderRepeat.unanswered(s, shown)
         assertTrue(waits(swiped))
         assertTrue(waits(swiped, 59))
-        assertFalse("the repeat is due: judged anew, lit again when it is shown", waits(swiped, 60))
+        assertTrue("the repeat is due: still not answered", waits(swiped, 60))
         // "remind again" is off: a swipe is the end of it
         val once = s.copy(repeatMinutes = 0)
         assertFalse(waits(CalReminderRepeat.unanswered(once, shown), settings = once))

@@ -187,7 +187,7 @@ class ModTopNotifyTest {
         channel()
         post(pump, ModTopNotify.PUMP, now, sinceMs = now - 40 * min)
         val since = shown(pump)!!.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString()
-        assertEquals(app.getString(R.string.mod_top_since, ModTopNotify.clock(app, now - 40 * min)), since)
+        assertEquals(ModTopNotify.header(app, now, now - 40 * min, null), since)
         ModTopNotify.lift(app, now + 10 * min - 1)
         assertEquals("not yet", now, shown(pump)!!.`when`)
         ModTopNotify.lift(app, now + 10 * min)
@@ -204,6 +204,48 @@ class ModTopNotifyTest {
         assertEquals("mod_top_$pump", n.group)
         assertEquals(ModTopNotify.PUMP, n.channelId)
         assertEquals(1, nm.activeNotifications.size)
+    }
+
+    @Test
+    fun onceTheDayIsOverTheHeaderNamesIt() {
+        val zone = java.time.ZoneId.systemDefault()
+        fun at(day: Int, h: Int, m: Int) = java.time.ZonedDateTime.of(2026, 12, day, h, m, 0, 0, zone).toInstant().toEpochMilli()
+        fun header(nowMs: Long, sinceMs: Long?, atMs: Long? = null) = ModTopNotify.header(app, nowMs, sinceMs, atMs)
+        val clock = ModTopNotify.clock(app, at(24, 14, 5))
+        assertEquals("since $clock", header(at(24, 23, 59), at(24, 14, 5)))
+        val later = header(at(25, 0, 1), at(24, 14, 5))!!
+        assertTrue(later, later.startsWith("since ") && later.contains("24") && later.endsWith(", $clock"))
+        // an event whose text names only its hour: nothing today, the day alone later
+        assertNull(header(at(24, 23, 59), null, at(24, 14, 5)))
+        val day = header(at(25, 0, 1), null, at(24, 14, 5))!!
+        assertTrue(day, day.contains("24") && !day.contains(clock))
+        assertNull(header(at(25, 0, 1), null, null))
+        // and the lift that comes after midnight adds it
+        channel()
+        post(pump, ModTopNotify.PUMP, at(24, 23, 55), sinceMs = at(24, 14, 5))
+        ModTopNotify.lift(app, at(25, 0, 5))
+        assertEquals(later, shown(pump)!!.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    }
+
+    @Test
+    fun allAreLiftedTogetherInTheirOrderAndANewOneIsLeftAlone() {
+        channel()
+        channel(silent = true, id = ModTopNotify.NOTICES)
+        val oldest = 1_947_060
+        val middle = 1_947_003
+        post(oldest, ModTopNotify.NOTICES, now)
+        post(middle, ModTopNotify.PUMP, now + 6 * min)
+        ModTopNotify.lift(app, now + 10 * min)
+        assertEquals("the newer one stays above", now + 10 * min, shown(middle)!!.`when`)
+        assertEquals(now + 10 * min - 1, shown(oldest)!!.`when`)
+        // one that has just popped up and sounds: untouched, and above the lifted ones
+        post(pump, ModTopNotify.PUMP, now + 20 * min - 5_000)
+        ModTopNotify.lift(app, now + 20 * min)
+        val new = shown(pump)!!
+        assertEquals(now + 20 * min - 5_000, new.`when`)
+        assertEquals(Notification.GROUP_ALERT_ALL, new.groupAlertBehavior)
+        assertEquals(now + 20 * min - 5_001, shown(middle)!!.`when`)
+        assertEquals(now + 20 * min - 5_002, shown(oldest)!!.`when`)
     }
 
     @Test
