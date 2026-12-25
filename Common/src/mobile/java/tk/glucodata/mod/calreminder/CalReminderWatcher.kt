@@ -18,6 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import tk.glucodata.UiRefreshBus
+import tk.glucodata.mod.aod.ModAodMarks
+import tk.glucodata.mod.notify.ModTopNotify
 
 /**
  * JugglucoNGmod, calibration reminder: the check, on our own thread, on every bump of upstream's
@@ -26,7 +28,9 @@ import tk.glucodata.UiRefreshBus
  *
  * Each bump: cheap checks in memory first ([CalReminderPolicy.gate]); the heavy part (their history and trend) at most
  * once per [CalReminderPolicy.HEAVY_GAP_MS]; while a reminder waits, every bump looks for a calibration typed since
- * (in memory once loaded). Bursts of bumps queue one check. Never throws into upstream's code.
+ * (in memory once loaded). Bursts of bumps queue one check. Never throws into upstream's code. Since build 48 each check
+ * also lifts our notifications that still hang ([ModTopNotify.lift]) and keeps the drop of the always-on block
+ * ([CalDrop], [ModAodMarks]).
  */
 object CalReminderWatcher {
 
@@ -39,6 +43,7 @@ object CalReminderWatcher {
     private var lastReason: String? = null
     private var hourBucket = -1L
     private var heavyThisHour = 0
+    private val aodDrop = CalDrop()
 
     @Synchronized
     fun start(context: Context) {
@@ -52,6 +57,7 @@ object CalReminderWatcher {
             }).launch {
                 UiRefreshBus.revision.drop(1).collect { queue(app) }
             }
+            ModAodMarks.calibrationDue = { nowMs -> dropLit(app, nowMs) }
             CalReminderLog.i("started")
         } catch (t: Throwable) {
             CalReminderLog.w("not started (${t.javaClass.simpleName})")
@@ -93,13 +99,22 @@ object CalReminderWatcher {
 
     /** One look (our thread). Never throws. */
     private fun check(app: Context) {
+        // before any way out: the pump's watchdog, which lifts them too, is silent while the pump is off
+        ModTopNotify.lift(app)
         try {
             val s = CalReminderStore.settings(app)
-            if (!s.enabled) return note("off")
-            val sensor = CalReminderInputs.sensor() ?: return note("no sensor")
+            if (!s.enabled) {
+                aodDrop.off()
+                return note("off")
+            }
+            val sensor = CalReminderInputs.sensor() ?: run {
+                aodDrop.off()
+                return note("no sensor")
+            }
             if (stabilitySensor != sensor.serial) {
                 stability.reset()
                 stabilitySensor = sensor.serial
+                aodDrop.off()
             }
             val now = System.currentTimeMillis()
             var state = CalReminderStore.state(app, sensor.serial)
@@ -123,6 +138,7 @@ object CalReminderWatcher {
 
             // a reminder nobody answered (07.12): after the interval it is judged again, as if it had not been shown
             val minute = CalReminderNotifier.minuteOfDay()
+            lookForDrop(s, sensor, state, now, minute)
             var repeat = false
             when (CalReminderRepeat.phase(s, state, now, minute)) {
                 CalRepeatPhase.NONE -> {}
@@ -172,6 +188,7 @@ object CalReminderWatcher {
                             if (repeat) CalReminderRepeat.reshown(it, d.kind, d.level, now, mark)
                             else it.shown(d.kind, d.level, now, mark)
                         }
+                        aodDrop.shown(now)
                         lastReason = null
                         CalReminderLog.i("remind ${d.kind} ${d.level} days=${d.daysSince}" + if (repeat) " (repeat)" else "")
                     } else {
@@ -183,6 +200,38 @@ object CalReminderWatcher {
             note("check failed ${t.javaClass.simpleName}")
         }
     }
+
+    /**
+     * The drop of the always-on block ([CalDrop]), apart from the reminder's own rules: their count of steady checks,
+     * their five minutes and their log line stay as they are. While a reminder waits the history and the trend are read
+     * with each reading - an hour, the repeats included a few hours a day at most. A swiped reminder and a calibration
+     * typed since: answered, though the rules above notice it only when the repeat is due.
+     */
+    private fun lookForDrop(s: CalReminderSettings, sensor: CalReminderInputs.Sensor, state: CalSensorState, now: Long, minute: Int) {
+        val before = aodDrop.lit(now)
+        try {
+            val waits = sensor.ok && CalDrop.waits(s, state, now, minute) &&
+                !(state.unansweredMs > 0L && CalReminderRepeat.calibratedSince(state, CalReminderInputs.points(sensor.serial)))
+            if (!waits) {
+                aodDrop.off()
+            } else if (aodDrop.due(now)) {
+                val reading = CalReminderInputs.reading(sensor.serial, now)
+                aodDrop.look(now, reading != null && reading.steady && CalReminderPolicy.inRange(reading.mmol, s), s.stableMinutes)
+            }
+        } catch (t: Throwable) {
+            aodDrop.off()
+            CalReminderLog.w("drop not judged (${t.javaClass.simpleName})")
+        }
+        val after = aodDrop.lit(now)
+        if (after != before) CalReminderLog.i(if (after) "drop on: steady again" else "drop off")
+    }
+
+    /**
+     * The drop at a drawing: the last look, and the reminder still waits by its stored state - "Later", "Not today", the
+     * reminder turned off and the end of its hours count at once, without waiting for the next reading.
+     */
+    private fun dropLit(app: Context, nowMs: Long): Boolean = aodDrop.lit(nowMs) &&
+        CalDrop.waits(CalReminderStore.settings(app), CalReminderStore.currentState(app), nowMs, CalReminderNotifier.minuteOfDay(nowMs))
 
     /** Why nothing was shown - logged only when it changes (a reading a minute must not fill the log). */
     private fun note(reason: String) {
