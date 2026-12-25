@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -26,7 +28,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 
 
 
@@ -59,7 +60,9 @@ import tk.glucodata.R
 import tk.glucodata.share.DexcomShareRegion
 import tk.glucodata.share.DexcomShareSettings
 import tk.glucodata.share.DexcomShareUploader
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.components.IconButtonTooltip
 import tk.glucodata.ui.components.MasterSwitchCard
 import tk.glucodata.ui.components.SectionLabel
@@ -133,8 +136,8 @@ fun DexcomShareSettingsScreen(navController: NavController) {
     val credentialsRequiredText = stringResource(R.string.dexcom_share_credentials_required)
     val testOkText = stringResource(R.string.dexcom_share_test_ok)
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0.dp),
+    AppScaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.dexcom_share_settings_title),
@@ -146,7 +149,8 @@ fun DexcomShareSettingsScreen(navController: NavController) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .consumeWindowInsets(padding)
+                .verticalScroll(rememberScrollState().scrollsUnderTopBar())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {

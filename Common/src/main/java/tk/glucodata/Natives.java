@@ -38,6 +38,16 @@ public class Natives {
                         System.loadLibrary("g");
                         android.util.Log.d(LOG_ID, "after LoadLibrary");
                         Applic.Nativesloaded = true;
+                        // Register the callback while running on a Java thread with the app
+                        // class loader. Native HTTP workers must not FindClass app classes.
+                        if (BuildConfig.isWear != 1) {
+                                try {
+                                        if (!registerJournalTreatmentServer(JournalSnapshotAccess.class))
+                                                android.util.Log.e(LOG_ID, "Journal treatment server registration failed");
+                                } catch (Throwable error) {
+                                        android.util.Log.e(LOG_ID, "Journal treatment server unavailable", error);
+                                }
+                        }
                 }
 
                 catch (Throwable error) {
@@ -50,6 +60,19 @@ public class Natives {
                 }
 
         }
+
+        // Dexcom Clarity upload (net/clarity). Every call is safe in builds without the
+        // uploader: it then reports "not built"/unavailable instead of failing.
+        public static native ClarityStatus clarityStatus();
+        public static native int[] clarityCategories();
+        public static native String claritySetCategories(int[] categories, float[] weights);
+        public static native String clarityConfigure(boolean enabled, boolean libre3History, boolean numbers, long since);
+        public static native String clarityImport(byte[] data);
+        /** Returns {authorizationUrl, error}; exactly one of them is non-empty. */
+        public static native String[] clarityLoginBegin(String country, String locale, String manufacturer, String model, String osVersion);
+        /** Empty callback resumes a sign-in whose tokens were saved before discovery failed. */
+        public static native String clarityLoginFinish(String callback);
+        public static native void clarityWake();
 
         public static native int nfcdata(byte[] uid, byte[] info, byte[] dat);
 
@@ -74,6 +97,8 @@ public class Natives {
 
         // public static native void calccurvegegs();
         public static native void startthreads();
+
+        private static native boolean registerJournalTreatmentServer(Class<?> provider);
 
         public static native void startmeals();
 
@@ -133,6 +158,9 @@ public class Natives {
 
         public static native int[] getTemperatureDataByName(String sensorname);
 
+        /** One entry per stream reading with a temperature: its second << 16 | 0.1 °C. Null without a native record. */
+        public static native long[] getStreamTemperatures(String sensorname);
+
         public static native boolean sameSensor(long one, long two);
 
         public static native String getSensorName(long dataptr);
@@ -172,12 +200,15 @@ public class Natives {
         public static native long getSensorEndTime(long dataptr, boolean official);
 
         public static native long[] getSensorUiSnapshot(String sensorname);
+        /** Native history grid in seconds, or zero for an uninitialized grid. */
+        public static native long getWearStreamOrigin(String sensorname);
 
         public static native String getSensorStatusByName(String sensorname);
 
         public static native long getSensorEndTimeFromSensorptr(long sensorptr, boolean official);
 
         public static native String[] activeSensors();
+        public static native String[] wearHistorySensors(long afterSec, long throughSec);
 
         public static native byte[] bluetoothOnKey(byte[] sensorident, byte[] patchinfo);
 
@@ -207,6 +238,8 @@ public class Natives {
         public static native int getfirstNum(long ptr);
 
         public static native int getlastNum(long ptr);
+        public static native boolean validNumRange(long ptr, int start, int end, int firstTime);
+        public static native boolean validNumReference(int label, int meal);
 
         public static native int getlastpolledNum(long ptr);
 
@@ -346,7 +379,6 @@ public class Natives {
 
         public static native void lastpage();
 
-        public static native String getLibraryName();
         // s/^extern.*JNIEXPORT[ ]*j*\([a-zA-Z]*\)[ ]*JNICALL[
         // ]*fromjava(\([^)]*\))(JNIEnv[^,]*,[^,)]*[,)]\([^){]*\)[^a-zA-Z0-9]*$/public
         // static native \1 \2(\3);/g
@@ -702,14 +734,6 @@ public class Natives {
 
         // public static native void startwatchserver( );
         // public static native void stopwatchserver( );
-        public static native int V1(int i, int i2, byte[] ar1, byte[] ar2);
-
-        public static native byte[] V2(int i, int i2, byte[] ar1, byte[] ar2);
-
-        public static native boolean abbottinit();
-
-        public static native boolean abbottreinit();
-
         public static native byte[] getstreamingAuthenticationData(long dataptr);
 
         public static native byte[] getsensorident(long dataptr);
@@ -718,9 +742,8 @@ public class Natives {
 
         public static native int getLibreVersion(long dataptr);
 
-        public static native void USenabledStreaming(byte[] sensorident, byte[] jauth, byte[] address);
-
-        public static native void closedynlib();
+        /** Saves the Gen2 BLE address and provisioning record; false when no scanned sensor matches. */
+        public static native boolean USenabledStreaming(byte[] sensorident, byte[] patchinfo, byte[] jauth, byte[] address);
 
         public static native strGlucose lastglucose();
         /** Latest valid stream reading for this sensor only; never falls back to a peer. */
@@ -731,7 +754,9 @@ public class Natives {
         /**
          * Multi-sensor variant: get glucose history for a specific sensor by its short name.
          * Returns same format as getGlucoseHistory: [time_sec, auto_mgdl*10, raw_mgdl*10, ...]
-         * Returns null if sensor not found or has no data.
+         * Returns an empty array when the record was opened but holds no samples
+         * in the window; null only when the sensor is not found or its files
+         * cannot be opened/mapped.
          */
         public static native long[] getGlucoseHistoryForSensor(String sensorName, long starttime);
 
@@ -773,11 +798,15 @@ public class Natives {
          */
         public static native int addGlucoseStreamBatchWithRawTemp(long[] times, float[] glucoses, float[] raws, float[] temperatures, String sensorId);
 
-        /** Import managed Wear history. Local/unknown populated records retain their
-         * origin and occupied samples even while disconnected. Proven peer-only records
-         * retain ordinary import behavior. The provenance check and import are atomic
-         * with local writes; localOwner also forces gap-only import during warm-up. */
-        public static native int importWearGlucoseStreamBatchWithRawTemp(long[] times, float[] glucoses, float[] raws, float[] temperatures, String sensorId, boolean localOwner);
+        /** {@link #addGlucoseStreamBatchWithRawTemp} with the sensor's own trend, 1 (falling
+         * quickly) to 5 (rising quickly), or 0 for a reading that came without one. */
+        public static native int addGlucoseStreamBatchWithTrend(long[] times, float[] glucoses, float[] raws, float[] temperatures, int[] trends, String sensorId);
+
+        /** Import WearSync2 history on the existing native grid. A source origin can
+         * initialize a fresh grid. On Wear, ordinary sync may correct mirror slots,
+         * while local or unclassified driver history and repairs only fill gaps.
+         * The provenance check and import are atomic with local writes. */
+        public static native int importWearGlucoseStreamBatchWithRawTemp(long[] times, float[] glucoses, float[] raws, float[] temperatures, String sensorId, boolean localOwner, long sourceOrigin, boolean repairOnly);
 
         /** Stores an upstream final primary with persisted per-reading provenance. */
         public static native int addResolvedGlucoseStreamBatchWithRawTemp(long[] times, float[] glucoses, float[] raws, float[] temperatures, String sensorId);
@@ -791,10 +820,14 @@ public class Natives {
         public static native void setSensorWearDays(String sensorId, int days);
         /** ManagedSensorUiFamily.nativeCode; 0 clears. Travels in info.dat, so a Clone receiver sees it. */
         public static native void setSensorManagedFamily(String sensorId, int code);
+        /** Libre 3 only: the activation lifeCount counts from, for LibreView's history record numbers. */
+        public static native void setManagedLibre3Activation(String sensorId, long activationSec);
         public static native int getSensorManagedFamily(long dataptr);
         /** Updates an existing native record without allocating a BLE stream pointer. */
         public static native boolean setSensorViewMode(String sensorId, int mode);
 
+        /** Actual mapped minute-slot capacity; 0 when the shell does not exist. */
+        public static native int getSensorStreamCapacity(String sensorId);
         public static native boolean hasSensorStreamCapacity(String sensorId, int minimumRecords);
 
         public static native void rebaseDirectStreamWindow(String sensorId, long startTimeSec);
@@ -861,14 +894,14 @@ public class Natives {
         // \2(\3);/g
         // public static native int getlastGen( );
         // public static native void setlastGen(int val);
-        public static native boolean switchgen2();
-
         // public static native void logBluetoothGattCharacteristic(String jmess,
         // BluetoothGattCharacteristic bluetoothGattCharacteristic);
 
         public static native void clearlibreFromMSec(long from);
 
         public static native void wakelibreview(int min);
+        /** A new Libre 3 reading is stored natively; sends it when LibreView is set to send each one. */
+        public static native void wakeLibreviewForLiveReading();
 
         public static native void setlibrebaseurl(boolean l3, String baseurl);
 
@@ -884,13 +917,21 @@ public class Natives {
 
         public static native String getlibreDeviceID(boolean l3);
 
-        public static native void setlibreAccountID(String AccountID);
+        private static native void setlibreAccountIDNative(String accountID);
+        public static void setlibreAccountID(String accountID) {
+                setlibreAccountIDNative(accountID);
+                LibreViewAccountState.changed();
+        }
 
         public static native void askServerforAccountID();
 
         public static native long getlibreAccountIDnumber();
 
-        public static native void setlibreAccountIDnumber(long num);
+        private static native void setlibreAccountIDnumberNative(long num);
+        public static void setlibreAccountIDnumber(long num) {
+                setlibreAccountIDnumberNative(num);
+                LibreViewAccountState.changed();
+        }
 
         public static native String getlibreAccountID();
 
@@ -916,29 +957,16 @@ public class Natives {
          * public static native String getGuardianLastNameName( );
          */
 
-        // public static native long interpret3NFC1(byte[] b);
-        public static native long interpret3NFC2(byte[] nfc1, byte[] b, long time);
 
-        public static native long getLibre3secs(byte[] nfc1ar);
 
-        public static native long getLibre3Sensorptr(String sensorid, long starttime);
 
-        public static native long getLibre3SensorptrPD(String sensorid, long starttime, byte[] pin,
-                        String deviceaddress);
 
-        public static native long saveLibre3MinuteL(long sensorptr, byte[] mindata);
 
-        public static native boolean saveLibre3fastData(long sensorptr, byte[] mindata);
 
-        public static native boolean saveLibre3History(long sensorptr, byte[] mindata);
 
-        public static native int libre3EventLog(long sensorptr, byte[] logs);
 
-        public static native void setLibre3kAuth(long sensorptr, byte[] kauthin);
 
-        public static native byte[] getLibre3kAuth(long sensorptr);
 
-        public static native int libre3processpatchstatus(long sensorptr, byte[] status);
 
         public static native byte[] getpin(long sensorptr);
 
@@ -946,11 +974,8 @@ public class Natives {
 
         public static native int getlastHistoricLifeCountReceived(long sensorptr);
 
-        public static native byte[] libre3ControlHistory(int arg, int from);
 
-        public static native byte[] libre3ClinicalControl(int arg, int from);
 
-        public static native byte[] libre3EventLogControl(int arg);
 
         public static native void initjuggluco(String filesdir);
 
@@ -966,13 +991,8 @@ public class Natives {
 
         public static native void showbytes(String mess, byte[] ar);
 
-        // public static native boolean loadECDHCrypto( );
-        // public static native boolean loadNFC( );
-        public static native int startTimeIDsum(byte[] uit, long time, long accountID);
 
-        public static native int processint(int i2, byte[] bArr, byte[] bArr2);
 
-        public static native byte[] processbar(int i2, byte[] bArr, byte[] bArr2);
 
         public static native boolean getShownintro();
 
@@ -986,17 +1006,12 @@ public class Natives {
 
         public static native void setkerfstokblack(boolean val);
 
-        public static native long initcrypt(long prev, byte[] key, byte[] iv);
 
-        public static native void endcrypt(long jptr);
 
-        public static native byte[] intEncrypt(long cryptptr, int kind, byte[] plain);
 
-        public static native byte[] intDecrypt(long cryptptr, int kind, byte[] encrypted);
 
         public static native float thresholdchange(float drate);
 
-        // public static native void enddebug();
         public static native boolean message(byte[] data);
 
         public static native boolean getBlueMessage(int index);
@@ -1069,6 +1084,10 @@ public class Natives {
 
         /** Reactivates every native slot of this id, including one removed by the user; false for an unknown id. */
         public static native boolean unfinishSensorById(String sensorId);
+
+        /** These match the full native slot name, including for ids that resemble a short alias. */
+        public static native boolean sensorRemovedByFullName(String sensorId);
+        public static native void setSensorRemovedByFullName(String sensorId, boolean removed);
 
         public static native long manualLibreAccountIDnumber();
 
@@ -1267,6 +1286,10 @@ public class Natives {
         public static native int getSensorWarmupMinutes(long dataptr);
 
         public static native long getSensorStartmsecFromSensorptr(long sensorptr);
+        public static native int getSensorWarmupMinutesByName(String sensor);
+
+        /** Family of the retained native record, independent of managed pairing metadata. */
+        public static native int getSensorManagedFamilyFromSensorptr(long sensorptr);
 
         // public static native void setnightscoutV3(boolean val);
         public static native boolean getnightscoutV3();
@@ -1275,7 +1298,7 @@ public class Natives {
 
         public static native int healthConnectfromSensorptr(long sensorptr);
 
-        public static native void healthConnectWritten(long sensorptr, int pos);
+        public static native boolean healthConnectWritten(long sensorptr, int pos);
 
         public static native void sethealthConnect(boolean val);
 
@@ -1382,6 +1405,8 @@ public class Natives {
 
         public static native void dexResetKeys(long dataptr);
 
+        // timeres carries the timestamp, packed glucose result, and packet status
+        // (0 = ordinary response, 1 = warm-up, 2 = display-only repeat).
         public static native boolean dexcomProcessData(long dataptr, byte[] bluetoothdata, long[] timeres);
 
         public static native byte[] getDexbackfillcmd(long dataptr);
@@ -1613,17 +1638,22 @@ public class Natives {
         public static native long accuProcessData(long dataptr, byte[] value, long mmsec);
 
         // CareSens Air (cpp/air/java.cpp)
-        public static native long airProcessData(long dataptr, byte[] value, long[] msecptr);
-
-        public static native int airGetLast(long dataptr);
-
-        public static native boolean airSaveSensorInfo(long dataptr, byte[] value);
-
-        public static native boolean airSaveSensorInfo2(long dataptr, byte[] value);
-
-        public static native void airSaveStartSensor(long dataptr, float eapp, float vref, int elapsedSecs);
-
         public static native byte[] airGetPin(long dataptr);
+        public static native byte[] airGetQrSerial(long dataptr);
+
+        public static native long airManagedExistingStart(long dataptr);
+        public static native int airManagedExistingTail(long dataptr);
+        public static native byte[] airManagedLegacyCheckpoint(long dataptr);
+        public static native byte[] airBuildManagedFactory(long start, float eapp, float vref,
+                                                            byte[] wire, int[] sizes);
+
+        public static native void airManagedReportError(long dataptr, long receivedSeconds);
+        public static native boolean airManagedSetStart(long dataptr, long startSeconds);
+
+        public static native long airManagedPublish(long dataptr, int sequence, long timestampSeconds,
+                                                    int glucoseMgdl, float rate, boolean live);
+        public static native void airManagedSaveHistory(long dataptr, int sequence, long timestampSeconds,
+                                                        double glucoseMgdl, int[] ids, double[] values);
 
         /**
          * Pass as {@code trendByte} when the AiDex frame carried no trend field — the direct F003

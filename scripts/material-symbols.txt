@@ -33,6 +33,7 @@ bedtime fill
 block fill
 bloodtype fill
 bluetooth fill
+bluetooth_audio fill
 bluetooth_connected fill
 bluetooth_disabled fill
 bluetooth_searching fill mirrored
@@ -40,6 +41,7 @@ bookmark_add fill
 bug_report fill
 calculate fill
 center_focus_strong fill
+change_history fill
 check fill
 check_circle fill
 chevron_right fill
@@ -61,10 +63,14 @@ delete_sweep fill
 deselect fill
 developer_mode fill
 devices fill
+directions_bike fill mirrored
+directions_car fill
 directions_run fill mirrored
+directions_walk fill mirrored
 dns fill
 do_not_disturb_on fill
 done_all fill
+donut_large fill
 doorbell fill
 download fill
 drag_handle fill
@@ -78,10 +84,13 @@ event_busy fill
 expand_less fill
 expand_more fill
 fact_check fill
+favorite fill
 file_download fill
+file_export fill
 file_upload fill
 fingerprint fill
 first_page fill
+fitness_center fill
 flash_off fill
 flash_on fill
 folder_open fill
@@ -89,6 +98,7 @@ fullscreen fill
 functions fill
 graphic_eq fill
 group fill
+headphones fill
 health_and_safety fill
 help outline mirrored
 history fill
@@ -139,9 +149,11 @@ people_alt fill
 person fill
 person_add fill
 phone_android fill
+photo_camera fill
 picture_in_picture fill
 play_arrow fill
 playlist_add fill mirrored
+pool fill
 public fill
 push_pin fill
 push_pin outline
@@ -153,6 +165,7 @@ radio_button_unchecked fill
 record_voice_over fill
 refresh fill
 remove fill
+repeat fill
 restart_alt fill
 restaurant fill
 restore fill
@@ -212,6 +225,7 @@ warning fill
 warning_amber fill
 watch fill
 water_drop fill
+water_drop outline
 wb_twilight fill
 webhook fill
 width_full fill

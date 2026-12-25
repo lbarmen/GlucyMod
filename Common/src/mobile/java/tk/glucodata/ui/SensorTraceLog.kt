@@ -91,6 +91,7 @@ private val TRACE_NOISE_MARKERS = listOf(
     "scanstate",
     "updateDevices",
     "checkBluetoothAddress",
+    "SensorBluetooth not:",
     "deactivated",
     "makefilename",
 )
@@ -110,8 +111,9 @@ internal fun sensorTraceDriverTags(vendor: SensorVendor?): List<String> = when (
     SensorVendor.GLUTEC -> listOf("MQ")
     SensorVendor.SINOCARE -> listOf("ICan")
     SensorVendor.NIGHTSCOUT -> listOf("Nightscout")
-    SensorVendor.ISENS -> listOf("AirGattCallback")
+    SensorVendor.ISENS -> listOf("AirGattCallback", "CareSensAirManaged")
     SensorVendor.DEXCOM -> listOf("DexGattCallback")
+    SensorVendor.MEDTRUM -> listOf("MedtrumBLE")
     else -> emptyList()
 }
 

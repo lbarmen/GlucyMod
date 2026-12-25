@@ -360,25 +360,46 @@ class StatsViewModel : ViewModel() {
         }
     }
 
-    suspend fun buildReportUiState(reportDays: Int): StatsUiState = withContext(Dispatchers.Default) {
+    suspend fun buildReportUiState(reportDays: Int): StatsUiState {
         val clampedDays = reportDays.coerceIn(1, MAX_REPORT_DAYS)
-        val cutoff = System.currentTimeMillis() - (clampedDays.toLong() * DAY_MS)
-        val reportHistory = resolveHistoryForStartTime(cutoff)
+        val endMillis = System.currentTimeMillis()
+        val startMillis = (endMillis - (clampedDays.toLong() * DAY_MS) + 1L).coerceAtLeast(0L)
+        return buildReportUiStateForWindow(StatsDateRange(startMillis = startMillis, endMillis = endMillis))
+    }
+
+    suspend fun buildReportUiState(range: StatsDateRange): StatsUiState =
+        buildReportUiStateForWindow(normalizeCustomRange(range.startMillis, range.endMillis))
+
+    private suspend fun buildReportUiStateForWindow(window: StatsDateRange): StatsUiState = withContext(Dispatchers.Default) {
+        val spanMillis = (window.endMillis - window.startMillis).coerceAtLeast(DAY_MS)
+        val fetchStart = if (spanMillis <= COMPARISON_MAX_RANGE_DAYS.toLong() * DAY_MS) {
+            (window.startMillis - spanMillis - 1L).coerceAtLeast(0L)
+        } else {
+            window.startMillis
+        }
+        val reportHistory = resolveHistoryForStartTime(fetchStart)
+        val inWindowRaw = filterHistoryForRange(reportHistory, window)
         val filteredHistory = resolveStatsDisplayHistory(
+            history = inWindowRaw,
+            viewMode = _viewMode.value,
+            unit = _unit.value,
+            useCache = false
+        ).filter { isStatsValueValid(it.value) }
+        val filteredTemperature = _temperaturePoints.value.filter {
+            it.timestamp in window.startMillis..window.endMillis
+        }
+        val previousScalars = resolvePreviousPeriodScalars(
             history = reportHistory,
             viewMode = _viewMode.value,
-            unit = _unit.value
-        ).filter {
-            it.timestamp >= cutoff && isStatsValueValid(it.value)
-        }
-        val filteredTemperature = _temperaturePoints.value.filter { it.timestamp >= cutoff }
+            unit = _unit.value,
+            targets = _targets.value,
+            activeRange = window,
+            currentReadingCount = filteredHistory.size
+        )
 
         StatsUiState(
             selectedRange = _selectedRange.value,
-            activeRange = StatsDateRange(
-                startMillis = cutoff,
-                endMillis = System.currentTimeMillis()
-            ),
+            activeRange = window,
             availableRange = _availableRange.value,
             unit = _unit.value,
             targets = _targets.value,
@@ -388,10 +409,8 @@ class StatsViewModel : ViewModel() {
                 history = filteredHistory,
                 targets = _targets.value,
                 unit = _unit.value,
-                activeRange = StatsDateRange(
-                    startMillis = cutoff,
-                    endMillis = System.currentTimeMillis()
-                )
+                activeRange = window,
+                previousScalars = previousScalars
             ),
             temperaturePoints = filteredTemperature,
             readings = filteredHistory
@@ -967,7 +986,7 @@ class StatsViewModel : ViewModel() {
     ): PeriodScalars? {
         if (activeRange == null || currentReadingCount < MIN_COMPARISON_READINGS) return null
         val spanMillis = activeRange.endMillis - activeRange.startMillis
-        if (spanMillis <= 0L || activeRange.daySpan > COMPARISON_MAX_RANGE_DAYS) return null
+        if (spanMillis <= 0L || spanMillis > COMPARISON_MAX_RANGE_DAYS.toLong() * DAY_MS) return null
 
         val previousRange = StatsDateRange(
             startMillis = (activeRange.startMillis - spanMillis - 1L).coerceAtLeast(0L),
@@ -1053,7 +1072,12 @@ class StatsViewModel : ViewModel() {
         return toMgDl(primaryDisplayValue, unit)
     }
 
-    private fun maybeRefreshTemperaturePoints(serial: String, history: List<GlucosePoint>): List<TemperaturePoint> {
+    /**
+     * Runs on the history collector (main). The cache check is cheap and stays here; the
+     * read itself decodes up to thousands of serialized samples from the driver prefs, so
+     * it runs on IO and the cache fields are only written back on the collector.
+     */
+    private suspend fun maybeRefreshTemperaturePoints(serial: String, history: List<GlucosePoint>): List<TemperaturePoint> {
         val now = System.currentTimeMillis()
         val historyStartMs = history.firstOrNull()?.timestamp ?: Long.MAX_VALUE
         val historyEndMs = history.lastOrNull()?.timestamp ?: Long.MIN_VALUE
@@ -1071,7 +1095,7 @@ class StatsViewModel : ViewModel() {
             return cachedTemperaturePoints
         }
 
-        val refreshed = readTemperaturePoints(serial, history)
+        val refreshed = withContext(Dispatchers.IO) { readTemperaturePoints(serial, history) }
         cachedTemperatureSerial = serial
         cachedTemperaturePoints = refreshed
         cachedTemperatureHistoryStartMs = historyStartMs
@@ -1125,9 +1149,29 @@ class StatsViewModel : ViewModel() {
         readAiDexTemperaturePoints(serial, history).takeIf { it.isNotEmpty() }?.let {
             return it
         }
-        return try {
+        val iCanPoints = Applic.app?.let { context ->
+            tk.glucodata.drivers.icanhealth.ICanTemperatureStore.load(context, serial)
+                .map { TemperaturePoint(timestamp = it.timestampMs, temperatureCelsius = it.temperatureC) }
+        }.orEmpty()
+        if (iCanPoints.isNotEmpty()) {
+            // Native stream samples already carry their own timestamps. Merge by minute
+            // rather than stretching older temperature values across the selected chart.
+            val nativePoints = runCatching {
+                Natives.getStreamTemperatures(serial)?.asSequence()?.mapNotNull { packed ->
+                    val tenths = (packed and 0xFFFFL).toInt()
+                    val timestamp = (packed shr 16) * 1000L
+                    if (tenths <= 0 || timestamp <= 0L) null
+                    else TemperaturePoint(timestamp = timestamp, temperatureCelsius = tenths / 10f)
+                }?.toList().orEmpty()
+            }.getOrDefault(emptyList())
+            if (nativePoints.isNotEmpty()) {
+                return (nativePoints + iCanPoints).associateBy { it.timestamp / 60_000L }
+                    .values.sortedBy { it.timestamp }
+            }
+        }
+        val legacyPoints = try {
             val tempRaw = Natives.getTemperatureDataByName(serial)
-            if (tempRaw == null || tempRaw.isEmpty()) return emptyList()
+            if (tempRaw == null || tempRaw.isEmpty()) return iCanPoints
 
             val firstTs = history.firstOrNull()?.timestamp
             val lastTs = history.lastOrNull()?.timestamp
@@ -1151,6 +1195,9 @@ class StatsViewModel : ViewModel() {
             Log.e(tag, "readTemperaturePoints failed", e)
             emptyList()
         }
+        if (iCanPoints.isEmpty()) return legacyPoints
+        return (legacyPoints + iCanPoints).associateBy { it.timestamp / 60_000L }
+            .values.sortedBy { it.timestamp }
     }
 
     private fun readAnytimeTemperaturePoints(serial: String, history: List<GlucosePoint>): List<TemperaturePoint> {

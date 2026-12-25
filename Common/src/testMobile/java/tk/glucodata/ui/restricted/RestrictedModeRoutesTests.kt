@@ -7,6 +7,7 @@ import org.junit.Test
 import tk.glucodata.RestrictedMode
 import tk.glucodata.RestrictedModeConfig
 import tk.glucodata.RestrictedModeState
+import tk.glucodata.data.journal.JournalEntrySource
 import tk.glucodata.data.journal.JournalEntryType
 import tk.glucodata.ui.components.SensorType
 
@@ -15,7 +16,7 @@ class RestrictedModeRoutesTests {
     private val open = RestrictedModeConfig(enabled = true, allowJournal = true, allowCalibration = true)
 
     @Test fun everydayScreensStayOpen() {
-        for (route in listOf(null, "dashboard", "stats", "sensors", "history", "settings", "settings/cgm-readiness")) {
+        for (route in listOf(null, "dashboard", "stats", "sensors", "history", "settings", "settings/cgm-readiness", "settings/language")) {
             assertTrue(route.toString(), RestrictedModeRoutes.isOpenWhileLocked(route, closed))
         }
     }
@@ -114,5 +115,59 @@ class RestrictedModeRoutesTests {
         assertTrue(journalChangeTouchesCalibration(null, listOf(other, bg)))
         assertFalse(journalChangeTouchesCalibration(null, listOf(other)))
         assertFalse(journalChangeTouchesCalibration(other, listOf(other)))
+    }
+
+    @Test fun meterOnlyModeGuardsMeterEntriesButNotTypedOnes() {
+        val bg = JournalEntryType.FINGERSTICK
+        // Editing an entry a meter pushed in would rewrite its source and drop
+        // the calibration derived from it, so it needs the same permission.
+        assertTrue(
+            journalSaveTouchesCalibration(
+                existingType = bg,
+                existingSource = JournalEntrySource.METER,
+                savedTypes = listOf(bg),
+                calibrateFromJournal = false,
+                autoMeterCalibration = true,
+            )
+        )
+        // Typing a new entry by hand derives nothing in meter-only mode.
+        assertFalse(
+            journalSaveTouchesCalibration(
+                existingType = null,
+                existingSource = null,
+                savedTypes = listOf(bg),
+                calibrateFromJournal = false,
+                autoMeterCalibration = true,
+            )
+        )
+        assertFalse(
+            journalSaveTouchesCalibration(
+                existingType = bg,
+                existingSource = JournalEntrySource.MANUAL,
+                savedTypes = listOf(bg),
+                calibrateFromJournal = false,
+                autoMeterCalibration = true,
+            )
+        )
+        // The journal-wide mode still guards every blood-glucose entry.
+        assertTrue(
+            journalSaveTouchesCalibration(
+                existingType = null,
+                existingSource = null,
+                savedTypes = listOf(bg),
+                calibrateFromJournal = true,
+                autoMeterCalibration = false,
+            )
+        )
+        // Both modes off: nothing to guard.
+        assertFalse(
+            journalSaveTouchesCalibration(
+                existingType = bg,
+                existingSource = JournalEntrySource.METER,
+                savedTypes = listOf(bg),
+                calibrateFromJournal = false,
+                autoMeterCalibration = false,
+            )
+        )
     }
 }

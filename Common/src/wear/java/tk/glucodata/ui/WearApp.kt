@@ -3,11 +3,13 @@ package tk.glucodata.ui
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
+import tk.glucodata.ui.screens.AlertTestScreen
 import tk.glucodata.ui.screens.AlertsScreen
 import tk.glucodata.ui.screens.CalibrationScreen
 import tk.glucodata.ui.screens.ChartScreen
@@ -21,6 +23,7 @@ object WearRoutes {
     const val MAIN = "main"
     const val CHART = "chart"
     const val ALERTS = "alerts"
+    const val ALERT_TEST = "alerttest"
     const val SENSOR = "sensor"
     const val CALIBRATE = "calibrate"
     const val CALIBRATIONS = "calibrations"
@@ -31,6 +34,9 @@ object WearRoutes {
     const val JOURNAL_ENTRY = "journalentry"
     const val READING_ACTIONS = "readingactions"
 }
+
+internal fun journalEntryRoute(isInsulin: Boolean, timestampMs: Long): String =
+    "${WearRoutes.JOURNAL_ENTRY}?insulin=${if (isInsulin) 1 else 0}&reading=$timestampMs"
 
 /**
  * Tapping a reading calibrates against it, or edits the calibration it already
@@ -46,7 +52,7 @@ private fun calibrateRouteFor(point: tk.glucodata.GlucosePoint): String {
 }
 
 /**
- * With the journal enabled a reading tap offers the same two choices the phone
+ * With the journal enabled a reading tap offers the direct actions the phone
  * does; with it off it calibrates directly, against that reading's timeframe.
  */
 private fun readingTapRouteFor(point: tk.glucodata.GlucosePoint): String {
@@ -66,7 +72,7 @@ fun WearApp() {
     val navController = rememberSwipeDismissableNavController()
     // System back (button/bezel gesture) pops the stack; at the root it
     // backgrounds the app like the legacy watch UI did, never finishing it.
-    // Swipe-to-dismiss stays handled by SwipeDismissableNavHost.
+    // Swipe-to-dismiss is handled by SwipeDismissableNavHost (see wear styles.xml).
     val activity = LocalContext.current as? Activity
     BackHandler {
         if (navController.previousBackStackEntry != null) {
@@ -75,6 +81,16 @@ fun WearApp() {
             activity?.moveTaskToBack(true)
         }
     }
+    CompositionLocalProvider(LocalWearBackAction provides {
+        navController.popBackStack()
+        Unit
+    }) {
+        WearNavContent(navController)
+    }
+}
+
+@Composable
+private fun WearNavContent(navController: androidx.navigation.NavHostController) {
     AppScaffold {
         SwipeDismissableNavHost(
             navController = navController,
@@ -89,9 +105,7 @@ fun WearApp() {
                     onOpenJournal = { navController.navigate(WearRoutes.JOURNAL) },
                     onCalibrateReading = { point -> navController.navigate(readingTapRouteFor(point)) },
                     onAddJournalAt = { point ->
-                        navController.navigate(
-                            "${WearRoutes.JOURNAL_ENTRY}?insulin=1&reading=${point.timestamp}",
-                        )
+                        navController.navigate(readingTapRouteFor(point))
                     },
                 )
             }
@@ -111,7 +125,12 @@ fun WearApp() {
                     },
                 )
             }
-            composable(WearRoutes.ALERTS) { AlertsScreen() }
+            composable(WearRoutes.ALERTS) {
+                AlertsScreen(
+                    onOpenTestAlerts = { navController.navigate(WearRoutes.ALERT_TEST) },
+                )
+            }
+            composable(WearRoutes.ALERT_TEST) { AlertTestScreen() }
             composable(WearRoutes.SENSOR) {
                 SensorScreen(onCalibrate = { navController.navigate(WearRoutes.CALIBRATE) })
             }
@@ -137,8 +156,8 @@ fun WearApp() {
             }
             composable(WearRoutes.JOURNAL) {
                 tk.glucodata.ui.screens.JournalScreen(
-                    onAddInsulin = { navController.navigate("${WearRoutes.JOURNAL_ENTRY}?insulin=1&reading=0") },
-                    onAddCarbs = { navController.navigate("${WearRoutes.JOURNAL_ENTRY}?insulin=0&reading=0") },
+                    onAddInsulin = { navController.navigate(journalEntryRoute(true, 0L)) },
+                    onAddCarbs = { navController.navigate(journalEntryRoute(false, 0L)) },
                 )
             }
             composable(
@@ -169,8 +188,15 @@ fun WearApp() {
                 val reading = entry.arguments?.getString("reading") ?: "0"
                 tk.glucodata.ui.screens.ReadingActionChooser(
                     hasCalibration = (ts.toLongOrNull() ?: 0L) > 0L,
-                    onAddJournal = {
-                        navController.navigate("${WearRoutes.JOURNAL_ENTRY}?insulin=1&reading=$reading")
+                    onAddCarbs = {
+                        navController.navigate(journalEntryRoute(false, reading.toLongOrNull() ?: 0L)) {
+                            popUpTo(entry.destination.id) { inclusive = true }
+                        }
+                    },
+                    onAddInsulin = {
+                        navController.navigate(journalEntryRoute(true, reading.toLongOrNull() ?: 0L)) {
+                            popUpTo(entry.destination.id) { inclusive = true }
+                        }
                     },
                     onCalibrate = {
                         navController.navigate(

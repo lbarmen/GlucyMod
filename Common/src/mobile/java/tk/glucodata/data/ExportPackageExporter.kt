@@ -110,7 +110,12 @@ object ExportPackageExporter {
         val readings: Int = 0,
         val journalEntries: Int = 0,
         val journalFoods: Int = 0,
-        val insulinPresets: Int = 0
+        val insulinPresets: Int = 0,
+        // Finger sticks restored from this package. A calibration link is
+        // only trustworthy for these: a local journal id means nothing
+        // across installations, so an id that merely exists locally may
+        // belong to an unrelated entry.
+        val restoredGlucoseEntryIds: Set<Long> = emptySet()
     )
 
     suspend fun exportToUri(
@@ -342,14 +347,18 @@ object ExportPackageExporter {
                     val aidex = prepareAiDexImport(appContext, uri, imported, drivers)
 
                     val settingsResult = payload.optJSONObject("settings")?.let { settings ->
-                        SettingsExporter.importPayload(appContext, settings).getOrThrow()
+                        SettingsExporter.importPayload(appContext, settings, requireJournalData = false).getOrThrow()
                             .also { aidex.settingsImported() }
                     }
                     val historySummary = payload.optJSONObject("history")?.let { history ->
                         importHistorySection(appContext, uri, history, aidex)
                     } ?: HistoryImportSummary()
                     val calibrationCount = payload.optJSONObject("calibrations")?.let { calibrations ->
-                        importCalibrationSection(appContext, calibrations)
+                        importCalibrationSection(
+                            appContext,
+                            calibrations,
+                            historySummary.restoredGlucoseEntryIds
+                        )
                     } ?: 0
 
                     ImportSummary(
@@ -537,7 +546,7 @@ object ExportPackageExporter {
             database.journalDao().getEntries()
         }
         val insulinPresets = database.journalDao().getInsulinPresets()
-        val (foods, foodDetails) = FoodLibrary(database.journalDao(), FoodLibraryDatabase.getInstance(context).foodDetailsDao()).snapshot()
+        val (foods, foodDetails) = FoodLibrary(database, FoodLibraryDatabase.getInstance(context)).snapshot()
         val pendingJournalDeletes = database.journalDao().getPendingNightscoutDeletes()
             .filter { it.deletedAt >= startMillis }
 
@@ -563,7 +572,7 @@ object ExportPackageExporter {
             } else {
                 runCatching {
                     displayDao.getBetween(fromMs, toMs)
-                        .filter { it.isUsable && it.isSealedAt(nowMs, graceMs) }
+                        .filter { it.hasOwner && it.isSealedAt(nowMs, graceMs) }
                         .associateBy { sealedDisplayKey(it.timestamp) }
                 }.getOrDefault(emptyMap())
             }
@@ -593,6 +602,7 @@ object ExportPackageExporter {
             .put("sensorSerials", JSONArray().also { array -> sealedSerials.forEach(array::put) })
 
         var exportedReadings = 0
+        val observationJoin = ExportObservationJoin(context)
         val readings = StreamedJsonArray { emit ->
             val historyDao = database.historyDao()
             var afterTimestamp = Long.MIN_VALUE
@@ -613,7 +623,9 @@ object ExportPackageExporter {
                 val sealedOf: (HistoryReading) -> ReadingDisplay? = { reading ->
                     sealedByKey[sealedDisplayKey(reading.timestamp)]
                 }
-                page.forEach { emit(it.toJson(isMmol, viewModeOf, sealedOf)) }
+                page.forEach {
+                    emit(it.toJson(isMmol, viewModeOf, sealedOf, observationJoin.observationFor(it)))
+                }
                 if ((exportedReadings + page.size) / PROGRESS_LOG_READINGS > exportedReadings / PROGRESS_LOG_READINGS) {
                     Log.i(TAG, "Exported ${exportedReadings + page.size} readings in ${System.currentTimeMillis() - startedAt} ms")
                 }
@@ -761,6 +773,7 @@ object ExportPackageExporter {
             .put("overwriteSensorValues", CalibrationManager.overwriteSensorValues.value)
             .put("visualContinuity", CalibrationManager.visualContinuity.value)
             .put("calibrateFromJournal", CalibrationManager.calibrateFromJournal.value)
+            .put("autoMeterCalibration", CalibrationManager.autoMeterCalibration.value)
             .put("weightMode", CalibrationManager.getWeightMode().storageValue)
             .put("rawAlgorithm", CalibrationManager.getAlgorithmForMode(isRawMode = true).storageValue)
             .put("autoAlgorithm", CalibrationManager.getAlgorithmForMode(isRawMode = false).storageValue)
@@ -873,7 +886,7 @@ object ExportPackageExporter {
         flushReadings()
         flushTombstones()
         if (foods.isNotEmpty()) {
-            FoodLibrary(database.journalDao(), FoodLibraryDatabase.getInstance(context).foodDetailsDao()).restore(
+            FoodLibrary(database, FoodLibraryDatabase.getInstance(context)).restore(
                 foods, FoodDetailsBackup.fromJson(history.optJSONArray(HISTORY_FOOD_DETAILS))
             )
         }
@@ -886,18 +899,24 @@ object ExportPackageExporter {
             // it raises has to be raised here: a restored journal is a backlog like any
             // other and would otherwise sit until something unrelated woke the uploader.
             tk.glucodata.NightscoutUploadWake.afterJournalChange()
+            tk.glucodata.share.Clarity.wake()
         }
         if (pendingJournalDeletes.isNotEmpty()) {
             for (tombstone in pendingJournalDeletes) {
                 database.journalDao().enqueuePendingNightscoutDelete(tombstone)
             }
             tk.glucodata.NightscoutUploadWake.afterJournalChange()
+            tk.glucodata.share.Clarity.wake()
         }
         return HistoryImportSummary(
             readings = importedReadings,
             journalEntries = entries.size,
             journalFoods = foods.size,
-            insulinPresets = insulinPresets.size
+            insulinPresets = insulinPresets.size,
+            // Last row per id wins the upsert, so judge the link by that row.
+            restoredGlucoseEntryIds = entries.associateBy { it.id }.values
+                .filter { it.entryType == "fingerstick" && it.glucoseValueMgDl != null && it.id != 0L }
+                .mapTo(hashSetOf()) { it.id }
         )
     }
 
@@ -939,13 +958,24 @@ object ExportPackageExporter {
 
     private suspend fun importCalibrationSection(
         context: Context,
-        calibrations: JSONObject
+        calibrations: JSONObject,
+        restoredGlucoseEntryIds: Set<Long>
     ): Int {
         CalibrationManager.init(context)
-        val rows = calibrations.optJSONArray("calibrations").toCalibrationEntities()
-        if (rows.isNotEmpty()) {
-            CalibrationDatabase.getInstance(context).calibrationDao().insertAll(rows)
-        }
+        val parsedRows = calibrations.optJSONArray("calibrations").toCalibrationEntities()
+        // Keep a journal link only when its finger stick was restored from
+        // this same package. A calibrations-only package carries links
+        // without the journal itself, and a local journal id is not a
+        // stable identity across installations: an entry that merely
+        // exists locally under the same id may be an unrelated stick, and
+        // reconciliation would rewrite the restored point from it. Every
+        // other link is detached, which also keeps the point from being
+        // read as a deletion by the next journal sync.
+        val importedRows = importCalibrationRows(
+            CalibrationDatabase.getInstance(context),
+            parsedRows,
+            restoredGlucoseEntryIds,
+        )
 
         val sensorEnablement = calibrations.optJSONArray("sensorEnablement")
         if (sensorEnablement != null) {
@@ -1005,8 +1035,17 @@ object ExportPackageExporter {
         CalibrationManager.setVisualContinuity(
             calibrations.optBoolean("visualContinuity", CalibrationManager.visualContinuity.value)
         )
-        CalibrationManager.setCalibrateFromJournal(
-            calibrations.optBoolean("calibrateFromJournal", CalibrationManager.calibrateFromJournal.value)
+        // Both modes in one step: restoring them one after the other would
+        // pass through "both off" and queue a purge of the linked points
+        // even when the restored state ends with a mode on.
+        val (calibrateFromJournal, autoMeterCalibration) = restoredJournalCalibrationModes(
+            calibrations,
+            currentCalibrateFromJournal = CalibrationManager.calibrateFromJournal.value,
+            currentAutoMeterCalibration = CalibrationManager.autoMeterCalibration.value,
+        )
+        CalibrationManager.setJournalCalibrationModes(
+            calibrateFromJournal = calibrateFromJournal,
+            autoMeterCalibration = autoMeterCalibration,
         )
         CalibrationManager.setWeightMode(
             CalibrationManager.CalibrationWeightMode.fromStorage(
@@ -1026,18 +1065,181 @@ object ExportPackageExporter {
             )
         )
         CalibrationManager.loadCalibrations()
-        return rows.size
+        return importedRows
     }
+
+    /**
+     * The journal calibration modes a calibrations section restores to.
+     *
+     * A backup written before the auto-meter mode existed carries only
+     * `calibrateFromJournal`. The missing `autoMeterCalibration` field
+     * means that mode was off, not "keep whatever this device has":
+     * defaulting it to the current value would restore an older
+     * journal-mode backup onto a meter-only device as both modes on,
+     * which resolves to meter-only, and the next reconciliation could
+     * purge the restored journal points that do not pass the meter
+     * guards. So when the section carries either mode, a missing one
+     * restores as off; a section carrying neither (older than both)
+     * leaves the current modes untouched.
+     */
+    internal fun restoredJournalCalibrationModes(
+        calibrations: JSONObject,
+        currentCalibrateFromJournal: Boolean,
+        currentAutoMeterCalibration: Boolean,
+    ): Pair<Boolean, Boolean> {
+        val hasJournalMode = calibrations.has("calibrateFromJournal") &&
+            !calibrations.isNull("calibrateFromJournal")
+        val hasAutoMeterMode = calibrations.has("autoMeterCalibration") &&
+            !calibrations.isNull("autoMeterCalibration")
+        if (!hasJournalMode && !hasAutoMeterMode) {
+            return currentCalibrateFromJournal to currentAutoMeterCalibration
+        }
+        return calibrations.optBoolean("calibrateFromJournal", false) to
+            calibrations.optBoolean("autoMeterCalibration", false)
+    }
+
+    /**
+     * Inserts restored calibrations, making the detached rows repeat-safe.
+     *
+     * A detached row has no stable identity: the package carries no
+     * database id and the journal link that identified the correction is
+     * gone, so restoring the same calibration-only package twice would
+     * append a second auto/raw pair and count the same correction twice
+     * per lane. A detached row is therefore skipped when an identical
+     * standalone row is already stored. Identity covers every stored
+     * field except the generated id and the user's on/off choice, so a
+     * point disabled between restores stays disabled instead of gaining
+     * an enabled twin, and no stored row is overwritten. Matching is by
+     * count, not mere presence: a package that legitimately carries two
+     * identical corrections still restores both, and a row the user
+     * deleted is restored again by the next import.
+     */
+    internal suspend fun importCalibrationRows(
+        database: CalibrationDatabase,
+        parsedRows: List<CalibrationEntity>,
+        restoredJournalEntryIds: Set<Long>,
+    ): Int = database.withTransaction {
+        val dao = database.calibrationDao()
+        val prepared = prepareCalibrationImport(parsedRows, restoredJournalEntryIds)
+        val alreadyStored = dao.getAllSync()
+            .groupingBy { it.detachedIdentity() }
+            .eachCount()
+            .toMutableMap()
+        val rowsToInsert = prepared.filter { row ->
+            if (!row.detached) {
+                true
+            } else {
+                val identity = row.entity.detachedIdentity()
+                val storedCount = alreadyStored[identity] ?: 0
+                if (storedCount > 0) {
+                    alreadyStored[identity] = storedCount - 1
+                    false
+                } else {
+                    true
+                }
+            }
+        }.map { it.entity }
+        if (rowsToInsert.isNotEmpty()) dao.insertAll(rowsToInsert)
+        rowsToInsert.size
+    }
+
+    private data class PreparedCalibrationRow(
+        val entity: CalibrationEntity,
+        val detached: Boolean,
+    )
+
+    private data class DetachedCalibrationIdentity(
+        val timestamp: Long,
+        val sensorId: String,
+        val sensorValue: Float,
+        val sensorValueRaw: Float,
+        val userValue: Float,
+        val isRawMode: Boolean,
+        val journalEntryId: Long?,
+        val sensorValueStock: Float,
+        val valueUnit: Int,
+    )
+
+    private fun CalibrationEntity.detachedIdentity() = DetachedCalibrationIdentity(
+        timestamp = timestamp,
+        sensorId = sensorId,
+        sensorValue = sensorValue,
+        sensorValueRaw = sensorValueRaw,
+        userValue = userValue,
+        isRawMode = isRawMode,
+        journalEntryId = journalEntryId,
+        sensorValueStock = sensorValueStock,
+        valueUnit = valueUnit,
+    )
+
+    private fun prepareCalibrationImport(
+        rows: List<CalibrationEntity>,
+        restoredJournalEntryIds: Set<Long>,
+    ): List<PreparedCalibrationRow> = rows.flatMap { row ->
+        val entryId = row.journalEntryId
+        if (entryId == null || entryId in restoredJournalEntryIds) {
+            listOf(PreparedCalibrationRow(row, detached = false))
+        } else {
+            listOf(
+                PreparedCalibrationRow(
+                    row.copy(journalEntryId = null, isRawMode = false),
+                    detached = true,
+                ),
+                // A fresh id: the parsed rows carry none, and reusing the
+                // first row's id would replace it on insert.
+                PreparedCalibrationRow(
+                    row.copy(id = 0, journalEntryId = null, isRawMode = true),
+                    detached = true,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Restored journal-derived calibrations whose finger stick was not
+     * restored from the same package become standalone points. Their
+     * values survive a calibrations-only restore instead of being
+     * deleted by the next journal reconciliation as if the entry had
+     * been removed, and a local entry that happens to share the id is
+     * never mistaken for the original stick.
+     *
+     * A journal-derived point counts in both the auto and raw lanes
+     * ([tk.glucodata.data.calibration.CalibrationManager.matchesMode])
+     * because both lane values were captured when it was paired. A
+     * standalone point belongs to one lane only, so detaching the link
+     * alone would silently drop the raw correction. The point is
+     * therefore restored as one standalone row per lane, preserving the
+     * values each lane fitted against before the restore.
+     *
+     * This is an explicit provenance decision: a detached point becomes a
+     * manual correction. It therefore takes manual precedence, survives
+     * switching journal calibration off, and is not re-linked by a later
+     * journal import — a local id cannot prove it is the same stick.
+     */
+    internal fun detachCalibrationsFromMissingJournalEntries(
+        rows: List<CalibrationEntity>,
+        restoredJournalEntryIds: Set<Long>,
+    ): List<CalibrationEntity> =
+        prepareCalibrationImport(rows, restoredJournalEntryIds).map { it.entity }
 
     /** Mirrors HistoryRepository's display key: the minute, and nothing else. */
     private fun sealedDisplayKey(timestamp: Long): Long = ReadingDisplay.minuteOf(timestamp)
 
-    private fun HistoryReading.toJson(
+    internal fun HistoryReading.toJson(
         isMmol: Boolean,
         viewModeOf: (String?) -> Int,
-        sealedOf: (HistoryReading) -> ReadingDisplay?
+        sealedOf: (HistoryReading) -> ReadingDisplay?,
+        observation: ExportedObservation? = null
     ): JSONObject {
-        val sealed = sealedOf(this)
+        // A retrospective release retains the winning sensor, but there is
+        // no displayed number or lane to export until the next presentation.
+        val owner = sealedOf(this)?.takeIf { it.hasOwner }
+        val sealed = owner?.takeIf { it.isUsable }
+        // The sealed* columns describe the whole minute. The calibrated
+        // column describes this sensor, even when another won that minute.
+        val own = sealed?.takeIf {
+            it.sensorSerial.isNotBlank() && tk.glucodata.SensorIdentity.matches(sensorSerial, it.sensorSerial)
+        }
         val calibratedMgDl = ExportCalibration.calibratedMgDl(
             autoMgDl = value,
             rawMgDl = rawValue,
@@ -1045,8 +1247,8 @@ object ExportPackageExporter {
             sensorId = sensorSerial,
             viewMode = viewModeOf(sensorSerial),
             isMmol = isMmol,
-            sealedMgDl = sealed?.displayMgdl,
-            sealedViewMode = sealed?.viewMode
+            sealedMgDl = own?.displayMgdl,
+            sealedViewMode = own?.viewMode
         )
         return JSONObject()
             .put("timestamp", timestamp)
@@ -1056,10 +1258,22 @@ object ExportPackageExporter {
             .put("calibratedValueMgDl", calibratedMgDl?.toDouble() ?: JSONObject.NULL)
             .put("sealedMgDl", sealed?.displayMgdl?.toDouble() ?: JSONObject.NULL)
             .put("sealedViewMode", sealed?.viewMode ?: JSONObject.NULL)
-            .put("sealedSensorSerial", sealed?.sensorSerial ?: JSONObject.NULL)
+            .put("sealedSensorSerial", owner?.sensorSerial ?: JSONObject.NULL)
             .put("rate", rate?.toDouble() ?: JSONObject.NULL)
             .put("source", source)
             .put("firstStoredAt", firstStoredAt)
+            .apply {
+                if (observation != null) {
+                    put(
+                        "observation",
+                        JSONObject()
+                            .put("mgdl", observation.mgdl.toDouble())
+                            .put("stage", observation.stage)
+                            .put("provenance", observation.provenance)
+                            .put("algorithm", observation.algorithm)
+                    )
+                }
+            }
     }
 
     private fun JournalEntryEntity.toJson(): JSONObject {
@@ -1167,7 +1381,7 @@ object ExportPackageExporter {
         }
     }
 
-    private fun JSONObject.toHistoryReading(): HistoryReading? {
+    internal fun JSONObject.toHistoryReading(): HistoryReading? {
         val timestamp = optLong("timestamp", 0L)
         val sensorSerial = optString("sensorSerial", "").ifBlank { "imported" }
         val value = optDouble("valueMgDl", 0.0).toFloat()

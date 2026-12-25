@@ -15,11 +15,13 @@ import tk.glucodata.ui.components.rememberSensorHeroCompact
 import tk.glucodata.ui.components.AdaptiveButtonRow
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ButtonDefaults
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -47,7 +50,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,7 +72,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.Log
 import tk.glucodata.R
 import tk.glucodata.ui.components.SensorType
@@ -114,7 +118,7 @@ fun AnytimeSetupWizard(
     var selectedLabel by remember { mutableStateOf("") }
     var qrCodeContent by remember { mutableStateOf("") }
     var showManualQrEntry by remember { mutableStateOf(false) }
-    val qrValidation = validateAnytimeSetupQr(qrCodeContent)
+    val qrValidation = validateAnytimeSetupQr(context, qrCodeContent)
 
     if (showManualQrEntry) {
         AnytimeManualQrEntryDialog(
@@ -141,12 +145,17 @@ fun AnytimeSetupWizard(
         }
     }
 
-    Scaffold(
+    AppScaffold(
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.anytime_setup_title),
                 onNavigateBack = onDismiss,
                 navigationContentDescription = stringResource(R.string.cancel),
+                below = {
+                    AnimatedVisibility(visible = currentStep == AnytimeSetupStep.SCAN) {
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                },
             )
         }
     ) { padding ->
@@ -176,7 +185,7 @@ fun AnytimeSetupWizard(
                         if (!qrValidation.isAllowed) {
                             Toast.makeText(
                                 context,
-                                qrValidation.error ?: "Invalid Anytime QR code",
+                                qrValidation.error ?: context.getString(R.string.anytime_setup_qr_invalid),
                                 Toast.LENGTH_LONG,
                             ).show()
                             return@AnytimeScanStep
@@ -360,124 +369,122 @@ private fun AnytimeScanStep(
         onDispose { scanner.stopScan() }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = ui.horizontalPadding,
-                end = ui.horizontalPadding,
-                top = ui.spacerMedium,
-                bottom = ui.spacerLarge,
-            ),
-            verticalArrangement = Arrangement.spacedBy(ui.spacerMedium),
-        ) {
-            item {
-                tk.glucodata.ui.CgmReadinessSetupBanner(onOpenReadiness = onNavigateToReadiness)
+    LazyColumn(
+        state = rememberLazyListState().scrollsUnderTopBar(),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = ui.horizontalPadding,
+            end = ui.horizontalPadding,
+            top = ui.spacerMedium,
+            bottom = ui.spacerLarge,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ui.spacerMedium),
+    ) {
+        item {
+            tk.glucodata.ui.CgmReadinessSetupBanner(onOpenReadiness = onNavigateToReadiness)
+        }
+        item {
+            SensorWizardHero(
+                SensorType.ANYTIME,
+                modifier = Modifier.padding(horizontal = ui.horizontalPadding),
+                compact = rememberSensorHeroCompact(sharesScreen = true),
+            )
+            Spacer(Modifier.height(ui.spacerSmall))
+            ScanFilterHeader(
+                title = stringResource(R.string.anytime_searching_sensors),
+                showAllDevices = showAllDevices,
+                onToggleFilter = { showAllDevices = !showAllDevices },
+            )
+        }
+        items(devices.filter { showAllDevices || it.isLikelyAnytime }) { device ->
+            val title = device.displayName.ifBlank { stringResource(R.string.unknown) }
+            val supporting = when {
+                device.familyEntry.family != AnytimeConstants.Family.UNKNOWN ->
+                    "${device.familyEntry.family.displayName} · ${device.address}"
+                device.isLikelyAnytime ->
+                    stringResource(R.string.anytime_detected_label, device.address)
+                else -> stringResource(R.string.anytime_selectable_unrecognized, device.address)
             }
-            item {
-                SensorWizardHero(
-                    SensorType.ANYTIME,
-                    modifier = Modifier.padding(horizontal = ui.horizontalPadding),
-                    compact = rememberSensorHeroCompact(sharesScreen = true),
+            ListItem(
+                headlineContent = { Text(title) },
+                supportingContent = { Text(supporting) },
+                leadingContent = { Icon(Symbols.BluetoothFilled, null) },
+                modifier = Modifier.clickable { onDeviceSelected(device) }
+            )
+            HorizontalDivider()
+        }
+        item {
+            AnytimeCt5CredentialsCard(onImported = onCredentialsImported)
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
-                Spacer(Modifier.height(ui.spacerSmall))
-                ScanFilterHeader(
-                    title = stringResource(R.string.anytime_searching_sensors),
-                    showAllDevices = showAllDevices,
-                    onToggleFilter = { showAllDevices = !showAllDevices },
-                )
-            }
-            items(devices.filter { showAllDevices || it.isLikelyAnytime }) { device ->
-                val title = device.displayName.ifBlank { stringResource(R.string.unknown) }
-                val supporting = when {
-                    device.familyEntry.family != AnytimeConstants.Family.UNKNOWN ->
-                        "${device.familyEntry.family.displayName} · ${device.address}"
-                    device.isLikelyAnytime ->
-                        stringResource(R.string.anytime_detected_label, device.address)
-                    else -> stringResource(R.string.anytime_selectable_unrecognized, device.address)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Spacer(Modifier.height(12.dp))
+                    InlineQrScannerCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        onScanResult = { raw ->
+                            onQrCodeChanged(raw)
+                            true
+                        },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    if (qrCodeContent.isNotBlank()) {
+                        val qrStatus = qrValidation.error ?: qrValidation.summary
+                        Text(
+                            text = "${stringResource(R.string.scan_sensor_qr)}: $qrCodeContent",
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (!qrStatus.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = qrStatus,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (qrValidation.error == null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    OutlinedButton(
+                        onClick = onShowManualQrEntry,
+                        modifier = Modifier.fillMaxWidth(),
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = ButtonDefaults.ContentPadding
+                    ) {
+                        Text(stringResource(R.string.enter_code_manually))
+                    }
                 }
-                ListItem(
-                    headlineContent = { Text(title) },
-                    supportingContent = { Text(supporting) },
-                    leadingContent = { Icon(Symbols.BluetoothFilled, null) },
-                    modifier = Modifier.clickable { onDeviceSelected(device) }
-                )
-                HorizontalDivider()
             }
-            item {
-                AnytimeCt5CredentialsCard(onImported = onCredentialsImported)
-            }
+        }
+
+        if (!scanPermissionGranted || !bluetoothEnabled || scanError != null) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        containerColor = MaterialTheme.colorScheme.errorContainer
                     )
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Spacer(Modifier.height(12.dp))
-                        InlineQrScannerCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(220.dp),
-                            onScanResult = { raw ->
-                                onQrCodeChanged(raw)
-                                true
-                            },
+                        Text(
+                            text = stringResource(R.string.anytime_no_sensors_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        if (qrCodeContent.isNotBlank()) {
-                            val qrStatus = qrValidation.error ?: qrValidation.summary
-                            Text(
-                                text = "${stringResource(R.string.scan_sensor_qr)}: $qrCodeContent",
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (!qrStatus.isNullOrBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = qrStatus,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (qrValidation.error == null) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.error
-                                    },
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                        }
-                        OutlinedButton(
-                            onClick = onShowManualQrEntry,
-                            modifier = Modifier.fillMaxWidth(),
-                            shapes = ButtonDefaults.shapes(),
-                            contentPadding = ButtonDefaults.ContentPadding
-                        ) {
-                            Text(stringResource(R.string.enter_code_manually))
-                        }
-                    }
-                }
-            }
-
-            if (!scanPermissionGranted || !bluetoothEnabled || scanError != null) {
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = stringResource(R.string.anytime_no_sensors_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
                     }
                 }
             }
@@ -658,7 +665,7 @@ private fun AnytimeManualQrEntryDialog(
 private fun normalizeAnytimeQrCode(raw: String): String =
     raw.trim().uppercase().filter { it.isLetterOrDigit() }
 
-private fun validateAnytimeSetupQr(raw: String): AnytimeQrSetupValidation {
+private fun validateAnytimeSetupQr(context: Context, raw: String): AnytimeQrSetupValidation {
     val normalized = normalizeAnytimeQrCode(raw)
     if (normalized.isBlank()) {
         // QR is optional: allow setup without it. The driver will run in raw/linear
@@ -674,20 +681,26 @@ private fun validateAnytimeSetupQr(raw: String): AnytimeQrSetupValidation {
     if (parsed == null) {
         return AnytimeQrSetupValidation(
             normalizedQr = null,
-            error = "This QR code is not a valid Anytime calibration code. Clear it to continue without QR, or scan the sensor calibration QR.",
+            error = context.getString(R.string.anytime_setup_qr_invalid),
             summary = null,
         )
     }
     if (!parsed.isFactoryCalibration) {
         return AnytimeQrSetupValidation(
             normalizedQr = null,
-            error = "This looks like a product/UDI label, not the calibration QR. Clear it to continue without QR, or scan the sensor calibration QR.",
+            error = context.getString(R.string.anytime_setup_qr_wrong_label),
             summary = null,
         )
     }
+    val locale = context.resources.configuration.locales[0] ?: java.util.Locale.getDefault()
     return AnytimeQrSetupValidation(
         normalizedQr = normalized,
         error = null,
-        summary = "Calibration QR OK · K=${"%.2f".format(parsed.k)} R=${"%.1f".format(parsed.r)} · ${parsed.lifeTime}d",
+        summary = context.getString(
+            R.string.anytime_setup_qr_accepted,
+            String.format(locale, "%.2f", parsed.k),
+            String.format(locale, "%.1f", parsed.r),
+            parsed.lifeTime,
+        ),
     )
 }

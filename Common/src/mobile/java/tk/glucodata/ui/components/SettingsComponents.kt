@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tk.glucodata.R
+import tk.glucodata.ui.util.readableOn
 import tk.glucodata.ui.symbols.Symbols
 
 /**
@@ -257,6 +258,7 @@ fun SettingsItem(
     modifier: Modifier = Modifier,
     subtitleStyle: TextStyle? = null,
     searchAnchor: String? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) = SettingsItem(
     title = AnnotatedString(title),
     subtitle = subtitle?.let(::AnnotatedString),
@@ -269,6 +271,7 @@ fun SettingsItem(
     modifier = modifier,
     subtitleStyle = subtitleStyle,
     searchAnchor = searchAnchor,
+    containerColor = containerColor,
 )
 
 /** The same row with styled text, for a search result that marks the words it matched. */
@@ -285,6 +288,7 @@ fun SettingsItem(
     modifier: Modifier = Modifier,
     subtitleStyle: TextStyle? = null,
     searchAnchor: String? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     val shape = if (animatePosition) animatedCardShape(position) else cardShape(position)
     Surface(
@@ -294,7 +298,7 @@ fun SettingsItem(
             .fillMaxWidth()
             .settingsSearchAnchor(searchAnchor, shape),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh // restored color
+        color = containerColor
     ) {
         AdaptiveTrailingRow(
             modifier = Modifier
@@ -400,6 +404,7 @@ fun SettingsSwitchItem(
     modifier: Modifier = Modifier,
     subtitleStyle: TextStyle? = null,
     searchAnchor: String? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
 ) {
     SettingsItem(
         title = title,
@@ -414,6 +419,7 @@ fun SettingsSwitchItem(
         modifier = modifier,
         subtitleStyle = subtitleStyle,
         searchAnchor = searchAnchor,
+        containerColor = containerColor,
         trailingContent = {
             StyledSwitch(
                 checked = checked,
@@ -446,9 +452,17 @@ fun MasterSwitchCard(
         label = "masterSwitchCardContainer"
     )
 
+    // Preserve the existing tonal treatment; resolve foregrounds against its actual fill.
+    val scheme = MaterialTheme.colorScheme
+    val headerBackground = containerColor.compositeOver(scheme.background)
+    val headerTitle = scheme.onSurface.readableOn(headerBackground, scheme.onPrimaryContainer)
+    val headerSubtitle = scheme.onSurfaceVariant.readableOn(headerBackground, scheme.onPrimaryContainer)
+    val tileBackground = (if (checked) iconTint.copy(alpha = IconTileDefaults.ContainerAlpha) else scheme.surfaceContainerHighest).compositeOver(headerBackground)
+    val headerIcon = (if (checked) iconTint else scheme.onSurfaceVariant).readableOn(tileBackground, scheme.onPrimaryContainer, minRatio = 3f)
+
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
+        colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = headerTitle),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(
             1.dp,
@@ -474,7 +488,7 @@ fun MasterSwitchCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconTile(
                     icon = icon,
-                    tint = if (checked) iconTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = headerIcon,
                     containerColor = if (checked) {
                         iconTint.copy(alpha = IconTileDefaults.ContainerAlpha)
                     } else {
@@ -491,7 +505,7 @@ fun MasterSwitchCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = headerSubtitle
                     )
                 }
             }
@@ -509,12 +523,13 @@ fun SettingsControlsCard(
     position: CardPosition = CardPosition.SINGLE,
     animatePosition: Boolean = false,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = if (animatePosition) animatedCardShape(position) else cardShape(position),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = containerColor
     ) {
         // A slider's touch target leaves ~14dp under its track and a choice keeps 12dp
         // under its buttons, so the bottom padding and the gaps are 8dp, not 16.
@@ -548,21 +563,25 @@ fun SettingsSlider(
     steps: Int = 0,
     modifier: Modifier = Modifier,
     searchAnchor: String? = null,
+    onValueChangeFinished: (() -> Unit)? = null,
+    enabled: Boolean = true,
 ) {
     Column(
-    modifier = modifier
-        .fillMaxWidth()
-        .settingsSearchAnchor(
-            searchAnchor,
-            SearchAnchorInCardShape,
-            outset = SearchAnchorInCardOutset
-        ),
-    verticalArrangement = Arrangement.spacedBy(SliderHeaderGap)
+        modifier = modifier
+            .fillMaxWidth()
+            .settingsSearchAnchor(
+                searchAnchor,
+                SearchAnchorInCardShape,
+                outset = SearchAnchorInCardOutset
+            ),
+        verticalArrangement = Arrangement.spacedBy(SliderHeaderGap)
     ) {
-    SliderHeader(label = title, value = valueText)
+        SliderHeader(label = title, value = valueText, enabled = enabled)
         Slider(
             value = value,
             onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            enabled = enabled,
             valueRange = range,
             steps = steps,
             colors = SliderDefaults.colors(
@@ -643,7 +662,8 @@ fun DangerItem(
     icon: ImageVector,
     onClick: () -> Unit,
     position: CardPosition = CardPosition.SINGLE,
-    severity: DangerSeverity = DangerSeverity.HIGH
+    severity: DangerSeverity = DangerSeverity.HIGH,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     // Retain a visible risk hierarchy without the full-strength container fills.
@@ -664,7 +684,7 @@ fun DangerItem(
     
     Surface(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = cardShape(position),
         color = containerColor
     ) {

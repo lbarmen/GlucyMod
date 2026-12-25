@@ -112,6 +112,7 @@ fun JournalEntryType.journalActionLabel(): String = when (this) {
     JournalEntryType.CARBS -> stringResource(R.string.journal_type_food)
     JournalEntryType.FINGERSTICK -> stringResource(R.string.journal_type_glucose)
     JournalEntryType.ACTIVITY -> stringResource(R.string.journal_type_activity)
+    JournalEntryType.BLOOD_PRESSURE -> stringResource(R.string.journal_type_blood_pressure)
     JournalEntryType.NOTE -> stringResource(R.string.journal_type_note)
     JournalEntryType.TEMP_BASAL -> stringResource(R.string.journal_type_temp_basal)
 }
@@ -121,6 +122,7 @@ fun JournalEntryType.journalActionIcon(): ImageVector = when (this) {
     JournalEntryType.CARBS -> Symbols.RestaurantFilled
     JournalEntryType.FINGERSTICK -> Symbols.BloodtypeFilled
     JournalEntryType.ACTIVITY -> Symbols.DirectionsRunFilled
+    JournalEntryType.BLOOD_PRESSURE -> Symbols.SpeedFilled
     JournalEntryType.NOTE -> Symbols.LabelFilled
     JournalEntryType.TEMP_BASAL -> Symbols.VaccinesFilled
 }
@@ -147,14 +149,15 @@ fun JournalFloatingActionMenu(
     // Position-based journal menus follow the chart and navigation font cap.
     val view = LocalView.current
     // The FAB menu's order, top to bottom, as arranged under Entry types.
-    val actionTypes by JournalActionOrderStore.order.collectAsStateWithLifecycle()
-    val progress = remember { List(actionTypes.size) { Animatable(0f) } }
+    val order by JournalActionOrderStore.order.collectAsStateWithLifecycle()
+    val actionTypes = LocalJournalInsulinUi.current.actions(order)
+    val progress = remember(actionTypes) { List(actionTypes.size) { Animatable(0f) } }
     val enterSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val exitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     // What is drawn outlives selectedTimestamp by the close animation.
     var shownTimestamp by remember { mutableStateOf<Long?>(null) }
     val open = selectedTimestamp != null
-    LaunchedEffect(selectedTimestamp) {
+    LaunchedEffect(selectedTimestamp, actionTypes) {
         if (selectedTimestamp != null) {
             if (shownTimestamp != null) progress.forEach { it.snapTo(0f) }
             shownTimestamp = selectedTimestamp
@@ -178,11 +181,11 @@ fun JournalFloatingActionMenu(
             shownTimestamp = null
         }
     }
-    val interactions = remember { List(actionTypes.size) { MutableInteractionSource() } }
-    val itemCoordinates = remember { arrayOfNulls<LayoutCoordinates>(actionTypes.size) }
+    val interactions = remember(actionTypes) { List(actionTypes.size) { MutableInteractionSource() } }
+    val itemCoordinates = remember(actionTypes) { arrayOfNulls<LayoutCoordinates>(actionTypes.size) }
     val currentOnTypeSelected by rememberUpdatedState(onTypeSelected)
     // The long press's finger, still down: the item under it is pressed, and lifting there picks it.
-    LaunchedEffect(selectedTimestamp) {
+    LaunchedEffect(selectedTimestamp, actionTypes) {
         val actionTimestamp = selectedTimestamp ?: return@LaunchedEffect
         var held = false
         var hovered = -1
@@ -467,8 +470,9 @@ fun BoxScope.JournalExpandableFab(
     horizontalAlignment: Alignment.Horizontal = Alignment.End
 ) = FontScaleCap {
     val view = LocalView.current
-    val actionTypes by JournalActionOrderStore.order.collectAsStateWithLifecycle()
-    val itemCoordinates = remember { arrayOfNulls<LayoutCoordinates>(actionTypes.size) }
+    val order by JournalActionOrderStore.order.collectAsStateWithLifecycle()
+    val actionTypes = LocalJournalInsulinUi.current.actions(order)
+    val itemCoordinates = remember(actionTypes) { arrayOfNulls<LayoutCoordinates>(actionTypes.size) }
     var hoveredType by remember { mutableStateOf<JournalEntryType?>(null) }
     val currentExpanded by rememberUpdatedState(expanded)
     val currentOnExpandedChange by rememberUpdatedState(onExpandedChange)
@@ -476,6 +480,10 @@ fun BoxScope.JournalExpandableFab(
     var buttonCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     BackHandler(enabled = expanded) { onExpandedChange(false) }
     CatchNavigationTaps(active = expanded) { onExpandedChange(false) }
+    // The scrim fades the screen into its own surface, not into black: black over a light
+    // theme reads as a grey smear. Clear through the top 35% so the chart stays readable; the
+    // ends are the same colour at zero alpha, so the fade never passes through grey.
+    val scrimColor = MaterialTheme.colorScheme.surface
     AnimatedVisibility(
         visible = expanded,
         modifier = Modifier.matchParentSize(),
@@ -487,10 +495,10 @@ fun BoxScope.JournalExpandableFab(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.35f to Color.Transparent,
-                        0.70f to Color.Black.copy(alpha = 0.55f),
-                        1.0f to Color.Black.copy(alpha = 0.78f)
+                        0.0f to scrimColor.copy(alpha = 0f),
+                        0.35f to scrimColor.copy(alpha = 0f),
+                        0.70f to scrimColor.copy(alpha = 0.80f),
+                        1.0f to scrimColor.copy(alpha = 0.92f)
                     )
                 )
                 .clickable(
@@ -514,11 +522,11 @@ fun BoxScope.JournalExpandableFab(
                 },
                 containerColor = ToggleFloatingActionButtonDefaults.containerColor(
                     initialColor = MaterialTheme.colorScheme.primaryContainer,
-                    finalColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                    finalColor = MaterialTheme.colorScheme.primary
                 ),
                 modifier = Modifier
                     .onGloballyPositioned { buttonCoordinates = it }
-                    .pointerInput(Unit) {
+                    .pointerInput(actionTypes) {
                         awaitEachGesture {
                             // Ahead of the button's own click, which the slide then cancels.
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -573,7 +581,7 @@ fun BoxScope.JournalExpandableFab(
                         checkedProgress = { checkedProgress },
                         color = ToggleFloatingActionButtonDefaults.iconColor(
                             initialColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            finalColor = MaterialTheme.colorScheme.onSurface
+                            finalColor = MaterialTheme.colorScheme.onPrimary
                         )
                     )
                 )

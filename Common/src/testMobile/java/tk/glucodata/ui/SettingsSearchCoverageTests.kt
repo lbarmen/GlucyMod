@@ -40,18 +40,22 @@ class SettingsSearchCoverageTests {
             "the screen's on/off card: searching its name finds the screen, which opens on it",
             "active", "debug_record_title", "dexcom_share_active", "enable_overlay", "enable_overlay_service",
             "insulin_pens_enable_title", "libreview_active", "clone_network_title", "mq_sync_title",
-            "mq_follower_title",
+            "mq_follower_title", "clarity_send_enabled",
         )
         because(
             "a status line or a list entry, not a setting",
-            "app_updates_installed_title", "app_updates_latest_title", "config", "status", "watch_none_found",
+            "app_updates_installed_title", "app_updates_latest_title",
             "garmin_sdk_ready", "garmin_registered", "garmin_last_send", "garmin_last_received",
             "garmin_queued_messages", "glucose_meters_other", "insulin_pens_none", "insulin_pen_name",
         )
         because(
             "an action or a way into a sub-list, found through the screen that holds it",
-            "api_source_settings_title", "lumiflex_manage_followers",
-            "mq_follower_settings_title", "sensor_handover_old_action_title",
+            "api_source_settings_title", "lumiflex_manage_followers", "advanced_title",
+            "mq_follower_settings_title", "sensor_handover_old_action_title", "sendnow",
+        )
+        because(
+            "credential status and actions on the Libre 3 screen, which is already indexed",
+            "libre3_managed_credentials",
         )
         because(
             "a Statistics filter, not a setting: the overview card's custom time-of-day window",
@@ -68,7 +72,10 @@ class SettingsSearchCoverageTests {
         )
         because(
             "part of a control that is indexed itself (times of the voice schedule, colours of the range card, …)",
-            "voice_schedule_from", "voice_schedule_until", "chart_limits_title", "glucose_range_title",
+            "voice_schedule_from", "voice_schedule_until",
+            "voice_bt_interval_title", "voice_bt_speak_alarms_title",
+            "voice_bt_announce_connect_title", "voice_bt_announce_delay_title", "voice_bt_media_stream_title",
+            "chart_limits_title", "glucose_range_title",
             "glucose_arrow_forecast_title", "glucose_chart_range_colors_title", "glucose_app_chart_range_colors_title",
             "prediction_analysis_past_title", "settings_section_display",
         )
@@ -84,6 +91,10 @@ class SettingsSearchCoverageTests {
         because(
             "on a mirror connection's own sheet, not a screen search can open",
             "mirror_auto_detect_ip", "mirror_send_data", "mirror_receive_data",
+        )
+        because(
+            "on the Bluetooth audio devices sheet, found through Bluetooth & car audio",
+            "voice_bt_car_mode_title",
         )
         because(
             "on a sensor's card or in a setup wizard, outside Settings",
@@ -126,9 +137,15 @@ class SettingsSearchCoverageTests {
 
     @Test
     fun everyAnchorAResultUsesIsWornByARow() {
-        val screens = uiSources.filter { it.name != "SettingsSearchIndex.kt" }.map { it.readText() }
-        val wornByRow = screens.flatMap { text -> rowAnchor.findAll(text).map { it.groupValues[1] }.toList() }.toSet()
-        val wornByName = screens.flatMap { text -> namedAnchor.findAll(text).map { it.groupValues[1] }.toList() }.toSet()
+        val wornByRow = mutableSetOf<String>()
+        val wornByName = mutableSetOf<String>()
+        // Keep only matched IDs, not every UI source file at once, in the shared test worker.
+        for (file in uiSources) {
+            if (file.name == "SettingsSearchIndex.kt") continue
+            val text = file.readText()
+            rowAnchor.findAll(text).forEach { wornByRow += it.groupValues[1] }
+            namedAnchor.findAll(text).forEach { wornByName += it.groupValues[1] }
+        }
         val named = SettingsSearchAnchors::class.java.declaredFields
             .filter { it.type == String::class.java }
             .associate { it.isAccessible = true; it.get(null) as String to it.name }
@@ -146,6 +163,15 @@ class SettingsSearchCoverageTests {
         }
         assertTrue("Results whose row does not wear their anchor (they would open at the top):\n" +
             unworn.joinToString("\n"), unworn.isEmpty())
+    }
+
+    @Test
+    fun webServerTreatmentSearchCanRevealAnUncomposedRow() {
+        val screen = uiSources.single { it.name == "ExchangeSettingsScreens.kt" }.readText()
+            .substringAfter("fun WebServerSettingsScreen(")
+        val reveal = screen.substringBefore("LazyColumn(").substringAfter("RevealSettingsSearchAnchor(")
+        assertTrue("The web server must scroll to the treatment-sharing row before it composes",
+            reveal.contains("SettingsSearchAnchors.forRow(R.string.webserver_share_treatments)"))
     }
 
     @Test

@@ -9,6 +9,7 @@ import tk.glucodata.drivers.aidex.AiDexManagedSensorIdentityAdapter
 import tk.glucodata.drivers.api.ApiGlucoseSourceIdentityAdapter
 import tk.glucodata.drivers.anytime.AnytimeManagedSensorIdentityAdapter
 import tk.glucodata.drivers.icanhealth.ICanHealthManagedSensorIdentityAdapter
+import tk.glucodata.drivers.libre3.Libre3IdentityAdapter
 import tk.glucodata.drivers.medtrum.MedtrumIdentityAdapter
 import tk.glucodata.drivers.mq.MQManagedSensorIdentityAdapter
 import tk.glucodata.drivers.ottai.OttaiManagedSensorIdentityAdapter
@@ -24,6 +25,7 @@ object ManagedSensorIdentityRegistry {
         ICanHealthManagedSensorIdentityAdapter,
         MQManagedSensorIdentityAdapter,
         MedtrumIdentityAdapter,
+        Libre3IdentityAdapter,
         OttaiManagedSensorIdentityAdapter,
         SibionicsManagedSensorIdentityAdapter,
         NightscoutFollowerIdentityAdapter,
@@ -63,6 +65,11 @@ object ManagedSensorIdentityRegistry {
             runCatching { adapter.hasPersistedManagedRecord(normalized) }.getOrDefault(false)
         }?.uiFamily
     }
+
+    /** Persisted-only display identity recovery; safe under the selection write lock. */
+    fun resolvePromotedDisplaySelection(context: Context?, sensorId: String?): String? =
+        all.mapNotNull { it.resolvePromotedDisplaySelection(context, sensorId) }
+            .distinct().singleOrNull()
 
     fun persistedSensorIds(context: Context): List<String> =
         all.asSequence()

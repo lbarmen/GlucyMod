@@ -22,9 +22,11 @@
 package tk.glucodata
 
 import android.content.Intent
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.wearable.*
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import tk.glucodata.Applic.isWearable
 import tk.glucodata.Log.doLog
@@ -34,8 +36,47 @@ import tk.glucodata.MessageSender.Companion.isGalaxy
 import tk.glucodata.MessageSender.Companion.sendnetinfo
 import tk.glucodata.Natives
 import tk.glucodata.Natives.setWearosdefaults
+import tk.glucodata.data.prediction.WearForecast
+import tk.glucodata.data.prediction.WearForecastTransport
 
 class MessageReceiver: WearableListenerService() {
+    // The installed APK cannot change without restarting this process. Hash
+    // it once, on explicit update-check requests, never on a sync/receipt tick.
+    private val watchBuild by lazy {
+        MessageSender.scope.async {
+            val hash = java.io.File(applicationInfo.sourceDir).inputStream().use {
+                WearBuildInfo.sha256(it)
+            }
+            WearBuildInfo(BuildConfig.VERSION_CODE, hash).encode()
+        }
+    }
+
+    override fun onRequest(nodeId: String, path: String, data: ByteArray): Task<ByteArray>? =
+        if (!isWearable && path == WearForecast.PATH && MessageSender.outgoingAllowed()) {
+            WearForecastTransport.respond(data)
+        } else if (isWearable && path == WearReceipts.PATH && data.isEmpty()) {
+            com.google.android.gms.tasks.Tasks.forResult(WearReceipts.reply(nodeId))
+        } else if (isWearable && path == WearReceipts.PATH && WearBuildInfo.isRequest(data)) {
+            val result = com.google.android.gms.tasks.TaskCompletionSource<ByteArray>()
+            MessageSender.scope.launch {
+                try {
+                    result.setResult(watchBuild.await())
+                } catch (e: Exception) {
+                    result.setException(e)
+                }
+            }
+            result.task
+        } else if (isWearable && path == WearReceipts.PATH && WearAdbPeerProof.isRequest(data)) {
+            val result = com.google.android.gms.tasks.TaskCompletionSource<ByteArray>()
+            MessageSender.scope.launch(Dispatchers.IO) {
+                val pin = WearAdbPeerProof.respond(this@MessageReceiver, data)
+                result.trySetResult(pin ?: byteArrayOf())
+            }
+            result.task
+        } else {
+            super.onRequest(nodeId, path, data)
+        }
+
     override fun onMessageReceived(messageEvent: MessageEvent) {
         super.onMessageReceived(messageEvent)
         val data= messageEvent.getData();
@@ -53,6 +94,11 @@ class MessageReceiver: WearableListenerService() {
         Log.i(LOG_ID,"onMessageReceived start $path"  )
         when(WearMessagePath.fromWire(path)) {
             WearMessagePath.ALERT_ACK -> WearAlertSync.onMessage(data)
+            WearMessagePath.ALERT_CONFIG -> {
+                if (isWearable && WearAlertConfigSync.onState(data)) {
+                    WearReceipts.alarms(messageEvent.sourceNodeId, System.currentTimeMillis())
+                }
+            }
             WearMessagePath.DEFAULTS ->  {
                 MessageSender.scope.launch(nativeOps) {
                     if (!isWearable && !MessageSender.outgoingAllowed()) return@launch
@@ -86,7 +132,9 @@ class MessageReceiver: WearableListenerService() {
             WearMessagePath.PROTOCOL -> {
                 // Each side advertises its protocol version on the handshake; a mismatch is logged
                 // here instead of the peers silently disagreeing about message shapes.
-                WearProtocol.onPeerVersionReport(data)
+                WearProtocol.onPeerVersionReport(data, messageEvent.sourceNodeId)
+                if (isWearable) WearSync2.onPhoneProtocol(messageEvent.sourceNodeId, data)
+                else if (WearProtocol.supportsHistoryRepair(data)) MessageSender.sendProtocol(messageEvent.sourceNodeId)
                 WearAlertSync.pushTo(messageEvent.sourceNodeId)
                 }
             WearMessagePath.DATA   -> {
@@ -103,15 +151,16 @@ class MessageReceiver: WearableListenerService() {
             }
             WearMessagePath.SYNC2_REQ -> {
                 if (!isWearable) {
-                    WearSync2.onRequest(data)
+                    if (WearSync2.onRequest(data, messageEvent.sourceNodeId)) return
                     // Rides along with the sync the watch already asks for, and
                     // sends nothing while the scheme is unchanged. Without it a
                     // watch that missed the change-time push would keep the
                     // compiled-in defaults for good.
                     GlucoseColorSync.pushIfChanged(messageEvent.sourceNodeId)
-                    // A previous prefs reply may have been lost, even if sendMessage succeeded.
+                    // A previous prefs/alert-config reply may have been lost, even if sendMessage succeeded.
                     WearPrefsSync.pushTo(messageEvent.sourceNodeId)
                     WearToggleSync.pushIfChanged(messageEvent.sourceNodeId)
+                    WearAlertConfigSync.pushTo(messageEvent.sourceNodeId)
                     // A watch armed for automatic switching needs the setup of
                     // the sensor being worn now, not of the one it was armed with.
                     AutoSensorSwitch.provisionIfNeeded(messageEvent.sourceNodeId)
@@ -122,7 +171,7 @@ class MessageReceiver: WearableListenerService() {
             WearMessagePath.SYNC2_CHUNK -> {
                 // Either device may be the one holding the sensor, so both accept
                 // readings; WearSync2 drops any for a sensor it reads itself.
-                WearSync2.onChunk(data)
+                WearSync2.onChunk(data, messageEvent.sourceNodeId)
             }
             WearMessagePath.SYNC2_CAL -> {
                 if (isWearable) WearSync2.onCalibration(data)
@@ -241,10 +290,14 @@ class MessageReceiver: WearableListenerService() {
                     Applic.initStarted=Natives.ontbytesettings(data)
                     Notify.mkunitstr(context,Natives.getunit())
                     sendnetinfo(sourceId)
+                    if (isWearable) WearToggleSync.requestState()
                 }
             }
              WearMessagePath.TOGGLES_REQ -> {
-                 if (!isWearable) WearToggleSync.pushTo(messageEvent.sourceNodeId)
+                 if (!isWearable) {
+                     WearToggleSync.pushTo(messageEvent.sourceNodeId)
+                     WearAlertConfigSync.pushTo(messageEvent.sourceNodeId)
+                 }
                 }
              WearMessagePath.TOGGLES_SET -> {
                  // The phone owns these; it applies and then reports back what
@@ -264,6 +317,7 @@ class MessageReceiver: WearableListenerService() {
                      WearPrefsSync.pushTo(messageEvent.sourceNodeId)
                      GlucoseColorSync.pushTo(messageEvent.sourceNodeId)
                      WearToggleSync.pushTo(messageEvent.sourceNodeId)
+                     WearAlertConfigSync.pushTo(messageEvent.sourceNodeId)
                      MessageSender.sendProtocol(messageEvent.sourceNodeId)
                  }
                 }
@@ -279,8 +333,13 @@ class MessageReceiver: WearableListenerService() {
                  // apply() raises UiRefreshBus, which is what the watch's history
                  // store listens on; this file compiles into both variants, so it
                  // must not name a wear-only class directly.
-                 if (isWearable && WearPrefsSync.apply(Applic.app, data) == 0) {
-                     Log.w(LOG_ID, "unusable display-prefs payload; keeping current settings")
+                 if (isWearable) {
+                     val written = WearPrefsSync.apply(Applic.app, data)
+                     if (written == 0) {
+                         Log.w(LOG_ID, "unusable display-prefs payload; keeping current settings")
+                     } else if (data != null && written == data.decodeToString().lineSequence().count { '=' in it }) {
+                         WearReceipts.settings(messageEvent.sourceNodeId, System.currentTimeMillis())
+                     }
                  }
                 }
              WearMessagePath.GLUCOSE_COLORS -> {
@@ -341,6 +400,8 @@ class MessageReceiver: WearableListenerService() {
                      // one point where it is certain to be listening.
                      GlucoseColorSync.pushTo(messageEvent.sourceNodeId)
                      WearPrefsSync.pushTo(messageEvent.sourceNodeId)
+                     WearToggleSync.pushTo(messageEvent.sourceNodeId)
+                     WearAlertConfigSync.pushTo(messageEvent.sourceNodeId)
                      val sender = tk.glucodata.MessageSender.getMessageSender()
                      if (sender == null) {
                          Log.d(LOG_ID, "3: messagesender==null")

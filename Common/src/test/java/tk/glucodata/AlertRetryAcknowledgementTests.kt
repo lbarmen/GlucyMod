@@ -454,6 +454,7 @@ class AlertRetryAcknowledgementTests {
                         static RetryHarness onenot;
                         static long glucosetimeout = 60_000;
                         static void stoplossalarm() { onenot.soundingKind = -1; }
+                        static void refreshAfterDisplaySourcesChanged() {}
                     }
                     static class SensorBluetooth { static void reconnectall() {} static void ensureCurrentSensorSelection() {} }
                     static class SensorIdentity {
@@ -475,12 +476,11 @@ class AlertRetryAcknowledgementTests {
                     static boolean hasalarmloss() { return true; }
                     static long waitmmsec() { return 0; }
                     static class LossOfSensorAlarm { static void setalarm(Object app, long at) {} }
-                    static class GlucoseWidget { static void oldvalue(long at) {} }
+                    static class GlucoseWidget { static void refreshAfterPrimaryTimeout() {} }
                     static class WearInt { static void missingalarm(long at) { onenot.legacyLossCalls++; } }
                     static class MessageSender { static void sendwakestream() {} }
                     static class WearSync2 { static void requestSync() {} }
                     static class WearComplicationValue { static void updateall() {} }
-                    void oldnotification(long at) {}
                     public boolean lossalarm(long at) { return lossofsignalalarm(4, 0, "No reading", "LOSS", true, false); }
                     public void mobileTick() { runOnAlertThread(() -> mobileHandle()); }
                     public void wearTick() { runOnAlertThread(() -> wearHandle()); }
@@ -501,6 +501,11 @@ class AlertRetryAcknowledgementTests {
                     static class AlertTestSample { static Float rate(AlertType type) { return null; } }
                     static void asTestAlarm(Runnable body) { body.run(); }
                     static String glucosestr(float value) { return "" + value; }
+                    static String buildTestAlertMessage(AlertType type, AlertConfig config, String label, float dummyValue) {
+                        return type == AlertType.LOSS || type == AlertType.SIGNAL_RESTORED
+                                ? label
+                                : label + " " + glucosestr(dummyValue);
+                    }
                     static String alertChannelForKind(int kind) { return "test"; }
                     static void allowNextAlertEffectsForTest() {}
                     void arrowglucosealarm(int kind, float value, String message, notGlucose glucose, String type, boolean alarm) {}

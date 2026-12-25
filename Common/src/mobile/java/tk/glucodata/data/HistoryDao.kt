@@ -230,6 +230,20 @@ interface HistoryDao {
         limit: Int,
     ): List<DeletedHistoryReading>
 
+    @Query("""
+        SELECT sensorSerial, MIN(timestamp) AS firstMs, MAX(timestamp) AS lastMs, COUNT(*) AS readings
+        FROM history_readings GROUP BY sensorSerial
+        HAVING SUM(CASE WHEN source = 'sensor' THEN 1 ELSE 0 END) > 0
+        ORDER BY sensorSerial
+    """)
+    fun sensorSummaries(): Flow<List<SensorHistorySummary>>
+
+    @Query("""
+        SELECT DISTINCT sensorSerial FROM history_readings
+        WHERE timestamp BETWEEN :start AND :end AND source = 'sensor' ORDER BY sensorSerial
+    """)
+    fun localSensorIds(start: Long, end: Long): Flow<List<String>>
+
     // ── Cleanup queries ──
 
     @Query("DELETE FROM history_readings WHERE sensorSerial = :serial")
@@ -252,6 +266,17 @@ interface HistoryDao {
     """)
     suspend fun tombstoneAllReadings(deletedAt: Long)
 
+    // Native sync reconstructs timestamps from seconds. Block both representations
+    // of the removed row, without claiming the rest of the minute or any other sensor.
+    @Query("""
+        INSERT OR IGNORE INTO history_deleted_readings (timestamp, sensorSerial, deletedAt)
+        SELECT timestamp, sensorSerial, :deletedAt FROM history_readings WHERE sensorSerial IN (:serials)
+        UNION ALL
+        SELECT (timestamp / 1000) * 1000, sensorSerial, :deletedAt FROM history_readings
+        WHERE sensorSerial IN (:serials) AND source = 'sensor' AND timestamp % 1000 != 0
+    """)
+    suspend fun tombstoneSensorReadings(serials: List<String>, deletedAt: Long)
+
     @Query("SELECT MAX(timestamp) FROM history_deleted_readings WHERE sensorSerial IN (:serials)")
     suspend fun getLatestDeletedTimestampForSensors(serials: List<String>): Long?
 
@@ -263,6 +288,29 @@ interface HistoryDao {
 
     @Query("SELECT * FROM history_readings WHERE sensorSerial IN (:serials) AND timestamp = :timestamp")
     suspend fun getReadingsAtTimestamp(serials: List<String>, timestamp: Long): List<HistoryReading>
+
+    @Query("""
+        SELECT timestamp FROM history_deleted_readings
+        WHERE sensorSerial IN (:serials) AND timestamp BETWEEN :startTime AND :endTime
+    """)
+    suspend fun getDeletedTimestampsForSensors(serials: List<String>, startTime: Long, endTime: Long): List<Long>
+
+    // A tombstone dated more than a minute after its own deletion is mostly a row a clock or
+    // dating fault put in the future: its time names no reading, so a driver that maps
+    // tombstones back to its own records leaves it out.
+    @Query("""
+        SELECT timestamp FROM history_deleted_readings
+        WHERE sensorSerial IN (:serials) AND timestamp BETWEEN :startTime AND :endTime
+        AND timestamp <= deletedAt + 60000
+    """)
+    suspend fun getDeletedTimestampsDatedBeforeDeletion(serials: List<String>, startTime: Long, endTime: Long): List<Long>
+
+    @Query("""
+        SELECT COUNT(*) FROM history_deleted_readings
+        WHERE sensorSerial IN (:serials)
+        AND timestamp >= :startTimeInclusive AND timestamp < :endTimeExclusive
+    """)
+    suspend fun countDeletedReadings(serials: List<String>, startTimeInclusive: Long, endTimeExclusive: Long): Int
 
     @Query("""
         SELECT sensorSerial FROM history_deleted_readings

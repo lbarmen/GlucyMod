@@ -42,9 +42,14 @@ object NotificationChartModelSource {
         peers: List<NotificationChartDrawer.PeerSeries>,
         startTimeMs: Long,
         allowCalibration: Boolean = true,
+        includePrevious: Boolean = false,
     ): HistoryChartModel? {
         val primary = primarySensorId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (primaryPoints.isEmpty() && peers.isEmpty()) return null
+        // Chart only. Retired sensors must never supply current values, trends or forecasts.
+        val previous = if (includePrevious) HistoryRepositoryAccess.previousChartSeries(
+            startTimeMs, Applic.unit == 1, listOf(primary) + peers.map { it.sensorId },
+        ) else emptyList()
+        if (primaryPoints.isEmpty() && peers.isEmpty() && previous.isEmpty()) return null
 
         val ownership = runCatching { HistoryRepositoryAccess.getMainSensorOwnership(startTimeMs) }
             .getOrDefault(tk.glucodata.chart.MainSensorOwnership.NONE)
@@ -61,7 +66,7 @@ object NotificationChartModelSource {
                 points = smoothPoints(primaryPoints, smoothingMinutes, collapse),
             )
         )
-        peers.forEach { peer ->
+        (peers + previous).forEach { peer ->
             inputs.add(
                 HistoryChartModelBuilder.SeriesInput(
                     sensorId = peer.sensorId,
@@ -74,9 +79,11 @@ object NotificationChartModelSource {
             )
         }
 
+        val calibrated = HashMap<Pair<Boolean, String>, Boolean>()
         val calibration = HistoryChartModelBuilder.Calibration { base, timestamp, isRaw, sensorId ->
             if (!allowCalibration) return@Calibration null
-            if (!CalibrationAccess.hasActiveCalibration(isRaw, sensorId)) return@Calibration null
+            val active = calibrated.getOrPut(isRaw to sensorId) { CalibrationAccess.hasActiveCalibration(isRaw, sensorId) }
+            if (!active) return@Calibration null
             CalibrationAccess.getCalibratedValue(base, timestamp, isRaw, false, sensorId)
         }
         return HistoryChartModelBuilder.build(
@@ -85,6 +92,7 @@ object NotificationChartModelSource {
             calibration,
             hasCalibration = hasCalibration,
             hideInitialWhenCalibrated = CalibrationAccess.shouldHideInitialWhenCalibrated(),
+            isMmol = Applic.unit == 1,
         )
     }
 }

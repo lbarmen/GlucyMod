@@ -17,11 +17,24 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: signed-dev-${{ github.actor }}
+  # Ordinary comments must not displace a pending build in the requester's group.
+  group: >-
+    ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.comment.body, '/build-dist ')) &&
+        format('signed-dev-{0}', github.actor) || format('signed-dev-ignored:{0}', github.run_id) }}
   cancel-in-progress: false
 jobs:
   request:
-    if: github.repository == 'ctqvva/JugglucoNG' && github.ref == 'refs/heads/main'
+    # Keep this a coarse filter. request.py checks exact syntax and strips
+    # surrounding whitespace, which GitHub expressions cannot trim.
+    if: >-
+      github.repository_id == '1103477332' && github.repository_owner_id == '3178592' &&
+      github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'issue_comment' &&
+          (github.event.comment.user.id == 3178592 || github.event.comment.user.id == 65550090) &&
+          contains(github.event.comment.body, '/build-dist '))
+      )
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -82,7 +95,7 @@ jobs:
         run: python3 scripts/dist/pr-build.py check
   build-pr:
     needs: [request, approve-pr]
-    if: github.repository == 'ctqvva/JugglucoNG' && github.ref == 'refs/heads/main' && needs.approve-pr.result == 'success'
+    if: github.repository_id == '1103477332' && github.repository_owner_id == '3178592' && github.ref == 'refs/heads/main' && needs.approve-pr.result == 'success'
     name: Build approved PR ${{ needs.request.outputs.pr_number }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -188,7 +201,7 @@ jobs:
     # One alternative build is skipped. Explicit always() lets the successful
     # alternative post; rejected/failed/cancelled requests never get a ready link.
     if: >-
-      always() && github.repository == 'ctqvva/JugglucoNG' &&
+      always() && github.repository_id == '1103477332' && github.repository_owner_id == '3178592' &&
       github.ref == 'refs/heads/main' && github.event_name == 'issue_comment' &&
       needs.request.outputs.accepted == 'true' &&
       (needs.build.result == 'success' || needs.build-pr.result == 'success')

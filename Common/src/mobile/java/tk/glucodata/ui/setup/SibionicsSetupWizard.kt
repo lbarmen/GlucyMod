@@ -4,20 +4,22 @@ import tk.glucodata.ui.components.SensorWizardHero
 import tk.glucodata.ui.components.rememberSensorHeroCompact
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
+import tk.glucodata.ui.components.scrollsUnderTopBar
 import tk.glucodata.ui.components.StyledSwitch
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -52,16 +54,37 @@ import tk.glucodata.drivers.sibionics.SibionicsConstants
 import tk.glucodata.drivers.sibionics.SibionicsRegistry
 import tk.glucodata.ui.symbols.Symbols
 
-enum class SibionicsType(val displayNameRes: Int, val subtype: Int, val setupVisible: Boolean = true) {
+/**
+ * @param codeSetup whether the sensor can be added from its QR code or printed label. GS3 CN has
+ *   no known label format, so it is added only by picking it from the Bluetooth list.
+ */
+enum class SibionicsType(
+    val displayNameRes: Int,
+    val subtype: Int,
+    val setupVisible: Boolean = true,
+    val codeSetup: Boolean = true,
+    private val managedVariant: SibionicsConstants.Variant? = null,
+) {
     EU(R.string.eusibionics, 0),
     HEMATONIX(R.string.hematonix, 1),
     CHINESE(R.string.chsibionics, 2),
     SIBIONICS2(R.string.sibionics2, 3),
     GS3(R.string.gs3, 4, setupVisible = false),
-}
+    GS1PRO_CN(
+        R.string.gs1procn,
+        subtype = -1,
+        managedVariant = SibionicsConstants.Variant.GS1PRO_CN,
+    ),
+    GS3_CN(
+        R.string.gs3cn,
+        subtype = -1,
+        codeSetup = false,
+        managedVariant = SibionicsConstants.Variant.GS3_CN,
+    );
 
-private fun SibionicsType.toManagedVariant(): SibionicsConstants.Variant =
-    SibionicsConstants.Variant.fromLegacySubtype(subtype)
+    internal fun toManagedVariant(): SibionicsConstants.Variant =
+        managedVariant ?: SibionicsConstants.Variant.fromLegacySubtype(subtype)
+}
 
 /**
  * Sibionics 2 split labels carry the probe identifier in AI (21) (e.g. EU2VCZUQPSHD5Q), not the
@@ -80,6 +103,8 @@ internal fun SibionicsType.acceptsBleSetupDevice(name: String?): Boolean =
     when (this) {
         SibionicsType.SIBIONICS2 -> SibionicsConstants.isSibionics2TransmitterName(name)
         SibionicsType.GS3 -> false
+        // GS1 Pro advertises like a GS1 China sensor, not under a GS1P/GS1H
+        // name; the user's explicit type selection decides the protocol.
         else -> !name.isNullOrBlank() && !SibionicsConstants.isSibionics2TransmitterName(name)
     }
 
@@ -192,19 +217,21 @@ fun ManualSensorEntryDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
-                    value = batch,
-                    onValueChange = {
-                        batch = it.uppercase().filter { c -> c.isLetterOrDigit() }
-                        batchValid = batch.length in 8..16
-                    },
-                    label = { Text(stringResource(R.string.batch_code_label)) },
-                    placeholder = { Text(batchExample, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
-                    supportingText = { Text(stringResource(R.string.batch_code_supporting, batchExample)) },
-                    singleLine = true,
-                    isError = batch.isNotEmpty() && !batchValid,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (type != SibionicsType.GS1PRO_CN) {
+                    OutlinedTextField(
+                        value = batch,
+                        onValueChange = {
+                            batch = it.uppercase().filter { c -> c.isLetterOrDigit() }
+                            batchValid = batch.length in 8..16
+                        },
+                        label = { Text(stringResource(R.string.batch_code_label)) },
+                        placeholder = { Text(batchExample, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
+                        supportingText = { Text(stringResource(R.string.batch_code_supporting, batchExample)) },
+                        singleLine = true,
+                        isError = batch.isNotEmpty() && !batchValid,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 OutlinedTextField(
                     value = serial,
@@ -233,8 +260,14 @@ fun ManualSensorEntryDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(batch + serial) },
-                enabled = batchValid && serialValid,
+                // GS1 Pro manual identity is the (21) serial alone: the parser
+                // rejects the batch+serial concatenation other types use
+                // (26 chars, outside the serial window), which fabricated a
+                // wrong identity. GS1 Pro has no batch field in this dialog.
+                onClick = {
+                    onConfirm(if (type == SibionicsType.GS1PRO_CN) serial else batch + serial)
+                },
+                enabled = serialValid && (batchValid || type == SibionicsType.GS1PRO_CN),
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = ButtonDefaults.TextButtonContentPadding
             ) {
@@ -422,7 +455,6 @@ fun SibionicsSetupWizard(
     var currentStep by remember { mutableStateOf(SibionicsSetupStep.SELECT_TYPE) }
     var selectedType by remember { mutableStateOf(SibionicsType.EU) }
     var sensorName by remember { mutableStateOf("") }
-    var scannerTouchActive by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val handleDismiss: () -> Unit = onDismiss
     val handleBack: () -> Unit = {
@@ -435,17 +467,12 @@ fun SibionicsSetupWizard(
 
     BackHandler(onBack = handleBack)
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val scaffoldModifier = if (scannerTouchActive) Modifier else Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
-
-    Scaffold(
-        modifier = scaffoldModifier,
+    AppScaffold(
         topBar = {
             AppTopBar(
                 title = stringResource(R.string.sibionics_setup_title),
                 onNavigateBack = handleBack,
                 navigationContentDescription = stringResource(R.string.cancel),
-                scrollBehavior = scrollBehavior,
             )
         }
     ) { padding ->
@@ -467,12 +494,10 @@ fun SibionicsSetupWizard(
             when (step) {
                 SibionicsSetupStep.SELECT_TYPE -> SelectTypeStep(
                     compact = ui.compact,
-                    selectedType = selectedType,
+                    pairLead = selectedType == SibionicsType.SIBIONICS2,
                     onNavigateToReadiness = onNavigateToReadiness,
                     onTypeSelected = { type ->
                         selectedType = type
-                    },
-                    onNext = {
                         currentStep = SibionicsSetupStep.SCAN_SENSOR
                     },
                 )
@@ -517,9 +542,6 @@ fun SibionicsSetupWizard(
                             kotlinx.coroutines.delay(1500)
                             onComplete()
                         }
-                    },
-                    onScannerTouchInteractionChanged = { active ->
-                        scannerTouchActive = active
                     }
                 )
 
@@ -537,8 +559,7 @@ fun ScanSensorStep(
     compact: Boolean,
     selectedType: SibionicsType,
     onManagedEntry: (String, BleDeviceScanner.SibionicsBleDevice?) -> Unit,
-    onBleDeviceEntry: (BleDeviceScanner.SibionicsBleDevice) -> Unit,
-    onScannerTouchInteractionChanged: (Boolean) -> Unit
+    onBleDeviceEntry: (BleDeviceScanner.SibionicsBleDevice) -> Unit
 ) {
     val contentPadding = if (compact) 12.dp else 16.dp
     val sectionGap = if (compact) 8.dp else 12.dp
@@ -588,10 +609,6 @@ fun ScanSensorStep(
             }
         }
     )
-
-    DisposableEffect(Unit) {
-        onDispose { onScannerTouchInteractionChanged(false) }
-    }
 
     LaunchedEffect(bleProbeScanning, selectedType) {
         if (bleProbeScanning) {
@@ -651,6 +668,7 @@ fun ScanSensorStep(
     }
     
     LazyColumn(
+        state = rememberLazyListState().scrollsUnderTopBar(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(contentPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -659,7 +677,7 @@ fun ScanSensorStep(
     ) {
         item {
             Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
-            InlineQrScannerCard(
+            if (selectedType.codeSetup) InlineQrScannerCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (compact) 320.dp else 380.dp),
@@ -671,17 +689,19 @@ fun ScanSensorStep(
                 manualFallbackLabel = stringResource(R.string.scan_qr_button),
                 onTouchInteractionChanged = { active ->
                     scannerTouchActive = active
-                    onScannerTouchInteractionChanged(active)
                 }
             )
             Text(
                 text = scanRejection
                     // The split generation needs the transmitter connection code; the generic
                     // text sends the user to the sensor box, whose code is then rejected.
-                    ?: if (selectedType == SibionicsType.SIBIONICS2) {
-                        stringResource(R.string.scan_sensor_instruction_sibionics2)
-                    } else {
-                        stringResource(R.string.scan_sensor_instruction)
+                    ?: when {
+                        selectedType == SibionicsType.SIBIONICS2 ->
+                            stringResource(R.string.scan_sensor_instruction_sibionics2)
+                        selectedType == SibionicsType.GS1PRO_CN ->
+                            stringResource(R.string.scan_sensor_instruction_gs1procn)
+                        !selectedType.codeSetup -> stringResource(R.string.scan_sensor_instruction_gs3cn)
+                        else -> stringResource(R.string.scan_sensor_instruction)
                     },
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
@@ -786,7 +806,7 @@ fun ScanSensorStep(
             }
         }
 
-        item {
+        if (selectedType.codeSetup) item {
             Spacer(modifier = Modifier.height(sectionGap))
             // Add Gallery Button
             OutlinedButton(
@@ -821,134 +841,69 @@ fun ScanSensorStep(
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SelectTypeStep(
     compact: Boolean,
-    selectedType: SibionicsType,
+    pairLead: Boolean = false,
     onNavigateToReadiness: () -> Unit,
     onTypeSelected: (SibionicsType) -> Unit,
-    onNext: () -> Unit,
 ) {
-    val horizontalPadding = if (compact) 16.dp else 24.dp
-    // The container's own padding, so Continue keeps a full 16 dp off the navigation bar.
-    val verticalPadding = 16.dp
-    val listGap = if (compact) 12.dp else 16.dp
-    val cardPadding = if (compact) 16.dp else 20.dp
-    val buttonHeight = 48.dp
+    val horizontalPadding = 16.dp
+    val visibleTypes = remember { SibionicsType.entries.filter { it.setupVisible } }
+    var heroShowsSibionics2 by remember(pairLead) { mutableStateOf(pairLead) }
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = horizontalPadding, vertical = verticalPadding)
+            .verticalScroll(rememberScrollState().scrollsUnderTopBar())
+            .padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = if (compact) 12.dp else 16.dp,
+                bottom = if (compact) 24.dp else 32.dp,
+            ),
     ) {
-        Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
         SensorWizardHero(
             SensorType.SIBIONICS,
-            title = stringResource(R.string.select_sibionics_type),
             compact = rememberSensorHeroCompact(sharesScreen = true),
-            // The model picked below comes to the front of the pair.
-            pairLead = selectedType == SibionicsType.SIBIONICS2,
+            // Touching Sibionics 2 brings its transmitter to the front of the pair;
+            // touching any other model brings the single-piece sensor back forward.
+            pairLead = heroShowsSibionics2,
         )
         Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
         tk.glucodata.ui.CgmReadinessSetupBanner(onOpenReadiness = onNavigateToReadiness)
         Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
 
-        // Selection Cards (M3 Expressive - no dividers, surface tonality)
-        val listScrollState = rememberScrollState()
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(listScrollState),
-            verticalArrangement = Arrangement.spacedBy(listGap) // Generous spacing instead of dividers
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
-            Column(
-                modifier = Modifier.selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(listGap),
-            ) {
-                SibionicsType.entries.filter { it.setupVisible }.forEach { type ->
-                    val isSelected = (type == selectedType)
-
-                    val containerColor by animateColorAsState(
-                        targetValue = if (isSelected)
-                            MaterialTheme.colorScheme.primaryContainer
-                        else
-                            MaterialTheme.colorScheme.surfaceContainerHigh,
-                        animationSpec = androidx.compose.animation.core.tween(250),
-                        label = "containerColor"
-                    )
-                
-                    val borderColor by animateColorAsState(
-                        targetValue = if (isSelected)
-                            MaterialTheme.colorScheme.primary
-                        else
-                            Color.Transparent,
-                        animationSpec = androidx.compose.animation.core.tween(250),
-                        label = "borderColor"
-                    )
-                    val checkAlpha by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = if (isSelected) 1f else 0f,
-                        animationSpec = androidx.compose.animation.core.tween(180),
-                        label = "checkAlpha"
-                    )
-                    val cardShape = RoundedCornerShape(if (compact) 16.dp else 20.dp)
-                
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { onTypeSelected(type) },
-                        shape = cardShape,
-                        color = containerColor,
-                        border = androidx.compose.foundation.BorderStroke(2.dp, borderColor),
-                        tonalElevation = if (isSelected) 0.dp else 1.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(cardPadding),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(type.displayNameRes),
-                                style = if (isSelected) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
-                                color = if (isSelected)
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                else
-                                    MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f),
-                            )
-                        
-                            Box(
-                                modifier = Modifier.size(if (compact) 24.dp else 28.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Symbols.CheckFilled,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = checkAlpha),
-                                    modifier = Modifier.size(if (compact) 20.dp else 24.dp)
-                                )
-                            }
+            visibleTypes.forEachIndexed { index, type ->
+                SegmentedListItem(
+                    onClick = {
+                        heroShowsSibionics2 = type == SibionicsType.SIBIONICS2
+                        onTypeSelected(type)
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(
+                        index = index,
+                        count = visibleTypes.size,
+                    ),
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                    modifier = Modifier.pointerInput(type) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            heroShowsSibionics2 = type == SibionicsType.SIBIONICS2
                         }
-                    }
-                }
+                    },
+                    content = {
+                        Text(
+                            text = stringResource(type.displayNameRes),
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                        )
+                    },
+                )
             }
-
-        }
-
-        Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
-
-        // Full-width Next button (M3 Expressive - prominent primary action)
-        Button(
-            onClick = onNext,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = buttonHeight),
-            shapes = ButtonDefaults.shapes(),
-            contentPadding = ButtonDefaults.ContentPadding,
-        ) {
-            Text(
-                text = stringResource(R.string.continue_action),
-                style = MaterialTheme.typography.labelLarge
-            )
         }
     }
 }
@@ -1013,6 +968,7 @@ fun ScanTransmitterStep(
     }
     
     LazyColumn(
+        state = rememberLazyListState().scrollsUnderTopBar(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(contentPadding),
         horizontalAlignment = Alignment.CenterHorizontally,

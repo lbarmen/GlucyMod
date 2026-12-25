@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
@@ -221,11 +222,12 @@ fun SensorScreen(onCalibrate: () -> Unit, onOpenSettings: (() -> Unit)? = null) 
                             )
                         }
                         Text(
-                            text = details.serial,
+                            text = details.displayName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = if (selectable && !row.isShown) identityColor.copy(alpha = 0.6f) else identityColor,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     if (forgetTarget == row.serial) {
@@ -242,7 +244,12 @@ fun SensorScreen(onCalibrate: () -> Unit, onOpenSettings: (() -> Unit)? = null) 
                         if (row.isConnected) stringResource(R.string.status_connected) else ""
                     }
                     if (connection.isNotEmpty()) {
-                        SensorDetailRow(stringResource(R.string.connection_label), connection)
+                        Text(
+                            text = connection,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
                     }
                     details.detailedStatus
                         .takeIf { it.isNotEmpty() && !it.equals(connection, ignoreCase = true) }
@@ -310,7 +317,7 @@ fun SensorScreen(onCalibrate: () -> Unit, onOpenSettings: (() -> Unit)? = null) 
                                 // tap, and a few seconds of the old lanes reads
                                 // as the control having done nothing.
                                 tk.glucodata.ui.WearGlucoseStore.refresh(force = true)
-                                UiRefreshBus.requestDataRefresh()
+                                UiRefreshBus.requestImmediateDataRefresh()
                             }
                         },
                     )

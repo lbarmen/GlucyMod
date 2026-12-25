@@ -1108,7 +1108,7 @@ fromjava(getlibreDeviceID)(JNIEnv *env, jclass cl, jboolean libre3) {
   return env->NewStringUTF(getDeviceID(libre3).data());
 }
 extern "C" JNIEXPORT void JNICALL
-fromjava(setlibreAccountID)(JNIEnv *env, jclass cl, jstring jAccountID) {
+fromjava(setlibreAccountIDNative)(JNIEnv *env, jclass cl, jstring jAccountID) {
   const jint jlen = env->GetStringLength(jAccountID);
   auto &accountid = settings->data()->libreviewAccountID;
   accountid = {};
@@ -1159,7 +1159,7 @@ extern "C" JNIEXPORT jlong JNICALL
 fromjava(getlibreAccountIDnumber)(JNIEnv *env, jclass cl) {
   return getlibreaccountidnumber();
 }
-extern "C" JNIEXPORT void JNICALL fromjava(setlibreAccountIDnumber)(JNIEnv *env,
+extern "C" JNIEXPORT void JNICALL fromjava(setlibreAccountIDnumberNative)(JNIEnv *env,
                                                                     jclass cl,
                                                                     jlong num) {
   settings->data()->libreaccountIDnum = num;
@@ -2021,16 +2021,10 @@ extern "C" JNIEXPORT void JNICALL fromjava(setLibreCountry)(JNIEnv *env,
   settings->data()->librecountry = val + 1;
 }
 
-extern bool switchgen2();
-
 extern "C" JNIEXPORT void JNICALL fromjava(setStreamHistory)(JNIEnv *env,
                                                              jclass cl,
                                                              jboolean val) {
-  if (val != settings->data()->streamHistory) {
-    settings->data()->streamHistory = val;
-    if (val)
-      switchgen2();
-  }
+  settings->data()->streamHistory = val;
 }
 extern "C" JNIEXPORT jboolean JNICALL fromjava(getStreamHistory)(JNIEnv *env,
                                                                  jclass cl) {

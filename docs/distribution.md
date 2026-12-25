@@ -211,6 +211,13 @@ if the tester already has a higher versionCode; update the PR's version normally
 if needed. A production-signed PR test build is installable but still needs the
 relevant device/sensor testing. It is not published as a release or updater entry.
 
+For Wear OS setup, a PR phone build includes the matching Wear APK from that
+same build, even for `/build-dist phone`. Local debug phone builds also carry
+their debug companion. This increases the phone APK size and builds the Wear
+variant during packaging. On Android 12 or later, open **Wear OS → Set up a
+watch** and use **Pair new device** on the watch. Published releases and
+nightlies still download the matching companion from their release.
+
 Download the ZIP from the run's **Artifacts** section (7-day retention), or use
 `gh run download <run-id>`. Agents acting through the owner's GitHub credentials
 can use the CLI command. Workflow dispatch requires repository write access,
@@ -279,6 +286,51 @@ same UTC date; the next day's dated tag can retry without overwriting it. Vendor
 bootstrap state blocks remote nightlies until the documented local release and
 new-baseline procedure below is complete.
 
+## glucy.org update mirror
+
+Fresh sideloads enable automatic metadata checks against the official GitHub release feed.
+Checks run at the selected interval (daily by default, or every 2, 3 or 7 days), including
+before the first automatic check; **Check now** remains immediate. Downloads and installation
+remain manual. Existing choices are preserved, and a custom update source requires explicitly
+turning on **Check automatically**.
+
+Once deployed, the independent mirror can be selected under **App updates → Update source**
+by entering `https://glucy.org/updates/stable/update-manifest.json`. The app does not offer
+an unverified preset. GitHub remains the default with its existing SourceForge fallback;
+custom sources are unchanged. The website's `/releases.json` is a separate manual-download
+feed, not an app manifest.
+
+Suggested nginx mapping: serve `/updates/` from `/srv/glucy/updates/` with a
+read-only nginx worker and a separate deploy user. Keep this tree outside the
+website's Git checkout and expose neither staging directories nor credentials.
+
+| Public path | Server path under `/srv/glucy/updates/` | Contents |
+| --- | --- | --- |
+| `/updates/stable/update-manifest.json` | `stable/update-manifest.json` | Schema-1 manifest for the latest non-prerelease |
+| `/updates/releases/<tag>/<file>.apk` | `releases/<tag>/<file>.apk` | Exact signed bytes of each published phone APK |
+
+Seed the mirror before shipping the app preset. Start from an already-published
+regular GitHub release. Copy its phone APKs and schema-1 manifest, keeping the
+application IDs, filenames, version code, sizes and SHA-256 values intact. Set
+each manifest artifact's `url` to `../releases/<tag>/<file>.apk`; optionally
+include the published release notes in the top-level `notes` field. Do not send
+the updater back to GitHub for APK bytes if the mirror is meant to work when
+GitHub is unreachable. Wear is distributed separately and is not in this manifest.
+
+Publish immutable APKs first and verify size and SHA-256 against the GitHub
+manifest, then atomically replace the stable manifest on the same filesystem.
+Serve that manifest as JSON with revalidation (`Cache-Control: no-cache`);
+versioned APKs can be cached. Keep older versioned files available for downloads
+in progress. Verify the public HTTPS JSON and both phone downloads before
+shipping the preset. Never point this feed at nightlies, signed PR builds or
+other prereleases: a standalone manifest has no prerelease filter.
+
+The first mirror can be seeded manually. Automate it separately after successful
+regular release publication, using a deploy credential restricted to this static
+tree, not the Android signing key. Cover manual prerelease promotion as well as
+workflow publication (or reconcile the latest published regular release
+periodically); serialize writes and reject a version-code rollback.
+
 ## Publish a release
 
 1. Commit/merge the desired `appVersionName` and increased `appVersionCode` on main.
@@ -292,9 +344,11 @@ versionCode no greater than a previous release manifest. It builds all four
 APKs through the shared build, verifies the downloaded set again, runs the
 existing `make-update-manifest.sh`, and validates manifest contents against APKs.
 The schema remains 1, with only the two phone entries; Wear stays out of the
-phone updater. Names match existing releases exactly. The default release is
+phone updater. Versioned public files use `Glucy-<tag>*.apk` while internal build and
+nightly filenames remain unchanged. The default release is
 latest even with an `-Alpha` name, matching 1.2.2; prerelease is explicit.
-Generated release notes compare against GitHub's latest published non-prerelease,
+A committed `docs/releases/<tag>.md` supplies the regular release notes when present.
+Otherwise generated release notes compare against GitHub's latest published non-prerelease,
 including when the new version is marked prerelease. Nightlies and other
 prereleases cannot become that changelog baseline. Nightly notes keep their
 separate previous-nightly comparison.
@@ -353,10 +407,10 @@ an APK does not grant approval authority. No signing job has `contents: write`.
 The initial `scripts/dist/build-inputs.json` inventories **32 files / 43,099,388 bytes**:
 17 `armeabi-v7a` and 15 `arm64-v8a` libraries under `Common/src/main/jniLibs`.
 That original set included legacy libraries without active callers. The current
-inventory retains **13 files / 19,315,513 bytes**: six ARM64 and seven ARM32 inputs.
+inventory retains **8 files / 10,882,258 bytes**, four inputs per ARM ABI.
 See the [per-library retirement audit](obsolete-native-libraries.md) for the
-21 removed paths and the actively used Libre `libnative.so` executable retained
-after auditing its recovery/import consumers.
+26 removed paths. These include the Libre 1/2 and CareSens Air vendor libraries
+replaced by managed drivers.
 
 Those initial files matched byte-for-byte the corresponding entries in **all four**
 1.2.2-Alpha APKs. The current baseline is the published **1.2.3-Alpha** primary phone
@@ -364,7 +418,7 @@ APK, which supplied `libCALCULATION.so` for both ARM ABIs and contained the form
 **34 files / 44,216,417 bytes** input set. Its pin remains unchanged after retirement.
 Restoration downloads that APK and checks its whole-file SHA-256 from the inventory,
 then extracts only explicitly named library entries and checks size/hash again.
-No dynamic library from dependency AARs or locally compiled `libg.so`/`libnative.so`
+No dynamic library from dependency AARs or locally compiled `libg.so`
 is extracted. `--apk <downloaded-source.apk>` supports offline restoration.
 An existing different local file is never overwritten.
 
@@ -374,8 +428,8 @@ source fails closed. Use the lifecycle commands below when legitimate input vers
 edit hashes by hand or silently follow the latest release. File hashes
 are public metadata, not binary contents or credentials.
 
-The ARM inventory contains `libCALCULATION`, `libinit`, `libcalibrat2`,
-`libcalibrate` (v7a only), `liblibre3extension`, `libcrl_dp`, and `libc++_shared`.
+The ARM inventory contains `libinit`, `liblibre3extension`, `libcrl_dp`,
+and `libc++_shared`.
 `removedFiles` prevents restoration from bringing retired inputs back into a
 clean checkout; stale inputs fail distribution preflight. Gradle excludes retired
 names from all JNI sources, and APK verification rejects those names in any ABI,
@@ -462,7 +516,11 @@ left at an older library set, deliberately apply the vendor edit there or use a
 fresh checkout before restoring. Keep removal entries until the file is explicitly
 re-added by the updater; they prevent stale packaging even after rebasing.
 
-### Example: CareSens Air (`libCALCULATION.so`, PR #542)
+### Historical example from PR #542
+
+The CareSens Air inputs in this example are now retired in both ABIs. The
+pinned APK still supplies the active inputs. The earlier workflow below
+documents how the baseline was established. [CareSens Air managed collector](caresens-air-experimental.md)
 
 The vendor-only bootstrap below is now complete: the owner-authorized copies are
 inside the published 1.2.3-Alpha prerelease and pinned in the inventory. Fresh

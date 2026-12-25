@@ -41,24 +41,28 @@ internal object PresentedMinuteRecorder {
      */
     const val SETTLE_MS = 700L
 
-    private val presented = Collections.synchronizedMap(HashMap<Long, HistoryRepository.PresentedMinute>())
+    private data class Presentation(val minute: HistoryRepository.PresentedMinute, val revision: Long)
+    private val presented = Collections.synchronizedMap(HashMap<Long, Presentation>())
 
     /** Forgets the per-process guard. For tests, and for a store that was cleared. */
     fun reset() = presented.clear()
 
     /**
      * @param visible the minutes the chart has just drawn, in mg/dL.
-     * @param calibrationRevision the revision those values were resolved under.
+     * @param inputs the exact chart that supplied these values, even after a selection change.
      * @return how many were newly recorded.
      */
     suspend fun recordVisible(
         repository: HistoryRepository,
         visible: List<HistoryRepository.PresentedMinute>,
-        calibrationRevision: Long,
-    ): Int = recordVisible(visible) { repository.recordPresentedMinutes(it, calibrationRevision) }
+        inputs: ChartResolutionInputs,
+    ): Int = recordVisible(visible, inputs.calibrationRevision) {
+        repository.recordPresentedMinutes(it, inputs.calibrationRevision, inputs.selectionRevision)
+    }
 
     internal suspend fun recordVisible(
         visible: List<HistoryRepository.PresentedMinute>,
+        calibrationRevision: Long = 0L,
         write: suspend (List<HistoryRepository.PresentedMinute>) -> Int?,
     ): Int {
         if (visible.isEmpty()) return 0
@@ -66,10 +70,12 @@ internal object PresentedMinuteRecorder {
         // its value can still change; the database decides whether that lands.
         val unseen = visible.map { it.copy(minuteMs = tk.glucodata.data.ReadingDisplay.minuteOf(it.minuteMs)) }
             .distinctBy { it.minuteMs }
-            .filter { presented[it.minuteMs] != it }
+            // Re-enabling calibration can yield the same number. A preview
+            // recorded ownership only, so the first real value still matters.
+            .filter { presented[it.minuteMs] != Presentation(it, calibrationRevision) }
         if (unseen.isEmpty()) return 0
         val recorded = write(unseen) ?: return 0
-        unseen.forEach { presented[it.minuteMs] = it }
+        unseen.forEach { presented[it.minuteMs] = Presentation(it, calibrationRevision) }
         return recorded
     }
 

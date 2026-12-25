@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.ShortNavigationBar
@@ -48,11 +47,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import tk.glucodata.ui.util.LargestFittingSize
+import tk.glucodata.ui.util.labelSizes
+import tk.glucodata.ui.util.rememberAdaptiveWindowMetrics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -80,11 +85,14 @@ import tk.glucodata.R
 import tk.glucodata.SensorIdentity
 import tk.glucodata.data.journal.JournalEntry
 import tk.glucodata.data.journal.JournalEntryType
+import tk.glucodata.ui.components.AppScaffold
 import tk.glucodata.ui.components.AppTopBar
 import tk.glucodata.ui.components.LocalNavigationTapCatcher
 import tk.glucodata.ui.components.NavigationTapCatcher
 import tk.glucodata.ui.components.NavigationTapCatcherLayer
 import tk.glucodata.ui.journal.JournalDoseProfile
+import tk.glucodata.ui.journal.JournalInsulinUi
+import tk.glucodata.ui.journal.LocalJournalInsulinUi
 import tk.glucodata.ui.journal.JournalEntrySheet
 import tk.glucodata.ui.journal.JournalFoodLibraryScreen
 import tk.glucodata.ui.journal.JournalInsulinLibraryScreen
@@ -162,7 +170,8 @@ private fun HistoryRoute(
     // swap — loaded around the chart's viewport plus the live tail. The chart
     // reports where it is looking through onVisibleRangeChanged and the view
     // model loads accordingly; the store's ends come from timelineExtents.
-    val glucoseHistory by dashboardViewModel.glucoseHistory.collectAsStateWithLifecycle()
+    val loadedHistory by dashboardViewModel.glucoseHistory.collectAsStateWithLifecycle()
+    val glucoseHistory = loadedHistory.points
     val timelineExtents by dashboardViewModel.timelineExtents.collectAsStateWithLifecycle()
     val unit by dashboardViewModel.unit.collectAsStateWithLifecycle()
     val viewMode by dashboardViewModel.viewMode.collectAsStateWithLifecycle()
@@ -189,6 +198,14 @@ private fun HistoryRoute(
     val journalFoodLibraryEnabled by dashboardViewModel.journalFoodLibraryEnabled.collectAsStateWithLifecycle()
     val journalFoodOnlineEnabled by dashboardViewModel.journalFoodOnlineEnabled.collectAsStateWithLifecycle()
     val journalEntries by dashboardViewModel.journalEntries.collectAsStateWithLifecycle()
+    val healthConnectBloodPressureEnabled by dashboardViewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val restingHeartRateEnabled by dashboardViewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
+    val activityChartHistory = LocalActivityChartHistory.current
+    val healthConnectBloodPressure = rememberHealthConnectBloodPressure(
+        enabled = healthConnectBloodPressureEnabled,
+        pairRestingPulse = restingHeartRateEnabled,
+    )
+    val bloodPressureFallbackTitle = stringResource(R.string.journal_type_blood_pressure)
     val journalInsulinPresets by dashboardViewModel.journalInsulinPresets.collectAsStateWithLifecycle()
     val journalFoods by dashboardViewModel.journalFoods.collectAsStateWithLifecycle()
     val journalQuickAddAlwaysNow by dashboardViewModel.journalQuickAddAlwaysNow.collectAsStateWithLifecycle()
@@ -214,10 +231,21 @@ private fun HistoryRoute(
     // they must stay visible across sensor swaps. The History route deliberately
     // does NOT scope them by the current sensor — otherwise the previous
     // sensor's period goes empty as soon as a replacement is paired.
-    val scopedJournalEntries = journalEntries
+    val scopedJournalEntries = remember(journalEntries, healthConnectBloodPressureEnabled, healthConnectBloodPressure, bloodPressureFallbackTitle) {
+        if (!healthConnectBloodPressureEnabled) {
+            journalEntries
+        } else {
+            tk.glucodata.mergeJournalEntriesWithBloodPressure(
+                journalEntries,
+                healthConnectBloodPressure,
+                bloodPressureFallbackTitle,
+            )
+        }
+    }
 
     HistoryBrowseScreen(
         glucoseHistory = glucoseHistory,
+        selectionRevision = loadedHistory.selectionRevision,
         unit = unit,
         viewMode = viewMode,
         sensorId = sensorName,
@@ -235,6 +263,7 @@ private fun HistoryRoute(
         chartRangeColors = appChartRangeColorsEnabled,
 //        initialShowReadingRows = initialShowReadingRows,
         journalEnabled = journalEnabled,
+        bloodPressureEnabled = healthConnectBloodPressureEnabled,
         journalEntries = scopedJournalEntries,
         journalInsulinPresets = journalInsulinPresets,
         journalFoods = journalFoods,
@@ -242,7 +271,11 @@ private fun HistoryRoute(
         showRowDelta = rowsShowDelta,
         deltaIntervalMinutes = deltaIntervalMinutes,
         timelineExtents = timelineExtents,
-        onVisibleRangeChanged = dashboardViewModel::onChartViewportChanged,
+        onVisibleRangeChanged = { startMs, endMs ->
+            dashboardViewModel.onChartViewportChanged(startMs, endMs)
+            activityChartHistory?.requestBloodPressureRange(startMs, endMs)
+            activityChartHistory?.requestRestingHeartRateRange(startMs, endMs)
+        },
         rangeSummaryFlow = dashboardViewModel::timelineRangeSummaryFlow,
         onBack = onBack,
         onPointClick = { point ->
@@ -262,6 +295,7 @@ private fun HistoryRoute(
             null
         },
         onJournalEntryClick = { entry ->
+            if (entry.type == JournalEntryType.BLOOD_PRESSURE) return@HistoryBrowseScreen
             val open = {
                 lastJournalType = entry.type
                 journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
@@ -269,7 +303,7 @@ private fun HistoryRoute(
             if (restricted.canEditJournal) open() else fullModeGuard(open)
         },
         onAddJournalEntry = if (!restricted.canEditJournal) null else { timestamp, suggestedType, suggestedDisplayGlucose ->
-            val type = suggestedType ?: lastJournalType
+            val type = suggestedType?.takeIf { it in JournalEntryType.journalRowTypes } ?: lastJournalType
             val suggestedGlucoseMgDl = suggestedDisplayGlucose?.let {
                 if (tk.glucodata.ui.util.GlucoseFormatter.isMmol(unit)) {
                     tk.glucodata.ui.util.GlucoseFormatter.mmolToMg(it)
@@ -347,7 +381,8 @@ private fun JournalRoute(
     useStatusBarsPadding: Boolean = true,
     bottomContentPadding: Dp = 104.dp
 ) {
-    val glucoseHistory by dashboardViewModel.glucoseHistory.collectAsStateWithLifecycle()
+    val loadedHistory by dashboardViewModel.glucoseHistory.collectAsStateWithLifecycle()
+    val glucoseHistory = loadedHistory.points
     val timelineExtents by dashboardViewModel.timelineExtents.collectAsStateWithLifecycle()
     // The ledger's readings come from bounded reads around the entries, not from
     // the loaded list; nothing else needs them, so they start with this screen.
@@ -378,6 +413,16 @@ private fun JournalRoute(
     val journalFoodLibraryEnabled by dashboardViewModel.journalFoodLibraryEnabled.collectAsStateWithLifecycle()
     val journalFoodOnlineEnabled by dashboardViewModel.journalFoodOnlineEnabled.collectAsStateWithLifecycle()
     val journalEntries by dashboardViewModel.journalEntries.collectAsStateWithLifecycle()
+    val healthConnectActivityEnabled by dashboardViewModel.journalHealthConnectActivityEnabled.collectAsStateWithLifecycle()
+    val healthConnectBloodPressureEnabled by dashboardViewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val journalHeartRateView by dashboardViewModel.heartRateChartView.collectAsStateWithLifecycle()
+    val journalRestingHeartRateEnabled by dashboardViewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
+    val activityChartHistory = LocalActivityChartHistory.current
+    val healthConnectBloodPressure = rememberHealthConnectBloodPressure(
+        enabled = healthConnectBloodPressureEnabled,
+        pairRestingPulse = journalRestingHeartRateEnabled,
+    )
+    val bloodPressureFallbackTitle = stringResource(R.string.journal_type_blood_pressure)
     val journalInsulinPresets by dashboardViewModel.journalInsulinPresets.collectAsStateWithLifecycle()
     val journalFoods by dashboardViewModel.journalFoods.collectAsStateWithLifecycle()
     val journalEiobDisplayEnabled by dashboardViewModel.journalEiobDisplayEnabled.collectAsStateWithLifecycle()
@@ -398,7 +443,7 @@ private fun JournalRoute(
         suggestedDisplayGlucose: Float?,
         suggestedAmountFraction: Float? = null
     ) {
-        val type = suggestedType ?: lastJournalType
+        val type = suggestedType?.takeIf { it in JournalEntryType.journalRowTypes } ?: lastJournalType
         val suggestedGlucoseMgDl = suggestedDisplayGlucose?.let {
             if (tk.glucodata.ui.util.GlucoseFormatter.isMmol(unit)) {
                 tk.glucodata.ui.util.GlucoseFormatter.mmolToMg(it)
@@ -417,8 +462,21 @@ private fun JournalRoute(
         )
     }
 
+    val journalTempBasals by dashboardViewModel.journalTempBasals.collectAsStateWithLifecycle()
+    val displayJournalEntries = remember(journalEntries, healthConnectBloodPressureEnabled, healthConnectBloodPressure, bloodPressureFallbackTitle) {
+        if (!healthConnectBloodPressureEnabled) {
+            journalEntries
+        } else {
+            tk.glucodata.mergeJournalEntriesWithBloodPressure(
+                journalEntries,
+                healthConnectBloodPressure,
+                bloodPressureFallbackTitle,
+            )
+        }
+    }
     JournalScreen(
         glucoseHistory = glucoseHistory,
+        selectionRevision = loadedHistory.selectionRevision,
         unit = unit,
         viewMode = viewMode,
         graphLow = graphLow,
@@ -429,7 +487,12 @@ private fun JournalRoute(
         graphCollapseMinutes = visualCollapseMinutes,
         previewWindowMode = previewWindowMode,
         calibrations = calibrations,
-        journalEntries = journalEntries,
+        journalEntries = displayJournalEntries,
+        journalTempBasals = journalTempBasals,
+        healthConnectActivityEnabled = journalEnabled && healthConnectActivityEnabled,
+        bloodPressureEnabled = healthConnectBloodPressureEnabled,
+        heartRateView = journalHeartRateView,
+        restingHeartRateEnabled = journalRestingHeartRateEnabled,
         journalInsulinPresets = journalInsulinPresets,
         journalFoods = journalFoods,
         sensorId = sensorName,
@@ -444,6 +507,7 @@ private fun JournalRoute(
             )
         },
         onJournalEntryClick = { entry ->
+            if (entry.type == JournalEntryType.BLOOD_PRESSURE) return@JournalScreen
             lastJournalType = entry.type
             journalEditorRequest = JournalEditorRequest(entry.type, entry.timestamp, entry)
         },
@@ -461,7 +525,11 @@ private fun JournalRoute(
         quickAddAlwaysNow = journalQuickAddAlwaysNow,
         glucoseAnchors = journalGlucoseAnchors,
         timelineExtents = timelineExtents,
-        onVisibleRangeChanged = dashboardViewModel::onChartViewportChanged
+        onVisibleRangeChanged = { startMs, endMs ->
+            dashboardViewModel.onChartViewportChanged(startMs, endMs)
+            activityChartHistory?.requestBloodPressureRange(startMs, endMs)
+            activityChartHistory?.requestRestingHeartRateRange(startMs, endMs)
+        }
     )
 
     journalEditorRequest?.let { request ->
@@ -519,7 +587,7 @@ private fun JournalSettingsHistoryRoute(
     navController: androidx.navigation.NavController,
     onTriggerCalibration: (CalibrationSheetState) -> Unit
 ) {
-    Scaffold(
+    AppScaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             AppTopBar(
@@ -708,24 +776,67 @@ private fun CalibrationSheetHost(
 /** How far each side of its moment the calibration sheet reads the timeline. */
 private const val CALIBRATION_SHEET_WINDOW_HALF_MS = 6L * 60L * 60L * 1000L
 
+/**
+ * The size the tab labels share when the system's text is enlarged: the largest that shows every
+ * one of them whole, so one long label does not stand out smaller than its neighbours. Never
+ * smaller than they are at the default text size; past that, a label too long shrinks alone.
+ */
 @Composable
-private fun AdaptiveNavigationLabel(text: String) {
-    val regularStyle = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp)
+internal fun rememberNavigationLabelSize(labels: List<String>): TextUnit {
+    val style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp)
+    val density = LocalDensity.current.withFontScaleAtMost(DENSE_FONT_SCALE_CAP)
+    val slotWidth = rememberAdaptiveWindowMetrics().widthDp.dp / labels.size.coerceAtLeast(1) -
+        NavigationLabelGutter * 2
+    val textMeasurer = rememberTextMeasurer()
+    return remember(labels, style, density, slotWidth) {
+        if (density.fontScale <= 1f) return@remember style.fontSize
+        val slotPx = with(density) { slotWidth.toPx() }
+        val sizes = labelSizes(
+            largest = style.fontSize,
+            default = style.fontSize,
+            smallest = style.fontSize,
+            density = density
+        )
+        sizes.firstOrNull { size ->
+            labels.all { label ->
+                textMeasurer.measure(
+                    text = label,
+                    style = style.copy(fontSize = size),
+                    softWrap = false,
+                    maxLines = 1,
+                    density = density
+                ).size.width <= slotPx
+            }
+        } ?: sizes.last()
+    }
+}
+
+/** ShortNavigationBar's top-icon items only pad vertically; this keeps labels off each other. */
+private val NavigationLabelGutter = 8.dp
+
+@Composable
+internal fun AdaptiveNavigationLabel(text: String, fontSize: TextUnit) {
+    val regularStyle = MaterialTheme.typography.labelMedium.copy(fontSize = fontSize, letterSpacing = 0.sp)
+    val defaultFontSize = MaterialTheme.typography.labelMedium.fontSize
     val compactFontSize = MaterialTheme.typography.labelSmall.fontSize
-    val autoSize = remember(compactFontSize, regularStyle.fontSize) {
-        TextAutoSize.StepBased(
-            minFontSize = compactFontSize,
-            maxFontSize = regularStyle.fontSize,
-            stepSize = 1.sp
+    val density = LocalDensity.current
+    val autoSize = remember(compactFontSize, defaultFontSize, fontSize, density) {
+        LargestFittingSize(
+            labelSizes(
+                largest = fontSize,
+                default = defaultFontSize,
+                smallest = compactFontSize,
+                density = density
+            )
         )
     }
 
     // ShortNavigationBar queries intrinsic sizes; a BoxWithConstraints label cannot provide them.
-    // Its top-icon items only add vertical padding. Reserve a horizontal label gutter
-    // before auto-sizing without shrinking the item's full-width touch target.
+    // Reserve the label gutter before auto-sizing, without shrinking the item's full-width
+    // touch target.
     Text(
         text = text,
-        modifier = Modifier.padding(horizontal = 8.dp),
+        modifier = Modifier.padding(horizontal = NavigationLabelGutter),
         style = regularStyle,
         autoSize = autoSize,
         maxLines = 1,
@@ -780,6 +891,17 @@ fun MainApp(themeMode: ThemeMode, onThemeChanged: (ThemeMode) -> Unit) {
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = currentBackStackEntry?.destination?.route
     val journalEnabled by dashboardViewModel.journalEnabled.collectAsStateWithLifecycle()
+    val healthConnectActivityEnabled by dashboardViewModel.journalHealthConnectActivityEnabled.collectAsStateWithLifecycle()
+    val healthConnectBloodPressureEnabled by dashboardViewModel.journalHealthConnectBloodPressureEnabled.collectAsStateWithLifecycle()
+    val heartRateChartView by dashboardViewModel.heartRateChartView.collectAsStateWithLifecycle()
+    val restingHeartRateEnabled by dashboardViewModel.journalHealthConnectRestingHeartRateEnabled.collectAsStateWithLifecycle()
+    val activityChartHistory = rememberActivityChartHistory(
+        enabled = journalEnabled && healthConnectActivityEnabled,
+        chartVisible = activityChartRouteVisible(currentRoute),
+        heartRate = heartRateChartView != HeartRateChartView.OFF,
+        bloodPressure = healthConnectBloodPressureEnabled,
+        restingHeartRate = restingHeartRateEnabled,
+    )
     val journalNavigationTabEnabled by dashboardViewModel.journalNavigationTabEnabled.collectAsStateWithLifecycle()
     val showJournalNav = journalEnabled && journalNavigationTabEnabled &&
         (!restricted.locked || RestrictedModeRoutes.isOpenWhileLocked("journal", restricted.config))
@@ -801,10 +923,26 @@ fun MainApp(themeMode: ThemeMode, onThemeChanged: (ThemeMode) -> Unit) {
         }
     }
 
-    LifecycleStartEffect(currentRoute, dashboardViewModel) {
-        dashboardViewModel.setCollectionMode(collectionModeForRoute(currentRoute))
+    val targetCollectionMode = collectionModeForRoute(currentRoute)
+    LifecycleStartEffect(targetCollectionMode, dashboardViewModel) {
+        dashboardViewModel.setCollectionMode(targetCollectionMode)
         onStopOrDispose {
             dashboardViewModel.setCollectionMode(DashboardViewModel.CollectionMode.INACTIVE)
+        }
+    }
+    // Keep collection jobs alive across same-mode routes (e.g. settings/alerts -> dashboard),
+    // but refresh dashboard settings off-main so edits saved outside DashboardViewModel
+    // (such as very-low/very-high alert thresholds) propagate immediately.
+    var lastSettingsRoute by remember { mutableStateOf(currentRoute) }
+    var lastSettingsCollectionMode by remember { mutableStateOf(targetCollectionMode) }
+    LaunchedEffect(currentRoute, targetCollectionMode, dashboardViewModel) {
+        val routeChanged = currentRoute != lastSettingsRoute
+        val sameActiveMode = targetCollectionMode != DashboardViewModel.CollectionMode.INACTIVE &&
+            targetCollectionMode == lastSettingsCollectionMode
+        lastSettingsRoute = currentRoute
+        lastSettingsCollectionMode = targetCollectionMode
+        if (routeChanged && sameActiveMode) {
+            dashboardViewModel.refreshSettings()
         }
     }
 
@@ -955,7 +1093,7 @@ fun MainApp(themeMode: ThemeMode, onThemeChanged: (ThemeMode) -> Unit) {
             add(NavItem("journal", stringResource(R.string.journal_title), Symbols.EditNoteFilled, Symbols.EditNote, TabGlyph.JOURNAL))
         }
         add(NavItem("dashboard", stringResource(R.string.dashboard), Symbols.LegendToggleFilled, Symbols.LegendToggle, TabGlyph.DASHBOARD))
-        add(NavItem("sensors", stringResource(R.string.sensor), Symbols.SensorsFilled, Symbols.Sensors, TabGlyph.SENSORS))
+        add(NavItem("sensors", stringResource(R.string.sensors_title), Symbols.SensorsFilled, Symbols.Sensors, TabGlyph.SENSORS))
         add(NavItem("settings", stringResource(R.string.settings), Symbols.SettingsFilled, Symbols.Settings, TabGlyph.SETTINGS))
     }
     val selectedNavRoute = navItems.firstOrNull {
@@ -1000,6 +1138,7 @@ fun MainApp(themeMode: ThemeMode, onThemeChanged: (ThemeMode) -> Unit) {
         },
         bottomBar = {
             if (!isLandscape) {
+                val navLabelSize = rememberNavigationLabelSize(navItems.map { it.label })
                 Box {
                     ShortNavigationBar(arrangement = ShortNavigationBarArrangement.EqualWeight) {
                         navItems.forEach { item ->
@@ -1023,7 +1162,7 @@ fun MainApp(themeMode: ThemeMode, onThemeChanged: (ThemeMode) -> Unit) {
                                         }
                                     },
                                     label = {
-                                        FontScaleCap { AdaptiveNavigationLabel(item.label) }
+                                        FontScaleCap { AdaptiveNavigationLabel(item.label, navLabelSize) }
                                     },
                                     selected = isSelected,
                                     onClick = { onNavItemClick(item.route) },
@@ -1074,9 +1213,13 @@ fun MainApp(themeMode: ThemeMode, onThemeChanged: (ThemeMode) -> Unit) {
                     NavigationTapCatcherLayer(navigationTapCatcher)
                 }
             }
+            val insulinLibraryEnabled by dashboardViewModel.journalInsulinLibraryEnabled.collectAsStateWithLifecycle()
+            val insulinPresets by dashboardViewModel.journalInsulinPresets.collectAsStateWithLifecycle()
             CompositionLocalProvider(
+                LocalJournalInsulinUi provides JournalInsulinUi(insulinLibraryEnabled, insulinPresets.any { !it.isArchived }),
                 LocalNavigationTapCatcher provides navigationTapCatcher,
                 LocalRequestFullMode provides requestFullMode,
+                LocalActivityChartHistory provides activityChartHistory,
             ) {
                 NavHost(
                     navController = navController,
@@ -1192,8 +1335,19 @@ private fun NavGraphBuilder.appDestinations(
         )
     }
     gatedComposable("stats") { FontScaleCap { tk.glucodata.ui.stats.StatsScreen() } }
+    gatedComposable("sensors/previous") {
+        PreviousSensorsScreen(
+            onBack = { navController.popBackStack() },
+            onHistory = { id -> navController.navigate("sensors/previous/${android.net.Uri.encode(id)}") },
+        )
+    }
+    gatedComposable("sensors/previous/{sensorId}") { entry ->
+        val id = requireNotNull(entry.arguments?.getString("sensorId"))
+        PreviousSensorHistory(dashboardViewModel, id) { navController.popBackStack() }
+    }
     gatedComposable("sensors") {
         SensorScreen(
+            onPreviousSensors = { navController.navigate("sensors/previous") },
             onNavigateToMqAccount = { navController.navigate("settings/mq-account") },
             onNavigateToReadiness = { navController.navigate("settings/cgm-readiness") }
         )
@@ -1202,6 +1356,7 @@ private fun NavGraphBuilder.appDestinations(
     gatedComposable("settings/restricted-mode") { RestrictedModeSettingsScreen(navController) }
     gatedComposable("settings/restricted-mode/pin") { RestrictedPinSetupScreen(navController) }
     gatedComposable("settings/nightscout") { NightscoutSettingsScreen(navController) }
+    gatedComposable("settings/libre3") { Libre3SettingsScreen(onBack = { navController.popBackStack() }) }
     gatedComposable("settings/libreview") { LibreViewSettingsScreen(navController) }
     gatedComposable("settings/mq-account") { MQAccountSettingsScreen(navController) }
     gatedComposable("settings/mq-follower") { MQFollowerSettingsScreen(navController) }
@@ -1209,6 +1364,12 @@ private fun NavGraphBuilder.appDestinations(
     gatedComposable("settings/mirror") { MirrorSettingsScreen(navController) }
     gatedComposable("settings/outbound-api") { OutboundApiSettingsScreen(navController) }
     gatedComposable("settings/dexcom-share") { DexcomShareSettingsScreen(navController) }
+    gatedComposable("settings/clarity") { ClaritySettingsScreen(navController) }
+    gatedComposable("settings/clarity/resume") { ClarityLoginScreen(navController, country = "", resume = true) }
+    gatedComposable("settings/clarity/login/{country}") { entry ->
+        ClarityLoginScreen(navController, entry.arguments?.getString("country").orEmpty())
+    }
+    gatedComposable("settings/syai") { tk.glucodata.ui.setup.SyaiCloudScreen { navController.popBackStack() } }
     gatedComposable("settings/lumiflex") { LumiflexCloudSettingsScreen(navController) }
     gatedComposable("settings/lumiflex/followers") { LumiflexCloudFollowersScreen(navController) }
     gatedComposable("settings/api-source") { ApiSourceSettingsScreen(navController) }
@@ -1216,6 +1377,7 @@ private fun NavGraphBuilder.appDestinations(
     gatedComposable("settings/insulin-pens") { InsulinPenSettingsScreen(navController) }
     gatedComposable("settings/watch") { WatchSettingsScreen(navController) }
     gatedComposable("settings/phone-apps") { PhoneAppsSettingsScreen(navController, dashboardViewModel) }
+    gatedComposable("settings/health-connect") { HealthConnectSettingsScreen(navController, dashboardViewModel) }
     gatedComposable("settings/sensor-connection") { SensorConnectionSettingsScreen(navController) }
     // Keep legacy route for backward compatibility.
     gatedComposable("settings/weartransport") { WatchSettingsScreen(navController) }
@@ -1252,6 +1414,7 @@ private fun NavGraphBuilder.appDestinations(
     gatedComposable("settings/debug") { DebugSettingsScreen(navController) }
     gatedComposable("settings/cgm-readiness") { CgmReadinessScreen(navController) }
     gatedComposable("settings/app-updates") { AppUpdatesScreen(navController) }
+    gatedComposable(LANGUAGE_SETTINGS_ROUTE) { LanguageSettingsScreen(navController) }
     gatedComposable("settings/alerts") { tk.glucodata.ui.alerts.AlertSettingsScreen(navController) }
     gatedComposable("settings/alerts/talker") { tk.glucodata.ui.alerts.TalkerSettingsScreen(navController) }
     gatedComposable("settings/journal") { JournalSettingsScreen(navController, dashboardViewModel) }

@@ -208,13 +208,9 @@ public class NotificationChartDrawer {
     }
 
     public static int notificationChartPrimaryValueColor(
-            Context context,
-            float value,
-            boolean isMmol,
-            String sensorId,
-            boolean multiSensor) {
+            Context context, String sensorId, List<String> selectedSensorIds) {
         boolean isDark = useLightOnTransparentPalette(context);
-        return notificationPrimaryLineColor(isDark);
+        return SensorVisuals.primaryValueColor(notificationPrimaryLineColor(isDark), sensorId, selectedSensorIds);
     }
 
     public static int notificationChartSecondaryValueColor(Context context) {
@@ -1084,10 +1080,8 @@ public class NotificationChartDrawer {
         // Lanes beside the main run first, underneath it. For the primary that
         // is the other signal and the source behind a calibration, drawn as the
         // legacy lanes were; for a peer it is its other signal, drawn as a
-        // fainter pass of the same subtle treatment. The preview lane is the
-        // caller's, drawn separately so it sits under everything.
+        // fainter pass of the same subtle treatment.
         for (tk.glucodata.chart.ChartLane lane : series.getSecondaryLanes()) {
-            if (lane.getKind() == tk.glucodata.chart.ChartLaneKind.CALIBRATION_PREVIEW) continue;
             for (tk.glucodata.chart.ChartRun run : lane.getRuns()) {
                 List<tk.glucodata.chart.ChartPointModel> pts = run.getPoints();
                 if (pts.size() < 2) continue;
@@ -1097,7 +1091,14 @@ public class NotificationChartDrawer {
                     timestamps.add(p.getTimestamp());
                     values.add(p.getValue());
                 }
-                if (series.isPrimary()) {
+                if (lane.getKind() == tk.glucodata.chart.ChartLaneKind.CALIBRATION_PREVIEW) {
+                    linePaint.setStrokeWidth(baseStrokeWidth);
+                    drawNotificationSourceSeries(
+                            canvas, linePaint, timestamps, values, startTime, chartDuration, chartLeft, chartBottom,
+                            chartWidth, chartHeight, minY, yRange, targetLow, targetHigh, veryLowThreshold,
+                            veryHighThreshold, isMmol, series.isPrimary() ? mainLineColor : series.getColorArgb(),
+                            false, 0, 0.45f, 0.45f, 0.5f);
+                } else if (series.isPrimary()) {
                     // The legacy lane colours, by the same table the legacy lanes
                     // used: which lane is the secondary grey and which the
                     // tertiary depends on the view mode and whether a calibration
@@ -1436,6 +1437,13 @@ public class NotificationChartDrawer {
             boolean useSystemFont,
             int secondaryColor,
             int tertiaryColor) {
+        return drawGlucoseText(context, text, color, fontSizeScale, fontWeight, useSystemFont,
+                secondaryColor, tertiaryColor, true);
+    }
+
+    private static Bitmap drawGlucoseText(Context context, String text, int color, float fontSizeScale,
+            int fontWeight, boolean useSystemFont, int secondaryColor, int tertiaryColor,
+            boolean compactUnavailableLabel) {
         float density = context.getResources().getDisplayMetrics().density * 2.0f; // 2x Resolution (Safe for Binder)
         float textSize = 22f * density * fontSizeScale;
 
@@ -1472,6 +1480,54 @@ public class NotificationChartDrawer {
             } catch (Throwable t) {
                 paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             }
+        }
+
+        // Keep both lines inside the normal value height. Notifications also
+        // constrain the width of elapsed ages; widgets must leave enough width
+        // for the localized absolute timestamp instead.
+        String unavailable = NotificationMultiSensorSource.UNAVAILABLE_VALUE;
+        String unavailablePrefix = unavailable + " ";
+        if (text.equals(unavailable) || text.startsWith(unavailablePrefix)) {
+            String age = text.equals(unavailable) ? "" : text.substring(unavailablePrefix.length());
+            int height = Math.max(1, (int) (28 * density * fontSizeScale));
+            float slotWidth = paint.measureText("8,8");
+            paint.setTextSize(textSize * CustomGlucoseNotification.UNAVAILABLE_DASH_SCALE);
+            Paint agePaint = new Paint(paint);
+            agePaint.setTextSize(textSize * CustomGlucoseNotification.UNAVAILABLE_AGE_SCALE);
+            if (compactUnavailableLabel && !age.isEmpty() && agePaint.measureText(age) > slotWidth) {
+                agePaint.setTextSize(agePaint.getTextSize() * slotWidth / agePaint.measureText(age));
+            }
+            Paint.FontMetrics dashMetrics = paint.getFontMetrics();
+            Paint.FontMetrics ageMetrics = agePaint.getFontMetrics();
+            float dashHeight = dashMetrics.descent - dashMetrics.ascent;
+            float ageHeight = age.isEmpty() ? 0f : ageMetrics.descent - ageMetrics.ascent;
+            float gap = age.isEmpty() ? 0f : textSize * 0.02f;
+            float totalHeight = dashHeight + gap + ageHeight;
+            float fit = Math.min(1f, height / totalHeight);
+            if (fit < 1f) {
+                paint.setTextSize(paint.getTextSize() * fit);
+                agePaint.setTextSize(agePaint.getTextSize() * fit);
+                dashMetrics = paint.getFontMetrics();
+                ageMetrics = agePaint.getFontMetrics();
+                dashHeight = dashMetrics.descent - dashMetrics.ascent;
+                ageHeight = age.isEmpty() ? 0f : ageMetrics.descent - ageMetrics.ascent;
+                gap *= fit;
+                totalHeight = dashHeight + gap + ageHeight;
+            }
+            paint.setColor(color);
+            agePaint.setColor(color);
+            agePaint.setAlpha(Math.round(Color.alpha(color) * SensorVisuals.UNAVAILABLE_AGE_ALPHA));
+            int width = Math.max(1, (int) Math.ceil(Math.max(paint.measureText(unavailable), agePaint.measureText(age))) + 1);
+            Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            float top = (height - totalHeight) / 2f;
+            canvas.drawText(unavailable, (width - paint.measureText(unavailable)) / 2f,
+                    top - dashMetrics.ascent, paint);
+            if (!age.isEmpty()) {
+                canvas.drawText(age, (width - agePaint.measureText(age)) / 2f,
+                        top + dashHeight + gap - ageMetrics.ascent, agePaint);
+            }
+            return bitmap;
         }
 
         // Parse up to 3 parts: "Primary · Secondary · Tertiary" (hero card format)
@@ -1648,26 +1704,55 @@ public class NotificationChartDrawer {
             int secondaryColor, int tertiaryColor, List<ValueItem> peerValues, float fontSizeScale,
             int fontWeight, boolean useSystemFont, float primaryArrowRate, boolean isMmol,
             float arrowSizeFactor, boolean drawArrows, int primaryArrowColor) {
+        return drawMultiGlucoseText(context, primaryText, primaryColor, secondaryColor, tertiaryColor, peerValues,
+                fontSizeScale, fontWeight, useSystemFont, primaryArrowRate, isMmol, arrowSizeFactor, drawArrows,
+                primaryArrowColor, true);
+    }
+
+    /** Same glyph box for an inline or trailing widget arrow for the same reading. */
+    public static Bitmap drawReadingSizedArrow(Context context, float rate, boolean isMmol,
+            int color, float arrowSizeFactor, int readingHeightPx) {
+        float density = context.getResources().getDisplayMetrics().density;
+        float safeArrowFactor = arrowSizeFactor > 0f ? arrowSizeFactor : 1.0f;
+        // The text bitmap is rendered at 2x density. drawArrow takes a 20dp-relative scale.
+        float scale = (readingHeightPx * 0.56f * safeArrowFactor) / (20f * density);
+        return drawArrow(context, rate, isMmol, color, scale);
+    }
+
+    /** Widget strip: absolute outage timestamps can use their natural width. */
+    public static Bitmap drawWidgetGlucoseText(Context context, String primaryText, int primaryColor,
+            int secondaryColor, int tertiaryColor, List<ValueItem> peerValues, float fontSizeScale,
+            int fontWeight, boolean useSystemFont, float primaryArrowRate, boolean isMmol,
+            float arrowSizeFactor, boolean drawArrows, int primaryArrowColor) {
+        return drawMultiGlucoseText(context, primaryText, primaryColor, secondaryColor, tertiaryColor, peerValues,
+                fontSizeScale, fontWeight, useSystemFont, primaryArrowRate, isMmol, arrowSizeFactor, drawArrows,
+                primaryArrowColor, false);
+    }
+
+    private static Bitmap drawMultiGlucoseText(Context context, String primaryText, int primaryColor,
+            int secondaryColor, int tertiaryColor, List<ValueItem> peerValues, float fontSizeScale,
+            int fontWeight, boolean useSystemFont, float primaryArrowRate, boolean isMmol,
+            float arrowSizeFactor, boolean drawArrows, int primaryArrowColor, boolean compactUnavailableLabel) {
         if (peerValues == null) peerValues = java.util.Collections.emptyList();
 
         float density = context.getResources().getDisplayMetrics().density;
         boolean isDark = useLightOnTransparentPalette(context);
         int baseTextColor = isDark ? Color.WHITE : Color.BLACK;
-        float safeArrowFactor = arrowSizeFactor > 0f ? arrowSizeFactor : 1.0f;
-
         ArrayList<Bitmap> bitmaps = new ArrayList<>();
         ArrayList<Boolean> isArrow = new ArrayList<>();
+        ArrayList<Integer> alignmentHeights = new ArrayList<>();
 
         Bitmap primaryBitmap = drawGlucoseText(context, primaryText, primaryColor, fontSizeScale, fontWeight,
-                useSystemFont, secondaryColor, tertiaryColor);
+                useSystemFont, secondaryColor, tertiaryColor, compactUnavailableLabel);
         bitmaps.add(primaryBitmap);
         isArrow.add(false);
+        alignmentHeights.add(Math.max(1, (int) (28f * density * 2f * fontSizeScale)));
         if (drawArrows && !Float.isNaN(primaryArrowRate)) {
-            // drawArrow renders at 20dp * scale; size the arrow relative to the
-            // value bitmap (text renders at 2x density internally).
-            float arrowScale = (primaryBitmap.getHeight() * 0.56f * safeArrowFactor) / (20f * density);
-            bitmaps.add(drawArrow(context, primaryArrowRate, isMmol, primaryArrowColor, arrowScale));
+            Bitmap arrow = drawReadingSizedArrow(context, primaryArrowRate, isMmol,
+                    primaryArrowColor, arrowSizeFactor, primaryBitmap.getHeight());
+            bitmaps.add(arrow);
             isArrow.add(true);
+            alignmentHeights.add(arrow.getHeight());
         }
 
         for (ValueItem item : peerValues) {
@@ -1681,15 +1766,23 @@ public class NotificationChartDrawer {
                     context,
                     item.text,
                     subtleColor,
-                    fontSizeScale * 0.72f,
+                    item.text.equals(NotificationMultiSensorSource.UNAVAILABLE_VALUE)
+                            || item.text.startsWith(NotificationMultiSensorSource.UNAVAILABLE_VALUE + " ")
+                            ? fontSizeScale : fontSizeScale * 0.72f,
                     fontWeight,
-                    useSystemFont);
+                    useSystemFont,
+                    defaultSecondaryValueTextColor(context),
+                    defaultTertiaryValueTextColor(context),
+                    compactUnavailableLabel);
             bitmaps.add(peerBitmap);
             isArrow.add(false);
+            alignmentHeights.add(peerBitmap.getHeight());
             if (drawArrows && !Float.isNaN(item.rate)) {
-                float arrowScale = (peerBitmap.getHeight() * 0.56f * safeArrowFactor) / (20f * density);
-                bitmaps.add(drawArrow(context, item.rate, isMmol, subtleColor, arrowScale));
+                Bitmap arrow = drawReadingSizedArrow(context, item.rate, isMmol, subtleColor,
+                        arrowSizeFactor, peerBitmap.getHeight());
+                bitmaps.add(arrow);
                 isArrow.add(true);
+                alignmentHeights.add(arrow.getHeight());
             }
         }
         if (bitmaps.size() <= 1) {
@@ -1701,7 +1794,9 @@ public class NotificationChartDrawer {
         // Gaps are measured up front: each bitmap is recycled once drawn.
         int[] gaps = new int[bitmaps.size()];
         int totalWidth = 0;
-        int maxHeight = 1;
+        int rowHeight = 1;
+        for (int height : alignmentHeights) rowHeight = Math.max(rowHeight, height);
+        int maxHeight = rowHeight;
         for (int i = 0; i < bitmaps.size(); i++) {
             Bitmap bitmap = bitmaps.get(i);
             totalWidth += bitmap.getWidth();
@@ -1709,7 +1804,7 @@ public class NotificationChartDrawer {
                 gaps[i] = isArrow.get(i) ? arrowGap(bitmaps.get(i - 1)) : gap;
                 totalWidth += gaps[i];
             }
-            maxHeight = Math.max(maxHeight, bitmap.getHeight());
+            maxHeight = Math.max(maxHeight, (int) Math.ceil((rowHeight - alignmentHeights.get(i)) / 2f) + bitmap.getHeight());
         }
         Bitmap output = Bitmap.createBitmap(Math.max(1, totalWidth), maxHeight, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(output);
@@ -1719,7 +1814,7 @@ public class NotificationChartDrawer {
             if (i > 0) {
                 x += gaps[i];
             }
-            float y = (maxHeight - bitmap.getHeight()) / 2.0f;
+            float y = (rowHeight - alignmentHeights.get(i)) / 2.0f;
             canvas.drawBitmap(bitmap, x, y, null);
             x += bitmap.getWidth();
             if (!bitmap.isRecycled()) {
@@ -1841,6 +1936,14 @@ public class NotificationChartDrawer {
         boolean compactMode = (heightHint > 0 && heightHint < 150);
         return drawChartInternal(context, data, widthHint, heightHint, isMmol, viewMode, showTargetRange,
                 hasCalibration, compactMode, calibrationSensorId, DEFAULT_CHART_DURATION_MS, true);
+    }
+
+    public static Bitmap drawChart(Context context, List<GlucosePoint> data, int widthHint, int heightHint,
+            boolean isMmol, int viewMode, boolean showTargetRange, boolean hasCalibration, boolean compactMode,
+            String calibrationSensorId, long durationMs, List<PeerSeries> peers,
+            tk.glucodata.chart.HistoryChartModel model) {
+        return drawChartInternal(context, data, widthHint, heightHint, isMmol, viewMode, showTargetRange,
+                hasCalibration, compactMode, calibrationSensorId, durationMs, false, peers, model);
     }
 
     public static Bitmap drawChartWithPrediction(Context context, List<GlucosePoint> data, int widthHint, int heightHint,
@@ -2689,26 +2792,6 @@ public class NotificationChartDrawer {
 
         // Draw the primary line from the model — values and look already decided.
         if (modelDrivesPrimary) {
-            // The calibration preview underneath, where the model has one: the
-            // live calibration where it differs from the frozen line, faint and
-            // thin so it never reads as the value.
-            for (tk.glucodata.chart.ChartLane lane : model.getPrimary().getSecondaryLanes()) {
-                if (lane.getKind() != tk.glucodata.chart.ChartLaneKind.CALIBRATION_PREVIEW) continue;
-                float baseStroke = linePaint.getStrokeWidth();
-                for (tk.glucodata.chart.ChartRun run : lane.getRuns()) {
-                    List<tk.glucodata.chart.ChartPointModel> pts = run.getPoints();
-                    if (pts.size() < 2) continue;
-                    ArrayList<Long> ts = new ArrayList<>(pts.size());
-                    ArrayList<Float> vs = new ArrayList<>(pts.size());
-                    for (tk.glucodata.chart.ChartPointModel p : pts) { ts.add(p.getTimestamp()); vs.add(p.getValue()); }
-                    drawNotificationSourceSeries(
-                            canvas, linePaint, ts, vs, startTime, chartDuration, chartLeft, chartBottom,
-                            chartWidth, chartHeight, minY, yRange, targetLow, targetHigh, veryLowThreshold,
-                            veryHighThreshold, isMmol, lineColor, false, primaryIdentityColor,
-                            0.45f, 0.45f, 0.5f);
-                }
-                linePaint.setStrokeWidth(baseStroke);
-            }
             paintRuns(canvas, linePaint, model.getPrimary(), startTime, chartDuration, chartLeft, chartBottom,
                     chartWidth, chartHeight, minY, yRange, targetLow, targetHigh, veryLowThreshold,
                     veryHighThreshold, isMmol, isDark, lineColor, lineColorSecondary, lineColorTertiary, viewMode,
