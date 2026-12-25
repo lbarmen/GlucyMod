@@ -10,6 +10,28 @@ A new line goes into the "After …" section, in the same pull request (PR) as t
 
 ## After mod-1.3.3-33 (in `main`, no tag yet)
 For the user:
+- 2026-12-04 — the phone's always-on display drifts slowly against burn-in: the whole block moves a pixel a minute by
+  the clock, 8 dp up and down, the number 7 dp sideways, the values and dashes of the target lines a little too, on top
+  of the author's own burn-in steps.
+- 2026-12-05 — the watch face names the pump's active insulin: "IOB 2.3" instead of "2.3 U", as the always-on display
+  and the widget do.
+- 2026-12-05 to 2026-12-17 — pump pairing insurance. Android erases the pump's pairing when the pump connects but the
+  link is not secured within about 30 seconds. The Bluetooth helper, a small second app (inside the phone APK, installed
+  from the "Pump" window, no icon, answers only our app), restarts Bluetooth 25 seconds after such a connection, every
+  time it happens, at least 20 seconds apart. The moment of the connection is kept over a restart of our app. A silent
+  notification tells of three and more restarts within 10 minutes. "Check now" tries the helper, "Automatic" switches
+  it off.
+- 2026-12-06 — calibration reminder for Sibionics GS1: a notification only when a calibration is due - a one-point check
+  every 3 days (can be changed) or a point at a low, medium or high level that has no fresh one. Only in the daytime
+  window, while the glucose is steady, at most one a day; "Later 2 h", "Not today", "Settings". A calibration entered
+  while it is up silently turns it into the result: fine, or a difference with a second point within 12 hours.
+- 2026-12-07 — the pump away for 10 minutes: the app starts its call for the pump anew (once the pump stayed away for 81
+  minutes although Android had confirmed the call).
+- 2026-12-07 — repeats: "No pump data", "Pump records are not saved", "The phone forgot the pump" and the helper's
+  "Bluetooth is off" come again with their sound while the cause lasts (off, 15 min to 4 h, 1 h by default). A
+  calibration reminder left without an answer comes again too (30 min to 4 h, 1 h and 3 times by default).
+- 2026-12-09 — pump signals: what the pump signalled (low reservoir, time to change the set, blocked delivery and
+  others) is in the phone's notification shade without a sound, each signal once, up to 10 minutes after the pump.
 - 2026-12-11 — the phone and the watch alarm together. Until now each of them worked out its alarms by itself, from
   its own copy of the readings, so one could alarm without the other. Now the phone decides and tells the watch at
   once: the watch vibrates until the alarm is snoozed or dismissed on either of them or it is over - 5 minutes, a minute
@@ -60,6 +82,8 @@ Build and checks:
 - 2026-12-04 — the front page for the release mod-1.3.3-33: the download buttons lead to the latest release
   (`releases/latest/download/` and the fixed-name copies), the version line names no version, so nothing on the
   front page is edited at a release any more.
+- 2026-12-17 — the pump link journal: the app's version and process number at every start, and why the earlier processes
+  ended (Android 11 and later).
 
 ## mod-1.3.3-33 — 2026-12-04 (based on JugglucoNG 1.3.3-Alpha; candidate 33 from `main` b20f43a2c, the same app code
 as build 32 on the owner's phone and watch since 2026-12-03; not installed on the phone, by the owner's word: its own
