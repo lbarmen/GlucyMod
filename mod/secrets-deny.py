@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: the owner's personal deny list for mod/check-secrets.sh (Nightscout address, serial numbers).
+"""GlucyMod: the owner's personal deny list for mod/check-secrets.sh (Nightscout address, serial numbers).
 
 The list is a file OUTSIDE this public repository: ../secrets-deny.txt next to it (the owner's private folder, kept
 out of the private git too) or the file named by MOD_SECRETS_DENY. Only check-secrets.sh on the owner's computer

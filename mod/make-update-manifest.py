@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: update-manifest.json for a GitHub release (read by the in-app updater,
+"""GlucyMod: update-manifest.json for a GitHub release (read by the in-app updater,
 Common/src/mobile/java/tk/glucodata/update/GithubReleaseParser.kt, schema 1).
 
 Upstream's scripts/make-update-manifest.sh does not fit: it writes package tk.glucodata.ng and
@@ -8,7 +8,7 @@ package, versionCode, versionName, minSdk. Only the phone APK goes in: the updat
 and a wear APK must never be offered to a phone install. "file" = the release asset name.
 
 Usage (repository root, ANDROID_HOME set):
-  python3 mod/make-update-manifest.py --phone dist/JugglucoNGmod-1.3.2-1.apk > dist/update-manifest.json
+  python3 mod/make-update-manifest.py --phone dist/GlucyMod-1.3.4-1.apk > dist/update-manifest.json
 """
 import argparse
 import glob

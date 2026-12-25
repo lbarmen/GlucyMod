@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: report on a range of upstream code (stage 2 plan, A2; spec 3.5), Markdown in English.
+"""GlucyMod: report on a range of upstream code (stage 2 plan, A2; spec 3.5), Markdown in English.
 
   python3 mod/sync-report.py <old> <new> [--ours REF] [--offline] [--out FILE] [--json FILE]
 

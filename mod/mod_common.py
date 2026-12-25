@@ -1,4 +1,4 @@
-"""JugglucoNGmod: helpers shared by mod/*.py (git calls, our paths, risk areas, GitHub API read-only)."""
+"""GlucyMod: helpers shared by mod/*.py (git calls, our paths, risk areas, GitHub API read-only)."""
 import fnmatch
 import json
 import os
@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UPSTREAM_REPO = 'ctqvva/Glucy'
-OUR_REPO = 'lbarmen/JugglucoNGmod'
+OUR_REPO = 'lbarmen/GlucyMod'
 HOOK_RE = re.compile(r'MOD-HOOK:([A-Za-z0-9_.-]+)')
 
 if hasattr(sys.stdout, 'reconfigure'):

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GlucyMod, phone and watch: the launcher icon's picture = upstream's own drawable of the same name with our orange "M"
+     badge on top. A template: ModBrandResTask in mod/mod-init.gradle puts the inside of their file in place of the
+     "theirs" line at build time, so a new picture of theirs comes through by itself. The badge stays inside the adaptive
+     icon safe zone (circle of 66dp around 54,54), so no launcher mask cuts it. "M" is a path: vectors have no text. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- theirs 108x108 -->
+    <!-- white ring -->
+    <path android:fillColor="#FFFFFFFF"
+          android:pathData="M55.8 68a12.2 12.2 0 1 0 24.4 0a12.2 12.2 0 1 0 -24.4 0Z"/>
+    <!-- orange disc -->
+    <path android:fillColor="#FFFF8F00"
+          android:pathData="M57 68a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z"/>
+    <!-- bold white "M" -->
+    <path android:fillColor="#FFFFFFFF"
+          android:pathData="M62 73L62 63L64.6 63L68 67.4L71.4 63L74 63L74 73L71.4 73L71.4 67L68 71.4L64.6 67L64.6 73Z"/>
+</vector>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod (wear only). The watch face color styles reach their name strings and icons only
+<!-- GlucyMod (wear only). The watch face color styles reach their name strings and icons only
      through `private const val X = R.string/R.drawable...` (ColorStyleIdAndResourceIds.kt). With non-final
      R ids these compile to 0 ("String resource ID #0x0" in getUserStyleSchema; upstream 1.3.2 wear has the
      same bug), and the 7 *_style_name strings and 6 color icons are shrunk away. mod/gradlew-mod.sh builds
@@ -7,6 +7,6 @@
      seen as uses. mod/check-apk.py verifies both against the sources. Remove once upstream fixes it.
      Our own watch face (watch part 3b): its name, setting labels, preview and wallpaper description are kept
      too, whatever the shrinker sees (the system reads them, not our code); so is upstream's face name, which our
-     wearMod/res/values*/strings.xml renames to "JugglucoNGmod classic" (watch part 3c2). -->
+     wearMod/res/values*/strings.xml renames to "GlucyMod classic" (watch part 3c2). -->
 <resources xmlns:tools="http://schemas.android.com/tools"
     tools:keep="@string/*_style_name,@drawable/red,@drawable/green,@drawable/blue,@drawable/yellow,@drawable/gray,@drawable/white,@string/mod_watch_face_*,@string/watch_face_name,@array/mod_watch_face_*,@drawable/mod_watch_face_preview,@xml/mod_watch_face" />

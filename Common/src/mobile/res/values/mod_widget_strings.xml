@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod widget (tk.glucodata.mod.widget): our strings, mod_widget_ prefix. Upstream's strings.xml is never edited. -->
+<!-- GlucyMod widget (tk.glucodata.mod.widget): our strings, mod_widget_ prefix. Upstream's strings.xml is never edited. -->
 <resources>
-    <string name="mod_widget_label" translatable="false">JugglucoNGmod</string>
+    <string name="mod_widget_label" translatable="false">GlucyMod</string>
     <string name="mod_widget_description">Glucose with trend, 5-minute change and 5-minute average dots</string>
     <string name="mod_widget_settings_title">Widget settings</string>
     <string name="mod_widget_shortcut_short">Widget</string>
     <string name="mod_widget_done">Done</string>
-    <string name="mod_widget_none">No JugglucoNGmod widget on the home screen</string>
+    <string name="mod_widget_none">No GlucyMod widget on the home screen</string>
     <string name="mod_widget_pick">Which widget?</string>
     <string name="mod_widget_item">Widget %1$d</string>
     <string name="mod_widget_item_size">%1$d × %2$d dp</string>

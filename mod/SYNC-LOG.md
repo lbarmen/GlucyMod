@@ -1,4 +1,4 @@
-# Log of JugglucoNG merges (mod/sync-merge.sh)
+# Log of Glucy (JugglucoNG until 1.3.4) merges (mod/sync-merge.sh)
 
 | date | their release | version | commits | conflicts | risk flags | decision | review, min |
 |---|---|---|---|---|---|---|---|

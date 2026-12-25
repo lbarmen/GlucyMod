@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GlucyMod, phone and watch: the one-colour icon (themed icons of Android 13+, the badge on the phone's About screen) =
+     upstream's own drawable of the same name with our "M" badge: a disc with the letter cut out and a gap around it.
+     A template for ModBrandResTask in mod/mod-init.gradle, as ic_launcher_foreground.xml next to it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group>
+        <!-- everything but a circle of 13 around the badge: the circle runs against the square, so it is a hole -->
+        <clip-path android:pathData="M0 0H108V108H0ZM55 68a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z"/>
+        <!-- theirs 108x108 -->
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+          android:pathData="M56.1 68a11.9 11.9 0 1 0 23.8 0a11.9 11.9 0 1 0 -23.8 0ZM62 73L62 63L64.6 63L68 67.4L71.4 63L74 63L74 73L71.4 73L71.4 67L68 71.4L64.6 67L64.6 73Z"/>
+</vector>

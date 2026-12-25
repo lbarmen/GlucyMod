@@ -100,7 +100,7 @@ class ModBtHelperRulesTest {
         assertEquals(Parsed.Newer(2), ModBtHelperRules.parseStatus(longArrayOf(2, 5, 0, 0)))
         // whatever a newer layout puts after the format number
         assertEquals(Parsed.Newer(9), ModBtHelperRules.parseStatus(longArrayOf(9)))
-        assertTrue(ModBtHelperRules.statusLine(Parsed.Newer(2)) { "t" }.contains("update JugglucoNGmod"))
+        assertTrue(ModBtHelperRules.statusLine(Parsed.Newer(2)) { "t" }.contains("update GlucyMod"))
     }
 
     @Test

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: monthly summary of Juggluco (j-kaltes/Juggluco) for the sync chat (stage 2 plan, D2; spec 3.4).
+"""GlucyMod: monthly summary of Juggluco (j-kaltes/Juggluco) for the sync chat (stage 2 plan, D2; spec 3.4).
 
-JugglucoNG does not merge Juggluco; we do not either. A reason to port something by hand: a fix in the Sibionics
-driver, alarms or the watch that JugglucoNG lacks, or a feature the owner needs. Their commit messages are version
+Glucy does not merge Juggluco; we do not either. A reason to port something by hand: a fix in the Sibionics
+driver, alarms or the watch that Glucy lacks, or a feature the owner needs. Their commit messages are version
 numbers only, so the summary goes by the files each commit touched. GitHub API, read only.
 
   python3 mod/juggluco-summary.py [--days 31] [--out FILE]
@@ -61,7 +61,7 @@ def main():
     lines += ['## Result', '', ('Touched by area: ' + ', '.join(f'{k} {v}' for k, v in total.items()))
               if total else 'No risk areas touched.', '',
               'The owner decides; a change is worth porting only if a fix in the sensor, alarms or watch '
-              'repairs something that JugglucoNG does not have (compare with their code).']
+              'repairs something that Glucy does not have (compare with their code).']
     text = '\n'.join(lines) + '\n'
     if a.out:
         a.out.write_text(text, encoding='utf-8')

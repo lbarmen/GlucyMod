@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# JugglucoNGmod: is candidate number N still free for upstream version VERSION? mod-build.yml calls it twice: in
+# GlucyMod: is candidate number N still free for upstream version VERSION? mod-build.yml calls it twice: in
 # candidate-precheck and again first thing in candidate-build ("Re-run failed jobs" / "Re-run this job" run the
 # build again with the precheck of an earlier attempt). Owner's word 15.11: one number never gives two different APKs
 # with one version (versionCode = their code * 100 + N). So N must be above

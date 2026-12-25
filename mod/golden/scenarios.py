@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JugglucoNGmod: synthetic glucose series for the golden alarm and forecast runs (plan of stage 2, B1).
+"""GlucyMod: synthetic glucose series for the golden alarm and forecast runs (plan of stage 2, B1).
 
 Synthetic on purpose - no real readings may enter this public repository (spec 3.1). Fixed seed: the same files every
 time. Writes mod/golden/scenarios/<name>.csv (minute,value); `--check` only compares and exits 1 on a difference.

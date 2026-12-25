@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod, pump over Bluetooth: strings of the pump window
+<!-- GlucyMod, pump over Bluetooth: strings of the pump window
      (English; Russian in values-ru). Not an overlay of upstream's strings: every name starts with mod_pumpbt_. -->
 <resources>
     <string name="mod_pumpbt_title">Pump</string>
@@ -200,17 +200,17 @@
 
     <!-- build 17, texts of build 19: another app's Bluetooth server sits in front of ours; the pump may still connect and the phone erase the pairing -->
     <string name="mod_pumpbt_front_title">Turn Bluetooth off and on now</string>
-    <string name="mod_pumpbt_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before JugglucoNGmod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. Then the pump has to be paired again. The sensor and the watch drop off for a moment. After that the warning usually goes away by itself (the app checks every minute); if it comes back, do it again. To keep it from happening, add the other app to the deep sleeping apps in the phone\'s battery settings.</string>
+    <string name="mod_pumpbt_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before GlucyMod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. Then the pump has to be paired again. The sensor and the watch drop off for a moment. After that the warning usually goes away by itself (the app checks every minute); if it comes back, do it again. To keep it from happening, add the other app to the deep sleeping apps in the phone\'s battery settings.</string>
     <!-- build 48: after the helper's restarts; the text is the notification's (mod_pumpbt_notify_front_failed_text) -->
     <!-- build 48: instead of the two above while the Bluetooth helper is about to restart it -->
-    <string name="mod_pumpbt_front_by_itself">Another app got hold of Bluetooth before JugglucoNGmod. The Bluetooth helper restarts Bluetooth by itself within two minutes, there is nothing to do. The sensor and the watch drop off for a moment.</string>
+    <string name="mod_pumpbt_front_by_itself">Another app got hold of Bluetooth before GlucyMod. The Bluetooth helper restarts Bluetooth by itself within two minutes, there is nothing to do. The sensor and the watch drop off for a moment.</string>
     <string name="mod_pumpbt_front_failed_title">Restarting Bluetooth did not help</string>
     <string name="mod_pumpbt_front_restarting">Restarting…</string>
     <string name="mod_pumpbt_front_settings">Bluetooth settings</string>
     <string name="mod_pumpbt_front_anyway">Call the pump anyway</string>
     <string name="mod_pumpbt_front_anyway_ask">While the other app is in the way, the pump may get stuck on it when it connects, after 30 seconds the phone erases the pairing, and the pump has to be paired again. Calling the pump makes it connect more often, so the risk is higher. Turning Bluetooth off and on is safer. Call the pump anyway?</string>
     <string name="mod_pumpbt_front_anyway_confirm">Call</string>
-    <string name="mod_pumpbt_front_pairing">Turn Bluetooth off and on first, then go on with the pairing on the pump: another app got hold of Bluetooth before JugglucoNGmod, and the pairing may fail.</string>
+    <string name="mod_pumpbt_front_pairing">Turn Bluetooth off and on first, then go on with the pairing on the pump: another app got hold of Bluetooth before GlucyMod, and the pairing may fail.</string>
     <string name="mod_pumpbt_bond_lost_held">The phone erased the pairing itself: the pump got stuck on another app\'s Bluetooth service. Turn Bluetooth off and on first, and only then press \"Pair again\" — otherwise the pairing fails the same way.</string>
     <string name="mod_pumpbt_foreign_app_hint">OMRON connect is installed: its Bluetooth server may get in the pump\'s way. If it is not yet among the deep sleeping apps in the phone\'s battery settings, add it there.</string>
 

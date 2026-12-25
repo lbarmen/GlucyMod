@@ -1,5 +1,5 @@
-# JugglucoNGmod: our paths - the one list for every mod/ script (sync report, hook budget, overlay of old releases).
-# Everything else in this repository is upstream's (ctqvva/JugglucoNG) and is changed only by MOD-HOOK lines.
+# GlucyMod: our paths - the one list for every mod/ script (sync report, hook budget, overlay of old releases).
+# Everything else in this repository is upstream's (ctqvva/Glucy) and is changed only by MOD-HOOK lines.
 # A line is a directory (ending in /) or a glob; `*` matches across directories.
 mod/
 Common/src/mod/

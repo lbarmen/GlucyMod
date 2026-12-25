@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod, pump over Bluetooth (series part 2, part B2c): notifications of the Bluetooth pump source (English;
+<!-- GlucyMod, pump over Bluetooth (series part 2, part B2c): notifications of the Bluetooth pump source (English;
      Russian in values-ru). Not an overlay of upstream's strings: every name starts with mod_pumpbt_notify_. Nothing
      personal: a record type in hex at most. -->
 <resources>
@@ -18,13 +18,13 @@
     <string name="mod_pumpbt_notify_bond_lost_title">The phone forgot the pump</string>
     <string name="mod_pumpbt_notify_bond_lost_text">The pump is no longer among the phone\'s paired Bluetooth devices, so its data cannot come. Open the pump window and pair again.</string>
     <string name="mod_pumpbt_notify_front_title">Pump: turn Bluetooth off and on now</string>
-    <string name="mod_pumpbt_notify_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before JugglucoNGmod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. The sensor and the watch drop off for a moment.</string>
+    <string name="mod_pumpbt_notify_front_text">Otherwise the phone may erase the pump\'s pairing. Another app got hold of Bluetooth before GlucyMod. The pump may connect any minute, even though the app does not call it; then it may get stuck on that app, and after 30 seconds the phone erases the pairing. The sensor and the watch drop off for a moment.</string>
     <!-- build 48: before the text above when the button mod_pumpbt_notify_front_restart is there -->
     <string name="mod_pumpbt_notify_front_press">Press “Restart Bluetooth”.</string>
     <!-- build 48: the same without that button, after "Sound back at 14:05." -->
     <string name="mod_pumpbt_notify_front_by_hand">Turn Bluetooth off and on.</string>
     <!-- build 48: instead of the text above while the pump is being paired, with the same button -->
-    <string name="mod_pumpbt_notify_front_pairing_text">Press “Restart Bluetooth”, then go on with the pairing on the pump: another app got hold of Bluetooth before JugglucoNGmod, and the pairing may fail.</string>
+    <string name="mod_pumpbt_notify_front_pairing_text">Press “Restart Bluetooth”, then go on with the pairing on the pump: another app got hold of Bluetooth before GlucyMod, and the pairing may fail.</string>
     <!-- build 48: the Bluetooth helper restarted Bluetooth and it did not help; the button below is mod_pumpbt_notify_front_restart -->
     <string name="mod_pumpbt_notify_front_failed_title">Pump: restarting Bluetooth did not help</string>
     <string name="mod_pumpbt_notify_front_failed_text">Stop the apps of other Bluetooth devices (blood pressure monitor, scales and the like), then press “Restart Bluetooth”. Where: Settings → Apps → the app\'s name → Force stop. While one of them is in the way, the phone may erase the pump\'s pairing.</string>

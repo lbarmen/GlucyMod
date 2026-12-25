@@ -1,4 +1,4 @@
-# JugglucoNGmod: daily check of upstream releases (stage 2 plan, block B; spec 3.4). No secrets, no environment,
+# GlucyMod: daily check of upstream releases (stage 2 plan, block B; spec 3.4). No secrets, no environment,
 # read-only token, nothing is pushed: main gets a release only through a PR sync/<release> opened from the computer.
 #
 # schedule (08:30 UTC)  latest upstream release (not a draft, not a pre-release; nightly-* are pre-releases):
@@ -315,7 +315,7 @@ jobs:
           echo "::add-mask::$pw"
           keytool -genkeypair -keystore "$kdir/onetime.p12" -storetype PKCS12 \
             -storepass "$pw" -keypass "$pw" -alias onetime -keyalg RSA -keysize 2048 -validity 2 \
-            -dname "CN=JugglucoNGmod one-time test key" > /dev/null 2>&1
+            -dname "CN=GlucyMod one-time test key" > /dev/null 2>&1
           export ORG_GRADLE_PROJECT_thekeyfile="$kdir/onetime.p12"
           export ORG_GRADLE_PROJECT_thepassword="$pw"
           export ORG_GRADLE_PROJECT_thekeyalias=onetime

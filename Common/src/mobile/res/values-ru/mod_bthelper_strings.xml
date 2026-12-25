@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod, pump pairing insurance (the Bluetooth helper): Russian strings. -->
+<!-- GlucyMod, pump pairing insurance (the Bluetooth helper): Russian strings. -->
 <resources>
     <string name="mod_bthelper_section">Страховка сопряжения</string>
     <string name="mod_bthelper_item">Помощник Bluetooth</string>
@@ -8,19 +8,19 @@
     <string name="mod_bthelper_short_update">Нужно обновить</string>
     <string name="mod_bthelper_short_foreign">Другая подпись</string>
 
-    <string name="mod_bthelper_explain">Если помпа не успеет подключиться за 30 секунд, Android сотрёт сопряжение. Помощник выключит и включит Bluetooth примерно на 10 секунд, и сопряжение сохранится; датчик и часы подключатся снова сами. Ставится один раз, значка у него нет. Обновления JugglucoNGmod его не трогают.</string>
+    <string name="mod_bthelper_explain">Если помпа не успеет подключиться за 30 секунд, Android сотрёт сопряжение. Помощник выключит и включит Bluetooth примерно на 10 секунд, и сопряжение сохранится; датчик и часы подключатся снова сами. Ставится один раз, значка у него нет. Обновления GlucyMod его не трогают.</string>
     <string name="mod_bthelper_installed">Установлен: версия %1$d</string>
     <string name="mod_bthelper_not_installed">Не установлен</string>
-    <string name="mod_bthelper_signature_ours">Подпись: та же, что у JugglucoNGmod</string>
+    <string name="mod_bthelper_signature_ours">Подпись: та же, что у GlucyMod</string>
     <string name="mod_bthelper_signature_foreign">Помощник с другой подписью: удалите его и установите заново</string>
-    <string name="mod_bthelper_bundled">В этой версии JugglucoNGmod: версия %1$d</string>
+    <string name="mod_bthelper_bundled">В этой версии GlucyMod: версия %1$d</string>
 
     <string name="mod_bthelper_install">Установить помощника</string>
     <string name="mod_bthelper_update">Обновить помощника</string>
     <string name="mod_bthelper_delete">Удалить</string>
     <string name="mod_bthelper_check_now">Проверить сейчас</string>
 
-    <string name="mod_bthelper_note_permission">Разрешите JugglucoNGmod устанавливать приложения, вернитесь и нажмите кнопку ещё раз.</string>
+    <string name="mod_bthelper_note_permission">Разрешите GlucyMod устанавливать приложения, вернитесь и нажмите кнопку ещё раз.</string>
     <string name="mod_bthelper_note_installing">Устанавливаю…</string>
     <string name="mod_bthelper_note_confirm">Подтвердите установку в окне Android.</string>
     <string name="mod_bthelper_note_installed">Установлен.</string>
@@ -43,7 +43,7 @@
     <string name="mod_bthelper_last_was_off">Проверка %1$s: Bluetooth был выключен, его не включали.</string>
     <string name="mod_bthelper_last_not_ours">Проверка %1$s: помощник отказал, подписи разные.</string>
     <string name="mod_bthelper_last_no_answer">Проверка %1$s: помощник не ответил.</string>
-    <string name="mod_bthelper_newer">Помощник новее JugglucoNGmod: обновите JugglucoNGmod.</string>
+    <string name="mod_bthelper_newer">Помощник новее GlucyMod: обновите GlucyMod.</string>
 
     <string name="mod_bthelper_notify_title">Помощник Bluetooth: есть обновление</string>
     <string name="mod_bthelper_notify_text">Откройте окно «Помпа», раздел «Страховка сопряжения», и нажмите «Обновить помощника».</string>

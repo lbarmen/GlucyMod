@@ -1,4 +1,4 @@
-# JugglucoNGmod: reminder about block branches on test for more than 7 days (stage 2 plan, E3; spec 3.6).
+# GlucyMod: reminder about block branches on test for more than 7 days (stage 2 plan, E3; spec 3.6).
 # A candidate run of mod-build.yml is named "MOD candidate N blocks: b1 b2" (its run-name). Every block branch
 # from a successful candidate that is still not merged into main 7+ days after its first candidate -> this run is
 # red, and GitHub sends the e-mail. The owner decides: merge the block, keep testing, or drop it (the owner status file, section "On test").

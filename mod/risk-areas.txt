@@ -1,4 +1,4 @@
-# JugglucoNGmod: risk areas of upstream code (spec 3.5). An upstream change here needs a manual review and a check on
+# GlucyMod: risk areas of upstream code (spec 3.5). An upstream change here needs a manual review and a check on
 # the phone before install. Format: <area> | <glob>; `*` matches across directories, case-insensitive.
 # Classes the Sibionics driver depends on are found by mod/sync-report.py from the driver's imports, not listed here.
 sensor | Common/src/main/java/tk/glucodata/drivers/sibionics/*

@@ -1,4 +1,4 @@
-# Hooks into JugglucoNG files (MOD-HOOK)
+# Hooks into Glucy files (MOD-HOOK)
 
 Everything of ours lives in our own files. If a change in the author's file cannot be avoided, it is 1–3 lines marked
 `MOD-HOOK:<id>` in the code and a row here. The merge script compares the marks in the code with this table in both
@@ -20,7 +20,9 @@ directions.
 | ns-retry-hold | `Common/src/mobile/java/tk/glucodata/data/journal/JournalTreatmentUploader.kt` | function `uploadInternal`, an entry that was not accepted: their hold of this one entry (1 to 30 min) stays for a refusal; without an answer the entry is not held, so it goes in the first pass after the outage; a change of a document the server no longer has is marked for `ns-retry-gone` instead of stopping everything after it | take their version of the file and put `if (tk.glucodata.mod.nightscout.ModTreatmentRepair.holdAfterFailure(entry, remoteId, useV3, result.code))` with the mark before their `sendBackoff.recordFailure(entry.id, now)` |
 
 The `mod` build type is attached by an init script (`mod/mod-init.gradle`), resources live in our own folders
-`Common/src/mod/` and `Common/src/wearMod/`: these are not hooks.
+`Common/src/mod/` and `Common/src/wearMod/`: these are not hooks. Neither is our name in the author's texts and pictures:
+the same script writes them anew at build time (`ModBrandResTask`, templates in `mod/brand/`; see [README.md](README.md),
+"Name and icon").
 
 Check: `python3 mod/check-hooks.py`: marks and the table in both directions, a budget of at most 15 of their files and
 60 lines (spec 3.3 item 5), and every changed line of their file must be within 3 lines of a `MOD-HOOK` mark; a deleted

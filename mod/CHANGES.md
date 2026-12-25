@@ -1,10 +1,11 @@
-# Changes in JugglucoNGmod
+# Changes in GlucyMod
 
-What differs from JugglucoNG, by version (GPL-3.0 requires marking changes with a date).
-Changes in the JugglucoNG author's code: 0 files, unless stated otherwise (see HOOKS.md).
+What differs from Glucy (JugglucoNG until its 1.3.4), by version (GPL-3.0 requires marking changes with a date). Up to
+mod-1.3.3-33 this build was called JugglucoNGmod; the entries of that time keep the names they were written with.
+Changes in the author's code: 0 files, unless stated otherwise (see HOOKS.md).
 In short, how MOD differs for the user: the table on the [front page](/.github/README.md).
 
-A version is a tag `mod-<JugglucoNG version>-<our number>` on `main`; it is set after a check on a phone or a watch.
+A version is a tag `mod-<Glucy version>-<our number>` on `main`; it is set after a check on a phone or a watch.
 Each version has two lists: "For the user" - what is visible in the app, "Build and checks" - everything else.
 A new line goes into the "After …" section, in the same pull request (PR) as the change itself.
 
@@ -85,8 +86,19 @@ For the user:
   value (his text now gives the age, which a frozen Samsung screen would keep showing); putting the always-on window up
   again on Samsung is now his (taken from ours), ours is removed; the icon takes his new picture, background and
   one-colour layer, with our "M".
+- 2026-12-25 — a new name after the author's: GlucyMod, was JugglucoNGmod. It is in the list of apps, in every text of the
+  app in all its languages, in the word next to the icon on the welcome screen and at the bottom of Settings (with "Based on
+  Glucy (JugglucoNG)" under it), on the watch and in its list of watch faces ("GlucyMod", "GlucyMod classic"). The
+  one-colour icon has our "M" too. Only the name changes: the package, the key, the data and the settings are the same,
+  it installs over JugglucoNGmod. The Bluetooth helper keeps its old name until its own next version. This repository is
+  `lbarmen/GlucyMod` now; GitHub leads the old address here, so the in-app update of the installed versions goes on.
 
 Build and checks:
+- 2026-12-25 — our name and mark are put in by the build, not by edits of the author's files: `ModBrandResTask` in
+  `mod/mod-init.gradle`, templates in `mod/brand/` (README, "Name and icon"). `check-apk.py` looks for his name alone in
+  both APKs and compares the pictures path by path. The jobs know this repository by its number, not by its name.
+  Candidate files are called `GlucyMod-<version>-<our number>.apk`; the fixed-name copies for the download buttons keep
+  the old name until the next release.
 - 2026-12-25 — merge of the author's 1.3.4-Alpha: the settings rows "Alert pause" and "Pump" are items of his new
   settings list; the always-on hook sits after his "nothing changed" check; the address of his repository is
   `ctqvva/Glucy` in our scripts and jobs; the watch build on Windows gets small SDK wrappers for his watch face script

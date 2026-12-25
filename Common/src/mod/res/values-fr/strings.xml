@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- JugglucoNGmod: own app name, overrides upstream app_name (Common/src/main/res/values-fr). -->
+<!-- GlucyMod: see values/strings.xml. -->
 <resources>
-    <string name="app_name">JugglucoNGmod</string>
+    <string name="glucy_former_name">Basé sur Glucy (JugglucoNG)</string>
 </resources>
