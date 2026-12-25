@@ -348,7 +348,9 @@ internal object PumpFrontCall {
             FrontHelper()
         }
         val there = pumpPresent()
-        val present = there || justLeft(app, there, front)
+        // asked at every look, also with the pump there: that is how its leaving is seen
+        val left = justLeft(app, there, front)
+        val present = there || left
         val facts = FrontFacts(
             sourceOn = on, front = front, bondLost = source.bondLost, pairing = PumpBtWindow.pairing(source.link),
             pumpPresent = present, helper = h, waitedMs = waited(front, present, h.restarting),
