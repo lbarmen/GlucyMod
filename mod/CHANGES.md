@@ -35,6 +35,22 @@ For the user:
   deletion, and an entry whose record is gone from the server (deleted on the site, the server put back from a backup)
   is created there again when it changes, instead of holding up everything after it. When a server that works refuses
   an entry, the waits stay as they were. Six hooks (`ns-retry-*`) in three of the author's files.
+- 2026-12-25 — the pump's and the calibration's notifications stay at the top of the ordinary ones; they got lost among
+  the others. Warnings about the pump, the pump signals and the calibration reminder have new channels of high importance
+  (what was chosen on the old ones - off, silent, another sound - is taken over), are never folded into one row and move
+  up again, silently, every 10 minutes while they hang; the header says "since 14:05" instead of a clock time. Calls, the
+  player and conversations of messengers keep their places above: Android leaves an app no way past them. The pump signals
+  stay without sound. Service messages (an update of the Bluetooth helper, OMRON connect) are on "Pump: other".
+- 2026-12-25 — another app's Bluetooth server in front of ours ("turn Bluetooth off and on now"): the Bluetooth helper
+  restarts Bluetooth about half a minute later every time (until now once a day), and once more when that did not help.
+  While the pump is connected its link is not broken: the restart comes as soon as the pump leaves. When the restarts did
+  not help, or there is no helper or it is switched off, the notification sounds and pops up once a minute until the cause
+  is gone (until now once), with the buttons "Restart Bluetooth" (without the helper - "Bluetooth settings") and
+  "Pause 1 h", which stops the sound only.
+- 2026-12-25 — two marks on the phone's always-on display: a red "!" at the pump's data while the pump needs the person
+  (Bluetooth has to be restarted, has been off for 1.5 minutes, or the phone forgot the pump), and a white drop left of the
+  glucose while the calibration reminder waits for an answer and the glucose is steady enough for it. At a text size that
+  makes the number wider than the screen it shrinks; until now its first digit was cut off.
 
 Build and checks:
 - 2026-12-04 — the front page for the release mod-1.3.3-33: the download buttons lead to the latest release

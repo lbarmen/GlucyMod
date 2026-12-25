@@ -537,7 +537,7 @@ class PumpBtUpdateReceiver : BroadcastReceiver() {
             PumpBtLog.w("pump start after the update failed (${t.javaClass.simpleName})")
         }
         // pairing insurance: a newer Bluetooth helper inside this update - one notice per version (also with the source off);
-        // step 2: another app's server in front of ours after the update gets one restart even within the day
+        // the restarts for another app's server in front of ours are counted anew after an update
         try {
             ModBtHelper.appUpdated(context)
             ModBtHelper.checkUpdate(context)
