@@ -13,14 +13,14 @@ Before a release the section gets the name of its tag and a short list for peopl
 ## After mod-1.3.4-51 (in `main`, no tag yet)
 For the user: nothing yet.
 
-## mod-1.3.4-51 — December 2026 (based on Glucy 1.3.4-Alpha; the first release under the name GlucyMod; the same app code
-as build 49 on the owner's phone and watch since 2026-12-27)
+## mod-1.3.4-51 (based on Glucy 1.3.4-Alpha; the first release under the name GlucyMod; the same app code as build 49 on
+the owner's phone and watch since 2026-12-27; the day of the release is on its page)
 In short:
 - the app is called GlucyMod, was JugglucoNGmod; it installs over the old one, the data and the settings stay;
-- everything of the author's 1.3.4 underneath, his new calibration calculation included;
+- everything of the author's 1.3.4 underneath, the new calibration calculation included;
 - the phone and the watch alarm together, and an alarm stopped on one of them is stopped on both;
-- "Alert pause": the lows, the highs, or both with the custom alerts are silent for 10 minutes to 24 hours ("No signal"
-  is never paused);
+- "Alert pause": the lows, the highs, or both with the custom alerts are silent for 10 minutes to 24 hours ("Signal
+  Loss" and "Missed Reading" are never paused);
 - a calibration reminder for Sibionics GS1, only when a calibration is due and the glucose is steady;
 - the pump: its own signals on the phone as silent notifications, warnings that repeat while the cause lasts, an optional
   Bluetooth helper that keeps Android from erasing the pairing;
@@ -60,10 +60,10 @@ For the user:
 - 2026-12-12 — alert pause, as in xDrip: the "Alert pause" row in Settings, right under "Alerts and alarms", opens a
   sheet with a wheel (10 to 60 min by 10, then by 30 min up to 24 h, "until 14:30" next to it) and three buttons:
   pause the lows (low, very low, low soon, falling fast), the highs (high, very high, high soon, high for long,
-  rising fast) or all (both and the custom alerts). "No signal", "signal restored" and "sensor ending" are never
-  paused. A pause of the lows longer than 2 hours shows a red line. The author's own snooze does the silencing, so
-  the alert sounds on the next reading once the pause ends, and with the phone-watch alarm logic the watch stays
-  silent too; an alarm of the group that sounds when it is pressed stops at once, on the watch too.
+  rising fast) or all (both and the custom alerts). "Signal Loss", "Missed Reading", "Signal restored" and "Sensor
+  Expiry" are never paused. A pause of the lows longer than 2 hours shows a red line. The author's own snooze does the
+  silencing, so the alert sounds on the next reading once the pause ends, and with the phone-watch alarm logic the watch
+  stays silent too; an alarm of the group that sounds when it is pressed stops at once, on the watch too.
   While a pause lasts a quiet notification says what is paused and until when, with "Turn on"; its end is noted for
   10 minutes. The row shows the pause too. One hook (`snooze-settings`).
 - 2026-12-24 — Nightscout: after an outage (no internet, the server down) boluses, meals, the pump's basal and notes go
