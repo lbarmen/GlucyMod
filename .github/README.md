@@ -71,9 +71,14 @@ in the name.
   1. On the watch turn on
      ["Wireless debugging"](https://developer.android.com/training/wearables/get-started/debugging) and choose
      "Pair new device".
-  2. On the computer: `adb pair <address:port>` with the address and the code the watch shows; then
-     `adb connect <address:port>` with the address on the "Wireless debugging" page, its port is another one; then
-     `adb install -r GlucyMod-wear.apk`.
+  2. On the computer, in the folder with the file, run these three one after another. The first takes the address and
+     the code from "Pair new device", the second the address from the "Wireless debugging" page: its port is another
+     one.
+     ```
+     adb pair <address:port>
+     adb connect <address:port>
+     adb install -r GlucyMod-wear.apk
+     ```
   3. Turn "Wireless debugging" off again, it drains the watch's battery.
   4. On the phone open Settings → "Watch" → "Wear OS" once: this turns the link to the watch on. "No matching watch app
      found for this build." there is not an error: that screen looks only for the author's files.
