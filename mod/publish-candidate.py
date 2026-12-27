@@ -78,7 +78,7 @@ STABLE = ('GlucyMod.apk', 'GlucyMod-wear.apk')
 OLD_STABLE = ('JugglucoNGmod.apk', 'JugglucoNGmod-wear.apk')
 OLD_STABLE_LAST = ((1, 3, 4), 51)  # the last release (upstream's version, our number) with the old name's copies
 # the push of the tag runs the owner's pre-push lock over every commit of ours: 351 s for 269 commits on 27.12.2026,
-# and longer with each one; a push cut off by a time limit leaves no release
+# and longer with each one. The limit ends the waiting, not the push: git may still send the tag, the next run finds it
 TAG_PUSH_TIMEOUT = 1800
 
 if hasattr(sys.stdout, 'reconfigure'):
@@ -123,6 +123,12 @@ def stable_copies(version, n, phone, wear):
     return {name: apk for pair in pairs for name, apk in zip(pair, (phone, wear))}
 
 
+def both_ends(text, head=600, end=1000):
+    """A long error cut in the middle: the pre-push lock writes the reason of a refusal at the end."""
+    text = text.strip()
+    return text if len(text) <= head + end else f'{text[:head]}\n[...]\n{text[-end:]}'
+
+
 def sh(cmd, check=True, inp=None, timeout=300):
     try:
         p = subprocess.run(cmd, input=inp, capture_output=True, text=True, encoding='utf-8', errors='replace',
@@ -132,7 +138,7 @@ def sh(cmd, check=True, inp=None, timeout=300):
     except OSError as e:
         raise Stop(f'{cmd[0]}: {e}')
     if check and p.returncode != 0:
-        raise Stop(f'{" ".join(cmd)[:160]}: exit {p.returncode}: {(p.stderr or p.stdout).strip()[:600]}')
+        raise Stop(f'{" ".join(cmd)[:160]}: exit {p.returncode}: {both_ends(p.stderr or p.stdout)}')
     return p
 
 
@@ -313,6 +319,10 @@ def check_local(folder, version, n, c, not_installed=None):
     text = notes.read_text(encoding='utf-8', errors='replace')
     if not all(s in text for s in (main, ours, phone.name, wear.name)) or re.search(r'@[A-Z]+@', text):
         c.bad('files', 'release-notes.md does not name this commit, our certificate and both APKs')
+    strangers = sorted(set(re.findall(r'[\w.-]+\.apk', text)) - {phone.name, wear.name}
+                       - set(stable_copies(version, n, phone.name, wear.name)))
+    if strangers:
+        c.bad('files', f'release-notes.md names {", ".join(strangers)}, no file of this release: the text is of another one')
 
     if not c.of('files'):
         c.ok(f'kept copy {folder.name}: 3 files = candidate.txt = record.txt, signature ours, {vname} '
@@ -552,14 +562,18 @@ def ensure_tag(tag, n, loc, checked):
         return
     if REPO.lower() not in git('remote', 'get-url', 'origin').stdout.strip().lower():
         raise Stop(f'origin of {ROOT} is not {REPO}')
+    message = tag_message(tag, n, loc, checked)
     if git('rev-parse', '-q', '--verify', f'refs/tags/{tag}', check=False).returncode == 0:
-        # made earlier (by hand or an interrupted run): pushed only if annotated, on the commit, noreply e-mail
+        # made earlier (an interrupted run): pushed only if annotated, on the commit, noreply e-mail, the text of this run
         kind, _, email = git('for-each-ref', '--format=%(objecttype) %(taggeremail)',
                              f'refs/tags/{tag}').stdout.strip().partition(' ')
         peeled = git('rev-parse', f'refs/tags/{tag}^{{commit}}').stdout.strip()
         if kind != 'tag' or peeled != loc['main'] or not email.strip('<>').endswith(NOREPLY):
             raise Stop(f'a local tag {tag} ({kind}, on {peeled[:9]}, {"noreply" if email.strip("<>").endswith(NOREPLY) else "not a noreply e-mail"}) '
                        f'is not pushed: delete it (git -C "{ROOT}" tag -d {tag}) and run again')
+        if git('for-each-ref', '--format=%(contents)', f'refs/tags/{tag}').stdout.strip() != message.strip():
+            raise Stop(f'a local tag {tag}, made earlier, has another text than this run and is not pushed: '
+                       f'delete it (git -C "{ROOT}" tag -d {tag}) and run again')
         say(f'note  local tag {tag} (made earlier, annotated, on {peeled[:9]}) is pushed')
     else:
         if not committer_email().endswith(NOREPLY):
@@ -570,7 +584,7 @@ def ensure_tag(tag, n, loc, checked):
         fd, path = tempfile.mkstemp(suffix='.txt')
         try:
             with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(tag_message(tag, n, loc, checked))
+                f.write(message)
             git('tag', '-a', tag, loc['main'], '-F', path)
         finally:
             os.unlink(path)
