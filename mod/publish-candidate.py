@@ -11,14 +11,16 @@ and must equal GitHub's own record of the candidate run: the sha256 lines its bu
                                                         tag, GitHub's digests checked, the draft deleted (a draft is
                                                         seen only with write access; the in-app updater skips drafts)
   python mod/publish-candidate.py mod-X.Y.Z-N --publish --checked "TEXT"
-                                                        the checks; a draft with the 3 files and the 2 fixed-name
+                                                        the checks; a draft with the 3 files and the fixed-name
                                                         copies; their digests; the annotated tag; the release made
                                                         normal and Latest; checked again, also as an anonymous visitor
   python mod/publish-candidate.py mod-X.Y.Z-N --verify  read only: a published release = the kept copy
 
-The 2 fixed-name copies (JugglucoNGmod.apk, JugglucoNGmod-wear.apk) are byte for byte the phone and watch APKs: the
-front page's download buttons link to releases/latest/download/<name>, which GitHub resolves only for a file name that
-is the same in every release. The in-app updater does not use them (update-manifest.json names the versioned file).
+The fixed-name copies (GlucyMod.apk, GlucyMod-wear.apk) are byte for byte the phone and watch APKs: the front page's
+download buttons link to releases/latest/download/<name>, which GitHub resolves only for a file name that is the same
+in every release. The in-app updater does not use them (update-manifest.json names the versioned file). They were
+called JugglucoNGmod.apk and JugglucoNGmod-wear.apk in mod-1.3.3-33; release 51 carries both pairs, so that links saved
+elsewhere keep working for one more release.
 
 --checked (required with --publish) records the owner's "all ok": what was checked, where, when - one line of plain
 English, nothing personal; it becomes the third line of the public tag message. The script cannot hear the owner:
@@ -72,8 +74,9 @@ LOG_HASH_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ([0-9a-f]{6
 NOREPLY = '@users.noreply.github.com'
 UA = 'GlucyMod-publish-check'
 # copies under a name that is the same in every release, for the front page's buttons (releases/latest/download/...)
-STABLE_PHONE = 'JugglucoNGmod.apk'
-STABLE_WEAR = 'JugglucoNGmod-wear.apk'
+STABLE = ('GlucyMod.apk', 'GlucyMod-wear.apk')
+OLD_STABLE = ('JugglucoNGmod.apk', 'JugglucoNGmod-wear.apk')
+OLD_STABLE_UNTIL = 51  # the last release number that carries the copies under the old name too
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -107,6 +110,14 @@ class Checks:
 
 def say(msg=''):
     print(msg, flush=True)
+
+
+def stable_copies(version, n, phone, wear):
+    """The fixed-name copies of a release -> {name: the APK it is a copy of}."""
+    pairs = [STABLE] if keep.app_name(version) == 'GlucyMod' else []
+    if n <= OLD_STABLE_UNTIL:
+        pairs.append(OLD_STABLE)
+    return {name: apk for pair in pairs for name, apk in zip(pair, (phone, wear))}
 
 
 def sh(cmd, check=True, inp=None, timeout=300):
@@ -317,12 +328,12 @@ def check_local(folder, version, n, c, not_installed=None):
                       f'(python mod/apk-keep.py installed {folder.name}, once it is there; or the owner\'s word '
                       f'--not-installed "...")')
     return {'rid': rid, 'run_url': info['run'], 'main': main, 'hashes': hashes, 'sizes': sizes, 'files': files,
-            'stable': {STABLE_PHONE: phone, STABLE_WEAR: wear}, 'notes': notes, 'installed': installed,
+            'stable': stable_copies(version, n, phone, wear), 'notes': notes, 'installed': installed,
             'not_installed': not_installed or '', 'upstream': vname.rsplit('-phone-mod', 1)[0]}
 
 
 def release_files(loc, with_copies=True):
-    """What a release carries -> {name: (sha256, size)}: the 3 files of the run and the 2 fixed-name copies."""
+    """What a release carries -> {name: (sha256, size)}: the 3 files of the run and the fixed-name copies."""
     want = {name: (h, loc['sizes'][name]) for name, h in loc['hashes'].items()}
     if with_copies:
         for name, src in loc['stable'].items():
@@ -455,8 +466,8 @@ def upload_draft(tag, title, loc):
 
 
 def check_assets(rel_id, loc, c, ctx, copies_needed=True):
-    """GitHub's own sha256 (asset digest) and size of each file = the kept copy; exactly the 3 files and the 2
-    fixed-name copies. copies_needed=False (--verify): a release made before the copies came may lack both."""
+    """GitHub's own sha256 (asset digest) and size of each file = the kept copy; exactly the 3 files and the
+    fixed-name copies. copies_needed=False (--verify): a release made before the copies came may lack them all."""
     assets = []
     for i in range(8):
         assets = api(f'repos/{REPO}/releases/{rel_id}').get('assets') or []
@@ -734,7 +745,8 @@ def main():
             return 1
         if not a.publish:
             say(f'ready: after the owner\'s "all ok", --publish --checked "..." makes {tag} a normal release and '
-                f'Latest (now {latest_tag()}): "{title}", the 3 files above and their 2 fixed-name copies, text = the run\'s release-notes.md, '
+                f'Latest (now {latest_tag()}): "{title}", the 3 files above and the copies {", ".join(loc["stable"])}, '
+                f'text = the run\'s release-notes.md, '
                 f'tag {"on GitHub" if loc["tag_exists"] else "set then"} on {loc["main"][:9]}'
                 + (', hold=0 candidate' if loc.get('hold0') else ''))
             return 0
@@ -753,7 +765,8 @@ def main():
     if c.items:
         say(f'PUBLISHED, but {len(c.items)} check(s) after it failed: look at the release page')
         return 2
-    say(f'done: {tag} is published for everyone - normal, Latest, the 3 files of run {loc["rid"]} and their 2 fixed-name copies')
+    say(f'done: {tag} is published for everyone - normal, Latest, the 3 files of run {loc["rid"]} and the copies '
+        f'{", ".join(loc["stable"])}')
     return 0
 
 

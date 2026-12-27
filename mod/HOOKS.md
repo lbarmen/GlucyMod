@@ -25,7 +25,8 @@ the same script writes them anew at build time (`ModBrandResTask`, templates in 
 "Name and icon").
 
 Check: `python3 mod/check-hooks.py`: marks and the table in both directions, a budget of at most 15 of their files and
-60 lines (spec 3.3 item 5), and every changed line of their file must be within 3 lines of a `MOD-HOOK` mark; a deleted
-file of theirs, a new file outside our paths, a binary file, a file mode change - red. Our paths are in
+60 lines (spec 3.3 item 5), and every changed piece of their file is at most 3 lines long and carries a `MOD-HOOK` mark
+in its new lines (where lines are only removed, the mark is on the line right above or below); a deleted file of theirs,
+a new file outside our paths, a binary file, a file mode change - red. Our paths are in
 `mod/our-paths.txt`. `check-apk.py` runs it in every build (test and candidate), so a block branch is checked before it
 reaches the phone.
