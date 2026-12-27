@@ -5,8 +5,8 @@ glucose sensors (CGM) on Android phones and Wear OS watches. It is the same app,
 MiniMed 7xx pump, alarms that the phone and the watch give together, and its own watch face.
 It is not made by the author of Glucy. Do not report problems of this build to the Glucy or Juggluco authors.
 
-Up to 1.3.3-33 this build was called JugglucoNGmod. Install the new version over it, do not uninstall the old one: the
-data and the settings stay. Read "Before you update" in the
+Up to 1.3.3-33 this build was called JugglucoNGmod. Install the new version over it and do not uninstall the old one:
+the data and the settings stay. Read "Before you update" in the
 [release text](https://github.com/lbarmen/GlucyMod/releases/latest) first.
 
 > [!WARNING]
@@ -41,8 +41,8 @@ data and the settings stay. Read "Before you update" in the
   Checked by us on one pump of the family; the other models only by what OpenMinimed reports.
 - **The phone and the watch alarm together**: stop the alarm on one of them and both go quiet. The watch only vibrates,
   it has no alarm sound. "Alert pause" silences the lows (very low too), the highs, or both together with your custom
-  alerts, for 10 minutes to 24 hours; "No signal" is never paused. A reminder says when a Sibionics GS1 sensor is due
-  for a calibration.
+  alerts, for 10 minutes to 24 hours; "Signal Loss" and "Missed Reading" are never paused. A reminder says when a
+  Sibionics GS1 sensor is due for a calibration.
 - **Own watch face** for Wear OS: glucose in range colour, arrow, change over 5 min, reading age, a 1, 3 or 6 h chart
   with the forecast, the pump's active insulin, phone and watch battery. Checked on a Galaxy Watch 5 Pro with
   Wear OS 5. Watches that came out with Wear OS 5 or later, and all watches on Wear OS 6, take only Google's new face
@@ -68,20 +68,22 @@ in the name.
 
 - **Watch**, Wear OS: install the file from a computer with [adb](https://developer.android.com/tools/adb), the watch and
   the computer on the same Wi-Fi. The watch has no in-app update: a new version goes the same way.
-  1. On the watch turn on
-     ["Wireless debugging"](https://developer.android.com/training/wearables/get-started/debugging) and choose
+  1. On the watch turn on the developer options, and in them "ADB debugging" and "Wireless debugging"
+     ([how to do it](https://developer.android.com/training/wearables/get-started/debug-wifi)). Then choose
      "Pair new device".
   2. On the computer, in the folder with the file, run these three one after another. The first takes the address and
      the code from "Pair new device", the second the address from the "Wireless debugging" page: its port is another
-     one.
+     one. Pairing is needed once: for a later version run only the last two.
      ```
      adb pair <address:port>
      adb connect <address:port>
      adb install -r GlucyMod-wear.apk
      ```
-  3. Turn "Wireless debugging" off again, it drains the watch's battery.
-  4. On the phone open Settings → "Watch" → "Wear OS" once: this turns the link to the watch on. "No matching watch app
-     found for this build." there is not an error: that screen looks only for the author's files.
+  3. Turn "Wireless debugging" off again: it drains the watch's battery.
+  4. Open GlucyMod on the watch once and allow what it asks for.
+  5. On the phone open Settings → "Watch" → "Wear OS" once: this turns the link to the watch on. Without it the watch
+     gets no readings from the phone and the two do not alarm together. "No matching watch app found for this build."
+     there is not an error: that screen looks only for the author's files.
 - The phone and the watch should run the same version: they alarm together only then.
 - Two apps on one sensor interfere with each other: connect a sensor either to GlucyMod or to the official app.
 
@@ -119,7 +121,7 @@ The pairing wizard is in the "Pump" window (settings, next to Nightscout; also a
 | Own watch face | the author's face, drawn by the app; a second one for Wear OS 6 only | own face on the whole circle: glucose, arrow, change, reading age (in seconds while it is under 2 min and the screen is lit), 1/3/6 h chart with hour lines and the phone's own forecast line (the one on its always-on display), both batteries, the date with the weekday, the pump's active insulin; dim screen brightness 70–100 %; while it is on, the author's complications are not refreshed on every reading (less battery); checked on Wear OS 5, not offered by watches that came out with Wear OS 5 or later and by watches on Wear OS 6 | 1.3.3-11 |
 | The author's watch face | could not be added in 1.3.2: "String resource ID #0x0"; later versions not checked by us | can be added and works, as "GlucyMod classic" (checked on Wear OS 5) | 1.3.2-2 |
 | Alarms on the watch | worked out by the watch itself, so the phone and the watch may alarm apart; the phone's alarm settings come to the watch, sound and vibration too; snooze and dismiss are shared; buttons 52 dp | together with the phone: the phone's alarm vibrates on the watch until it is stopped on either; without the phone the watch alarms by itself; vibration only; own alarm screen with large buttons; "Snooze alarm" app entry for a watch button snoozes on the watch and the phone | 1.3.3-11; together with the phone 1.3.4-51 |
-| Alert pause | "Preemptive snooze" of the lows and/or highs for 15–120 min; "Quiet window" silences alarms for a chosen time, one still active after 10 min sounds anyway | "Alert pause" in Settings: the lows (very low too), the highs, or both with the custom alerts, for 10 min to 24 h; "No signal" is never paused; a red line warns of a pause of the lows longer than 2 hours | 1.3.4-51 |
+| Alert pause | "Preemptive snooze" of the lows and/or highs for 15–120 min; "Quiet window" silences alarms for a chosen time, one still active after 10 min sounds anyway | "Alert pause" in Settings: the lows (very low too), the highs, or both with the custom alerts, for 10 min to 24 h; "Signal Loss" and "Missed Reading" are never paused; a red line warns of a pause of the lows longer than 2 hours | 1.3.4-51 |
 | Calibration reminder | — | for Sibionics GS1: only when a calibration is due, in the daytime, while the glucose is steady, at most one a day, repeated when not answered | 1.3.4-51 |
 | Nightscout after an outage | readings at once; doses and meals up to four hours later | doses, meals and the pump's basal follow the readings within minutes | 1.3.4-51 |
 | Heart rate and steps | on the phone, from Health Connect: steps, workouts, heart rate and more; off until you allow it | from the watch to the phone: the "GlucyMod watch" screen; off by default (switch on the watch's health page), at most every 30 min when on | 1.3.3-11 |
@@ -128,7 +130,7 @@ The pairing wizard is in the "Pump" window (settings, next to Nightscout; also a
 | Install | — | own package name `tk.glucodata.ng.mod`: installs next to the official app, not over it | 1.3.2-2 |
 | Name and icon | Glucy, the author's icon | "GlucyMod" in every text and language of the app; the author's icon with an orange "M" badge | 1.3.4-51 (JugglucoNGmod since 1.3.3-11) |
 | Signing | upstream key | own key, fingerprint in [`mod/mod-cert.sha256`](/mod/mod-cert.sha256) | 1.3.2-2 |
-| In-app update | from the author's releases (backup: SourceForge); can also install and update the watch app from the phone | from the releases of this repository: Settings → "App updates", off until you turn on "Check automatically"; phone only, the watch setup on the phone does not find this build | 1.3.2-2 |
+| In-app update | from the author's releases (backup: SourceForge); can also install and update the watch app from the phone | from the releases of this repository: Settings → "App updates", automatic checking is off until you turn on "Check automatically"; phone only, the watch setup on the phone does not find this build | 1.3.2-2 |
 | Clone mode, BloodControl service (for AiDEX) | present | BloodControl does not work: it needs the author's keys; Clone mode goes without the author's relay servers and is not tested by us | 1.3.2-2 |
 
 A row is added when the change has been checked on a phone or a watch and merged into `main`.
