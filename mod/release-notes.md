@@ -10,13 +10,14 @@ Before you update
 - Libre 3: if readings do not come back after the update, scan the sensor once with NFC.
 - Glucy 1.3.4 calculates calibration in a new way. If you calibrate, the numbers may differ a little from the ones you are used to: compare them with a glucose meter first.
 - If you had set your own "Re-arm margin" for an alarm, check it: in mmol/L Glucy 1.3.4 puts the standard value back (a 0 stays 0).
+- Statistics of several days will show more hours outside the range than before: Glucy 1.3.4 adds them up over the whole period, older versions showed an average day. The percentages are counted as before.
 
 What is new since 1.3.3-33
 --------------------------
 - Everything the author has added in Glucy 1.3.4.
 - The phone and the watch alarm together. Stop the alarm on one of them and both go quiet.
 - Alert pause: silence the lows (very low too), the highs, or both together with your custom alerts, for 10 minutes to 24 hours. "No signal" is never paused.
-- Calibration reminder for Sibionics GS1: only when a calibration is due and glucose is steady.
+- Calibration reminder for Sibionics GS1: only when a calibration is due and glucose is steady, between 9:00 and 21:00. It is on from the start, even if you have never calibrated. The switch is in Settings, "Calibration reminder".
 - MiniMed 740G, 770G, 780G pump: its own signals (low reservoir, time to change the set and others) come to the phone as silent notifications, and warnings repeat while their cause lasts.
 - An optional Bluetooth helper keeps Android from forgetting the pump. Install it from the "Pump" window. When it is needed it restarts Bluetooth, so the sensor, the watch and headphones drop for a moment.
 - Nightscout: after an outage doses, meals and basal follow the readings within minutes, not hours.
