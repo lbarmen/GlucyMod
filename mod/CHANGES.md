@@ -19,10 +19,11 @@ In short:
 - the app is called GlucyMod, was JugglucoNGmod; it installs over the old one, the data and the settings stay;
 - everything of the author's 1.3.4 underneath, his new calibration calculation included;
 - the phone and the watch alarm together, and an alarm stopped on one of them is stopped on both;
-- "Alert pause": the lows, the highs or all alarms are silent for 10 minutes to 24 hours;
+- "Alert pause": the lows, the highs, or both with the custom alerts are silent for 10 minutes to 24 hours ("No signal"
+  is never paused);
 - a calibration reminder for Sibionics GS1, only when a calibration is due and the glucose is steady;
-- the pump: its own signals on the phone, warnings that repeat while the cause lasts, a small Bluetooth helper that keeps
-  Android from erasing the pairing;
+- the pump: its own signals on the phone as silent notifications, warnings that repeat while the cause lasts, an optional
+  Bluetooth helper that keeps Android from erasing the pairing;
 - Nightscout: after an outage doses, meals and the basal follow the readings within minutes.
 
 For the user:
@@ -112,13 +113,15 @@ Build and checks:
 - 2026-12-27 — the release text tells first what to know before an update; one line a paragraph, because the app shows it
   as plain text. The fixed-name copies for the download buttons are `GlucyMod.apk` and `GlucyMod-wear.apk`; this release
   carries them under the old name too, the last one that does (`mod/publish-candidate.py`). New pictures of the "Pump"
-  window and of its pairing wizard on the front page. The daily reminder about blocks on test counts a joint branch as
-  merged when each of its changes is in `main`: two such branches kept it red.
+  window and of its pairing wizard on the front page. The push of the release's tag may take half an hour (was 5
+  minutes): the owner's local lock checks every commit of ours before a push and needs 6 minutes by now. The daily
+  reminder about blocks on test counts a joint branch as merged when each of its commits is in `main` by content: two
+  such branches kept it red.
 - 2026-12-25 — our name and mark are put in by the build, not by edits of the author's files: `ModBrandResTask` in
   `mod/mod-init.gradle`, templates in `mod/brand/` (README, "Name and icon"). `check-apk.py` looks for his name alone in
   both APKs and compares the pictures path by path. The jobs know this repository by its number, not by its name.
-  Candidate files are called `GlucyMod-<version>-<our number>.apk`; the fixed-name copies for the download buttons keep
-  the old name until the next release.
+  Candidate files are called `GlucyMod-<version>-<our number>.apk`; the fixed-name copies for the download buttons
+  got the new name two days later (2026-12-27, above).
 - 2026-12-25 — merge of the author's 1.3.4-Alpha: the settings rows "Alert pause" and "Pump" are items of his new
   settings list; the always-on hook sits after his "nothing changed" check; the address of his repository is
   `ctqvva/Glucy` in our scripts and jobs; the watch build on Windows gets small SDK wrappers for his watch face script

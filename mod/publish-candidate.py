@@ -76,7 +76,10 @@ UA = 'GlucyMod-publish-check'
 # copies under a name that is the same in every release, for the front page's buttons (releases/latest/download/...)
 STABLE = ('GlucyMod.apk', 'GlucyMod-wear.apk')
 OLD_STABLE = ('JugglucoNGmod.apk', 'JugglucoNGmod-wear.apk')
-OLD_STABLE_UNTIL = 51  # the last release number that carries the copies under the old name too
+OLD_STABLE_LAST = ((1, 3, 4), 51)  # the last release (upstream's version, our number) with the old name's copies
+# the push of the tag runs the owner's pre-push lock over every commit of ours: 351 s for 269 commits on 27.12.2026,
+# and longer with each one; a push cut off by a time limit leaves no release
+TAG_PUSH_TIMEOUT = 1800
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -115,7 +118,7 @@ def say(msg=''):
 def stable_copies(version, n, phone, wear):
     """The fixed-name copies of a release -> {name: the APK it is a copy of}."""
     pairs = [STABLE] if keep.app_name(version) == 'GlucyMod' else []
-    if n <= OLD_STABLE_UNTIL:
+    if (tuple(int(x) for x in version.split('.')), n) <= OLD_STABLE_LAST:
         pairs.append(OLD_STABLE)
     return {name: apk for pair in pairs for name, apk in zip(pair, (phone, wear))}
 
@@ -201,8 +204,8 @@ def remote_tag(tag):
     return obj['sha'] if obj['type'] == 'commit' else f'{obj["type"]}:{obj["sha"]}'
 
 
-def git(*args, check=True):
-    return sh(['git', '-C', str(ROOT), *args], check=check)
+def git(*args, check=True, timeout=300):
+    return sh(['git', '-C', str(ROOT), *args], check=check, timeout=timeout)
 
 
 # ---------- the kept copy ----------
@@ -571,7 +574,8 @@ def ensure_tag(tag, n, loc, checked):
             git('tag', '-a', tag, loc['main'], '-F', path)
         finally:
             os.unlink(path)
-    git('push', 'origin', f'refs/tags/{tag}:refs/tags/{tag}')
+    say(f'...   pushing the tag {tag}: the pre-push lock checks every commit of ours first, 6 minutes and more')
+    git('push', 'origin', f'refs/tags/{tag}:refs/tags/{tag}', timeout=TAG_PUSH_TIMEOUT)
     if remote_tag(tag) != loc['main']:
         raise Stop(f'tag {tag} pushed, but GitHub does not show it on {loc["main"][:9]}')
     say(f'OK    tag {tag} pushed to GitHub, on {loc["main"][:9]}')

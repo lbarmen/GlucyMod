@@ -71,10 +71,11 @@ jobs:
               echo "merged $b (candidate $n)"; continue
             fi
             # a joint branch whose blocks went to main one by one is no ancestor of main: merged as well, when git
-            # finds each of its commits there by content (merges carry no change of their own); git failing -> red
+            # finds each of its commits there by content; git failing -> red. Merge commits are not compared: a change
+            # made only while resolving a conflict is not seen here - look before such a branch is deleted
             own=$(git cherry origin/main "origin/$b")
             if ! grep -q '^+' <<< "$own"; then
-              echo "merged $b (candidate $n): every change is in main"; continue
+              echo "merged $b (candidate $n): every commit is in main by content (merges not compared)"; continue
             fi
             days=$(( (now - t) / 86400 ))
             if [ "$days" -ge 7 ]; then
