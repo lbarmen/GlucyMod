@@ -32,7 +32,8 @@ app; what to check on the phone before installing (risk flags, spec 3.6). A cand
 - conflict — resolve the files by hand (hooks - by `mod/HOOKS.md`), `git add`, `git commit --no-edit`, then
   `continue … --conflicts N`; `rerere` will remember the resolution;
 - hooks and budget (`check-hooks`: more than 15 files or 60 lines in their files, a hook without a row in HOOKS, a
-  change in their file farther than 3 lines from a mark - often a trace of a manual conflict resolution) - return
+  changed piece of their file longer than 3 lines or without a mark in it - often a trace of a manual conflict
+  resolution) - return
   their files to their form, put ours into our files; the budget is too small for the job - ask the owner;
 - secrets (`check-secrets`) — remove the line and rewrite the commit before sending; already on GitHub - tell the
   owner (a key or token must be changed); `personal deny list entry N` - entry N of the owner's personal list, the

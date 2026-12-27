@@ -8,8 +8,24 @@ In short, how MOD differs for the user: the table on the [front page](/.github/R
 A version is a tag `mod-<Glucy version>-<our number>` on `main`; it is set after a check on a phone or a watch.
 Each version has two lists: "For the user" - what is visible in the app, "Build and checks" - everything else.
 A new line goes into the "After …" section, in the same pull request (PR) as the change itself.
+Before a release the section gets the name of its tag and a short list for people on top, "In short".
 
-## After mod-1.3.3-33 (in `main`, no tag yet)
+## After mod-1.3.4-51 (in `main`, no tag yet)
+For the user: nothing yet.
+
+## mod-1.3.4-51 (based on Glucy 1.3.4-Alpha; the first release under the name GlucyMod; the same app code as build 49 on
+the owner's phone and watch since 2026-12-27; the day of the release is on its page)
+In short:
+- the app is called GlucyMod, was JugglucoNGmod; it installs over the old one, the data and the settings stay;
+- everything of the author's 1.3.4 underneath, the new calibration calculation included;
+- the phone and the watch alarm together, and an alarm stopped on one of them is stopped on both;
+- "Alert pause": the lows, the highs, or both with the custom alerts are silent for 10 minutes to 24 hours ("Signal
+  Loss" and "Missed Reading" are never paused);
+- a calibration reminder for Sibionics GS1, only when a calibration is due and the glucose is steady;
+- the pump: its own signals on the phone as silent notifications, warnings that repeat while the cause lasts, an optional
+  Bluetooth helper that keeps Android from erasing the pairing;
+- Nightscout: after an outage doses, meals and the basal follow the readings within minutes.
+
 For the user:
 - 2026-12-04 — the phone's always-on display drifts slowly against burn-in: the whole block moves a pixel a minute by
   the clock, 8 dp up and down, the number 7 dp sideways, the values and dashes of the target lines a little too, on top
@@ -44,10 +60,10 @@ For the user:
 - 2026-12-12 — alert pause, as in xDrip: the "Alert pause" row in Settings, right under "Alerts and alarms", opens a
   sheet with a wheel (10 to 60 min by 10, then by 30 min up to 24 h, "until 14:30" next to it) and three buttons:
   pause the lows (low, very low, low soon, falling fast), the highs (high, very high, high soon, high for long,
-  rising fast) or all (both and the custom alerts). "No signal", "signal restored" and "sensor ending" are never
-  paused. A pause of the lows longer than 2 hours shows a red line. The author's own snooze does the silencing, so
-  the alert sounds on the next reading once the pause ends, and with the phone-watch alarm logic the watch stays
-  silent too; an alarm of the group that sounds when it is pressed stops at once, on the watch too.
+  rising fast) or all (both and the custom alerts). "Signal Loss", "Missed Reading", "Signal restored" and "Sensor
+  Expiry" are never paused. A pause of the lows longer than 2 hours shows a red line. The author's own snooze does the
+  silencing, so the alert sounds on the next reading once the pause ends, and with the phone-watch alarm logic the watch
+  stays silent too; an alarm of the group that sounds when it is pressed stops at once, on the watch too.
   While a pause lasts a quiet notification says what is paused and until when, with "Turn on"; its end is noted for
   10 minutes. The row shows the pause too. One hook (`snooze-settings`).
 - 2026-12-24 — Nightscout: after an outage (no internet, the server down) boluses, meals, the pump's basal and notes go
@@ -94,11 +110,18 @@ For the user:
   `lbarmen/GlucyMod` now; GitHub leads the old address here, so the in-app update of the installed versions goes on.
 
 Build and checks:
+- 2026-12-27 — the release text tells first what to know before an update; one line a paragraph, because the app shows it
+  as plain text. The fixed-name copies for the download buttons are `GlucyMod.apk` and `GlucyMod-wear.apk`; this release
+  carries them under the old name too, the last one that does (`mod/publish-candidate.py`). New pictures of the "Pump"
+  window and of its pairing wizard on the front page. The push of the release's tag may take half an hour (was 5
+  minutes): the owner's local lock checks every commit of ours before a push and needs 6 minutes by now. The daily
+  reminder about blocks on test counts a joint branch as merged when each of its commits is in `main` by content: two
+  such branches kept it red.
 - 2026-12-25 — our name and mark are put in by the build, not by edits of the author's files: `ModBrandResTask` in
   `mod/mod-init.gradle`, templates in `mod/brand/` (README, "Name and icon"). `check-apk.py` looks for his name alone in
   both APKs and compares the pictures path by path. The jobs know this repository by its number, not by its name.
-  Candidate files are called `GlucyMod-<version>-<our number>.apk`; the fixed-name copies for the download buttons keep
-  the old name until the next release.
+  Candidate files are called `GlucyMod-<version>-<our number>.apk`; the fixed-name copies for the download buttons
+  got the new name two days later (2026-12-27, above).
 - 2026-12-25 — merge of the author's 1.3.4-Alpha: the settings rows "Alert pause" and "Pump" are items of his new
   settings list; the always-on hook sits after his "nothing changed" check; the address of his repository is
   `ctqvva/Glucy` in our scripts and jobs; the watch build on Windows gets small SDK wrappers for his watch face script

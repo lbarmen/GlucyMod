@@ -11,14 +11,16 @@ and must equal GitHub's own record of the candidate run: the sha256 lines its bu
                                                         tag, GitHub's digests checked, the draft deleted (a draft is
                                                         seen only with write access; the in-app updater skips drafts)
   python mod/publish-candidate.py mod-X.Y.Z-N --publish --checked "TEXT"
-                                                        the checks; a draft with the 3 files and the 2 fixed-name
+                                                        the checks; a draft with the 3 files and the fixed-name
                                                         copies; their digests; the annotated tag; the release made
                                                         normal and Latest; checked again, also as an anonymous visitor
   python mod/publish-candidate.py mod-X.Y.Z-N --verify  read only: a published release = the kept copy
 
-The 2 fixed-name copies (JugglucoNGmod.apk, JugglucoNGmod-wear.apk) are byte for byte the phone and watch APKs: the
-front page's download buttons link to releases/latest/download/<name>, which GitHub resolves only for a file name that
-is the same in every release. The in-app updater does not use them (update-manifest.json names the versioned file).
+The fixed-name copies (GlucyMod.apk, GlucyMod-wear.apk) are byte for byte the phone and watch APKs: the front page's
+download buttons link to releases/latest/download/<name>, which GitHub resolves only for a file name that is the same
+in every release. The in-app updater does not use them (update-manifest.json names the versioned file). They were
+called JugglucoNGmod.apk and JugglucoNGmod-wear.apk in mod-1.3.3-33; release 51 carries both pairs, so that links saved
+elsewhere keep working for one more release.
 
 --checked (required with --publish) records the owner's "all ok": what was checked, where, when - one line of plain
 English, nothing personal; it becomes the third line of the public tag message. The script cannot hear the owner:
@@ -72,8 +74,12 @@ LOG_HASH_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ([0-9a-f]{6
 NOREPLY = '@users.noreply.github.com'
 UA = 'GlucyMod-publish-check'
 # copies under a name that is the same in every release, for the front page's buttons (releases/latest/download/...)
-STABLE_PHONE = 'JugglucoNGmod.apk'
-STABLE_WEAR = 'JugglucoNGmod-wear.apk'
+STABLE = ('GlucyMod.apk', 'GlucyMod-wear.apk')
+OLD_STABLE = ('JugglucoNGmod.apk', 'JugglucoNGmod-wear.apk')
+OLD_STABLE_LAST = ((1, 3, 4), 51)  # the last release (upstream's version, our number) with the old name's copies
+# the push of the tag runs the owner's pre-push lock over every commit of ours: 351 s for 269 commits on 27.12.2026,
+# and longer with each one. The limit ends the waiting, not the push: git may still send the tag, the next run finds it
+TAG_PUSH_TIMEOUT = 1800
 
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
@@ -109,6 +115,20 @@ def say(msg=''):
     print(msg, flush=True)
 
 
+def stable_copies(version, n, phone, wear):
+    """The fixed-name copies of a release -> {name: the APK it is a copy of}."""
+    pairs = [STABLE] if keep.app_name(version) == 'GlucyMod' else []
+    if (tuple(int(x) for x in version.split('.')), n) <= OLD_STABLE_LAST:
+        pairs.append(OLD_STABLE)
+    return {name: apk for pair in pairs for name, apk in zip(pair, (phone, wear))}
+
+
+def both_ends(text, head=600, end=1000):
+    """A long error cut in the middle: the pre-push lock writes the reason of a refusal at the end."""
+    text = text.strip()
+    return text if len(text) <= head + end else f'{text[:head]}\n[...]\n{text[-end:]}'
+
+
 def sh(cmd, check=True, inp=None, timeout=300):
     try:
         p = subprocess.run(cmd, input=inp, capture_output=True, text=True, encoding='utf-8', errors='replace',
@@ -118,7 +138,7 @@ def sh(cmd, check=True, inp=None, timeout=300):
     except OSError as e:
         raise Stop(f'{cmd[0]}: {e}')
     if check and p.returncode != 0:
-        raise Stop(f'{" ".join(cmd)[:160]}: exit {p.returncode}: {(p.stderr or p.stdout).strip()[:600]}')
+        raise Stop(f'{" ".join(cmd)[:160]}: exit {p.returncode}: {both_ends(p.stderr or p.stdout)}')
     return p
 
 
@@ -190,8 +210,8 @@ def remote_tag(tag):
     return obj['sha'] if obj['type'] == 'commit' else f'{obj["type"]}:{obj["sha"]}'
 
 
-def git(*args, check=True):
-    return sh(['git', '-C', str(ROOT), *args], check=check)
+def git(*args, check=True, timeout=300):
+    return sh(['git', '-C', str(ROOT), *args], check=check, timeout=timeout)
 
 
 # ---------- the kept copy ----------
@@ -299,6 +319,10 @@ def check_local(folder, version, n, c, not_installed=None):
     text = notes.read_text(encoding='utf-8', errors='replace')
     if not all(s in text for s in (main, ours, phone.name, wear.name)) or re.search(r'@[A-Z]+@', text):
         c.bad('files', 'release-notes.md does not name this commit, our certificate and both APKs')
+    strangers = sorted(set(re.findall(r'[\w.-]+\.apk', text)) - {phone.name, wear.name}
+                       - set(stable_copies(version, n, phone.name, wear.name)))
+    if strangers:
+        c.bad('files', f'release-notes.md names {", ".join(strangers)}, no file of this release: the text is of another one')
 
     if not c.of('files'):
         c.ok(f'kept copy {folder.name}: 3 files = candidate.txt = record.txt, signature ours, {vname} '
@@ -317,12 +341,12 @@ def check_local(folder, version, n, c, not_installed=None):
                       f'(python mod/apk-keep.py installed {folder.name}, once it is there; or the owner\'s word '
                       f'--not-installed "...")')
     return {'rid': rid, 'run_url': info['run'], 'main': main, 'hashes': hashes, 'sizes': sizes, 'files': files,
-            'stable': {STABLE_PHONE: phone, STABLE_WEAR: wear}, 'notes': notes, 'installed': installed,
+            'stable': stable_copies(version, n, phone, wear), 'notes': notes, 'installed': installed,
             'not_installed': not_installed or '', 'upstream': vname.rsplit('-phone-mod', 1)[0]}
 
 
 def release_files(loc, with_copies=True):
-    """What a release carries -> {name: (sha256, size)}: the 3 files of the run and the 2 fixed-name copies."""
+    """What a release carries -> {name: (sha256, size)}: the 3 files of the run and the fixed-name copies."""
     want = {name: (h, loc['sizes'][name]) for name, h in loc['hashes'].items()}
     if with_copies:
         for name, src in loc['stable'].items():
@@ -448,15 +472,17 @@ def upload_draft(tag, title, loc):
     drafts = [r for r in releases() if r['tag_name'] == tag and r['draft']]
     if len(drafts) != 1:
         raise Stop(f'expected one draft of {tag} after the upload, found {len(drafts)}')
-    if drafts[0].get('target_commitish') != loc['main'] or drafts[0].get('name') != title:
+    # GitHub does not use the target once the tag is there (a repeated run): then the tag has to be on the commit
+    on_commit = drafts[0].get('target_commitish') == loc['main'] or remote_tag(tag) == loc['main']
+    if not on_commit or drafts[0].get('name') != title:
         raise Stop(f'draft {tag}: target {drafts[0].get("target_commitish")}, title {drafts[0].get("name")!r}')
     say(f'draft {tag} (id {drafts[0]["id"]}) made in {time.time() - t0:.0f} s')
     return drafts[0]
 
 
 def check_assets(rel_id, loc, c, ctx, copies_needed=True):
-    """GitHub's own sha256 (asset digest) and size of each file = the kept copy; exactly the 3 files and the 2
-    fixed-name copies. copies_needed=False (--verify): a release made before the copies came may lack both."""
+    """GitHub's own sha256 (asset digest) and size of each file = the kept copy; exactly the 3 files and the
+    fixed-name copies. copies_needed=False (--verify): a release made before the copies came may lack them all."""
     assets = []
     for i in range(8):
         assets = api(f'repos/{REPO}/releases/{rel_id}').get('assets') or []
@@ -538,14 +564,18 @@ def ensure_tag(tag, n, loc, checked):
         return
     if REPO.lower() not in git('remote', 'get-url', 'origin').stdout.strip().lower():
         raise Stop(f'origin of {ROOT} is not {REPO}')
+    message = tag_message(tag, n, loc, checked)
     if git('rev-parse', '-q', '--verify', f'refs/tags/{tag}', check=False).returncode == 0:
-        # made earlier (by hand or an interrupted run): pushed only if annotated, on the commit, noreply e-mail
+        # made earlier (an interrupted run): pushed only if annotated, on the commit, noreply e-mail, the text of this run
         kind, _, email = git('for-each-ref', '--format=%(objecttype) %(taggeremail)',
                              f'refs/tags/{tag}').stdout.strip().partition(' ')
         peeled = git('rev-parse', f'refs/tags/{tag}^{{commit}}').stdout.strip()
         if kind != 'tag' or peeled != loc['main'] or not email.strip('<>').endswith(NOREPLY):
             raise Stop(f'a local tag {tag} ({kind}, on {peeled[:9]}, {"noreply" if email.strip("<>").endswith(NOREPLY) else "not a noreply e-mail"}) '
                        f'is not pushed: delete it (git -C "{ROOT}" tag -d {tag}) and run again')
+        if git('for-each-ref', '--format=%(contents)', f'refs/tags/{tag}').stdout.strip() != message.strip():
+            raise Stop(f'a local tag {tag}, made earlier, has another text than this run and is not pushed: '
+                       f'delete it (git -C "{ROOT}" tag -d {tag}) and run again')
         say(f'note  local tag {tag} (made earlier, annotated, on {peeled[:9]}) is pushed')
     else:
         if not committer_email().endswith(NOREPLY):
@@ -556,11 +586,12 @@ def ensure_tag(tag, n, loc, checked):
         fd, path = tempfile.mkstemp(suffix='.txt')
         try:
             with os.fdopen(fd, 'w', encoding='utf-8', newline='\n') as f:
-                f.write(tag_message(tag, n, loc, checked))
+                f.write(message)
             git('tag', '-a', tag, loc['main'], '-F', path)
         finally:
             os.unlink(path)
-    git('push', 'origin', f'refs/tags/{tag}:refs/tags/{tag}')
+    say(f'...   pushing the tag {tag}: the pre-push lock checks every commit of ours first, 6 minutes and more')
+    git('push', 'origin', f'refs/tags/{tag}:refs/tags/{tag}', timeout=TAG_PUSH_TIMEOUT)
     if remote_tag(tag) != loc['main']:
         raise Stop(f'tag {tag} pushed, but GitHub does not show it on {loc["main"][:9]}')
     say(f'OK    tag {tag} pushed to GitHub, on {loc["main"][:9]}')
@@ -734,7 +765,8 @@ def main():
             return 1
         if not a.publish:
             say(f'ready: after the owner\'s "all ok", --publish --checked "..." makes {tag} a normal release and '
-                f'Latest (now {latest_tag()}): "{title}", the 3 files above and their 2 fixed-name copies, text = the run\'s release-notes.md, '
+                f'Latest (now {latest_tag()}): "{title}", the 3 files above and the copies {", ".join(loc["stable"])}, '
+                f'text = the run\'s release-notes.md, '
                 f'tag {"on GitHub" if loc["tag_exists"] else "set then"} on {loc["main"][:9]}'
                 + (', hold=0 candidate' if loc.get('hold0') else ''))
             return 0
@@ -753,7 +785,8 @@ def main():
     if c.items:
         say(f'PUBLISHED, but {len(c.items)} check(s) after it failed: look at the release page')
         return 2
-    say(f'done: {tag} is published for everyone - normal, Latest, the 3 files of run {loc["rid"]} and their 2 fixed-name copies')
+    say(f'done: {tag} is published for everyone - normal, Latest, the 3 files of run {loc["rid"]} and the copies '
+        f'{", ".join(loc["stable"])}')
     return 0
 
 

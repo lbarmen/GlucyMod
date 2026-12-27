@@ -1,6 +1,6 @@
 # GlucyMod: reminder about block branches on test for more than 7 days (stage 2 plan, E3; spec 3.6).
 # A candidate run of mod-build.yml is named "MOD candidate N blocks: b1 b2" (its run-name). Every block branch
-# from a successful candidate that is still not merged into main 7+ days after its first candidate -> this run is
+# from a successful candidate that still has a change main does not, 7+ days after its first candidate -> this run is
 # red, and GitHub sends the e-mail. The owner decides: merge the block, keep testing, or drop it (the owner status file, section "On test").
 # Read only, no secrets. Manual run for the check: pretend_days adds days to "now"; probe adds one synthetic
 # candidate "N branch ISO-date" to the list.
@@ -69,6 +69,14 @@ jobs:
             git fetch -q --no-tags origin "+refs/heads/$b:refs/remotes/origin/$b"
             if git merge-base --is-ancestor "origin/$b" origin/main; then
               echo "merged $b (candidate $n)"; continue
+            fi
+            # a joint branch whose blocks went to main one by one is no ancestor of main: merged as well, when git
+            # finds each of its commits there by content; git failing -> red. Merge commits are not compared: a change
+            # made only while resolving a conflict, or taken back in main later (a revert), is not seen here - look
+            # before such a branch is deleted
+            own=$(git cherry origin/main "origin/$b")
+            if ! grep -q '^+' <<< "$own"; then
+              echo "merged $b (candidate $n): every commit is in main by content (merges not compared)"; continue
             fi
             days=$(( (now - t) / 86400 ))
             if [ "$days" -ge 7 ]; then

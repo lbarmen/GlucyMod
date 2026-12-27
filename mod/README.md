@@ -23,12 +23,14 @@ There is one table of differences from the official app, on the [front page](/.g
 added there.
 
 ## Versions
-- A version is a tag `mod-<Glucy version>-<our number>` on `main`, for example `mod-1.3.2-3`; it is set after a
+- A version is a tag `mod-<Glucy version>-<our number>` on `main`, for example `mod-1.3.4-51`; it is set after a
   check on a phone or a watch.
-- The version code in the APK is theirs × 100 + our number (1.3.2 → 103201, 103202…), for the watch + 1 000 000.
+- The version code in the APK is theirs × 100 + our number (1.3.4 → 103401, 103402…), for the watch + 1 000 000.
 - Own signature, the certificate fingerprint is [mod-cert.sha256](mod-cert.sha256). In-app updates look at the
   releases of this repository. A candidate becomes a release only after a check on the owner's phone, with the
   very files of its build run (`mod/publish-candidate.py`, no rebuild).
+- The text of a release is `mod/release-notes.md`, the build puts the names and hashes in. Its parts "Before you update"
+  and "What is new" are written anew for every release, before the candidate is built.
 
 ## Libraries taken from the author's APK
 Since his 1.3.4 the author replaced the closed-source vendor libraries (Libre 3, CareSens Air, calibration) with open
@@ -36,8 +38,8 @@ code: what is left are 2 files, `libc++_shared.so` for arm64-v8a and armeabi-v7a
 files in 1.3.3). As with the author, they are not in git: the build downloads his published APK
 [1.2.3-Alpha](https://github.com/ctqvva/Glucy/releases/tag/1.2.3-Alpha), checks its hash and takes only the needed
 files out of it (`scripts/restore-build-inputs.sh`, the list and hashes are in `scripts/dist/build-inputs.json`).
-Details and the author's permission: `docs/distribution.md`, section "Private JNI inputs". The Sibionics driver is
-written in Kotlin, and the author's build does not put vendor libraries next to it.
+Details: `docs/distribution.md`, section "Private JNI inputs" (the author's text, its counts are older). The Sibionics
+driver is written in Kotlin, and the author's build does not put vendor libraries next to it.
 
 ## Name and icon
 Nothing in the author's files is edited for our name. At build time `ModBrandResTask` (`mod/mod-init.gradle`) reads his
