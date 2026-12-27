@@ -472,7 +472,9 @@ def upload_draft(tag, title, loc):
     drafts = [r for r in releases() if r['tag_name'] == tag and r['draft']]
     if len(drafts) != 1:
         raise Stop(f'expected one draft of {tag} after the upload, found {len(drafts)}')
-    if drafts[0].get('target_commitish') != loc['main'] or drafts[0].get('name') != title:
+    # GitHub does not use the target once the tag is there (a repeated run): then the tag has to be on the commit
+    on_commit = drafts[0].get('target_commitish') == loc['main'] or remote_tag(tag) == loc['main']
+    if not on_commit or drafts[0].get('name') != title:
         raise Stop(f'draft {tag}: target {drafts[0].get("target_commitish")}, title {drafts[0].get("name")!r}')
     say(f'draft {tag} (id {drafts[0]["id"]}) made in {time.time() - t0:.0f} s')
     return drafts[0]
