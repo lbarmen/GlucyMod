@@ -87,7 +87,7 @@ object WatchTicker {
             val sent = reached.size
             if (sent > 0) memory.delivered(nowMs, battery?.percent)
             ModWatchLog.i("tick $reason: $sent of ${nodes.size}")
-            // parts 7b, 7d: the alert settings to the watches the tick reached, when due (never throws)
+            // the alert settings to the watches the tick reached, when due (never throws)
             WatchAlertSettings.sendTo(client, reached, "tick $reason")
             return true
         } catch (t: Throwable) {
@@ -142,7 +142,7 @@ object WatchTicker {
     fun onWatchAppeared(context: Context) {
         val app = context.applicationContext ?: context
         memory.watchAppeared()
-        WatchAlertSettings.forget() // part 7d: the next tick brings the alert settings
+        WatchAlertSettings.forget() // the next tick brings the alert settings
         try {
             worker.execute {
                 try {

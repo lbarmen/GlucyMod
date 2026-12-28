@@ -199,7 +199,7 @@ class PhoneForecastStoreTest {
     fun theForecastStartsNeitherTheHandOverNorTheHoleCheck() {
         val code = listOf(File("src/wear/java/tk/glucodata/mod/watch/ModWearListener.kt"),
             File("Common/src/wear/java/tk/glucodata/mod/watch/ModWearListener.kt")).first { it.isFile }.readText()
-        val branch = code.substringAfter("ModWatchMessages.PATH_FORECAST ->").substringBefore("ModWatchMessages.PATH_ALERTS ->")
+        val branch = code.substringAfter("ModWatchMessages.PATH_FORECAST ->").substringBefore("ModWatchMessages.PATH_ALERT_EXTRAS ->")
         for (name in listOf("HealthTick", "HistoryGapFill", "NoOngoingActivity", "NoComplicationRefresh", ".edit()", "PumpIobStore.put(")) {
             assertFalse("the forecast branch calls $name", branch.substringAfter("{").let(::withoutComments).contains(name))
         }

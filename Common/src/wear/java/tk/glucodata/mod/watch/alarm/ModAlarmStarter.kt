@@ -6,6 +6,7 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import tk.glucodata.mod.watch.ModWatchLog
+import tk.glucodata.mod.watch.WatchAlertGuard
 
 /**
  * JugglucoNGmod, watch block (part 8): puts our alarm screen in upstream's slot at process start, without a hook in
@@ -34,8 +35,8 @@ class ModAlarmStarter : ContentProvider() {
         }
         try {
             // their 1.3.4 writes the phone's sound and vibration of every alert into the watch's alert file: the
-            // watch's own alarms stay vibration only from the first moment (WatchAlertStore)
-            context?.let { tk.glucodata.mod.watch.WatchAlertStore.guardVibrationOnly(it) }
+            // watch's own alarms stay vibration only from the first moment
+            context?.let { WatchAlertGuard.guard(it) }
         } catch (t: Throwable) {
             ModWatchLog.w("vibration-only guard failed: ${t.javaClass.simpleName}")
         }

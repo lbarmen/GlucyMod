@@ -132,7 +132,7 @@ internal object PhoneLead {
     private fun holds(kind: Int): Boolean {
         // an alarm of the watch is about to go: its sound off and vibration on now, not a moment later as the guard
         // writes it back after upstream's sync (critic of 25.12: their write and our listener are a few ms apart)
-        app?.let { tk.glucodata.mod.watch.WatchAlertStore.enforceVibrationOnlyFor(it, kind) }
+        app?.let { tk.glucodata.mod.watch.WatchAlertGuard.enforceFor(it, kind) }
         val now = System.currentTimeMillis()
         val elapsed = SystemClock.elapsedRealtime()
         // silenced by an acknowledgement or a snooze anyway: nothing to ask about (upstream's own check says so next)
@@ -275,7 +275,7 @@ internal class PhoneLeadRules {
         val since = offered(kind, nowMs, elapsedMs)
         if (!leads(nowMs)) return Hold.No
         if (kind in OFFERED_ON && dismissedAtMs > 0L && dismissedAtMs >= since) return Hold.Yes
-        if (kind in NO_READINGS && lastReadingAtMs in 1L..dismissedAtMs) return Hold.Yes
+        if (kind in NO_READINGS && dismissedAtMs > 0L && lastReadingAtMs in 0L..dismissedAtMs) return Hold.Yes
         released[kind]?.let { until ->
             if (elapsedMs < until) return Hold.No
             released.remove(kind)

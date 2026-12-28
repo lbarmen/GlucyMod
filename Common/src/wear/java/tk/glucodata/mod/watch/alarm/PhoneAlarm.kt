@@ -25,9 +25,9 @@ import tk.glucodata.alerts.AlertActions
 import tk.glucodata.alerts.AlertRepository
 import tk.glucodata.alerts.AlertType
 import tk.glucodata.mod.watch.AlarmRelayMessages
-import tk.glucodata.mod.watch.ModAlertSettings
 import tk.glucodata.mod.watch.ModWatchLog
 import tk.glucodata.mod.watch.OngoingAlert
+import tk.glucodata.mod.watch.WatchAlertGuard
 import tk.glucodata.mod.watch.WatchPhoneLink
 import tk.glucodata.receivers.AlarmLaunchReceiver
 import tk.glucodata.ui.AlarmActivity
@@ -255,7 +255,7 @@ object PhoneAlarm {
         val override = AlertDeliveryPolicy.effectiveOverrideDnd(
             true,
             AlertRepository.isOverrideDndFromPhone(alarm.kind),
-            app.getSharedPreferences(ModAlertSettings.ALERT_PREFS, Context.MODE_PRIVATE)
+            app.getSharedPreferences(WatchAlertGuard.ALERT_PREFS, Context.MODE_PRIVATE)
                 .getBoolean("alert_${alarm.kind}_dnd", false),
         )
         return !AlertDeliveryPolicy.dndBlocksEffects(AlertDeliveryPolicy.isDoNotDisturbActive(filter), override)

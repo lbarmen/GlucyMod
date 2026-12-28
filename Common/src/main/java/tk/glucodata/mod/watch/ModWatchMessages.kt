@@ -35,13 +35,6 @@ object ModWatchMessages {
      * without the active insulin (an older phone too) means "none".
      */
     const val PATH_TICK = "/mod/tick"
-    /**
-     * Phone -> watch, with a tick when changed (or an hour old, or the watch new) and a few seconds after an alert
-     * setting or on/off changed on the phone (parts 7b, 7d): per standard alert duration, sound, vibration, volume,
-     * sound delay, repeat, default snooze, delivery, active hours and threshold, and the send time. Body:
-     * [ModAlertSettings].
-     */
-    const val PATH_ALERTS = "/mod/alerts"
     /** Watch -> phone (DataClient): heart rate and steps batches, `/mod/health/batch/<number>` (part 4). */
     const val PATH_HEALTH_BATCH_PREFIX = "/mod/health/batch/"
     /**
@@ -50,6 +43,13 @@ object ModWatchMessages {
      * line and need not compute its own. Only to watches that declare [CAPABILITY_FORECAST]. Body: [Forecast].
      */
     const val PATH_FORECAST = "/mod/forecast"
+    /**
+     * Phone -> watch, right behind upstream's packet of the alert settings when it goes on our schedule (build 52,
+     * WatchAlertSettings): what of an alert that packet does not bring - how strong it vibrates (to him each device has its
+     * own, but the watch has no screen for it) and a repeat without a pause (0 minutes, which his reader takes for "not
+     * sent"). Body: [AlertExtra] of each alert kind.
+     */
+    const val PATH_ALERT_EXTRAS = "/mod/alert-extras"
 
     /** Capability the phone app declares (upstream's mobile/res/values/wear.xml); the watch looks for it. */
     const val CAPABILITY_PHONE = "juggluco"
@@ -312,6 +312,40 @@ object ModWatchMessages {
             }
         }
         return Forecast(state, sentAt, units == 1, lane, points, decodeIob(body), decodeLead(body))
+    }
+
+    /**
+     * What upstream's packet does not bring of one alert: how strong it vibrates ([strength], a name of his HapticProfile;
+     * `null` - one this code does not know) and the pause between its repeats, minutes, 0 - none.
+     */
+    data class AlertExtra(val strength: String?, val repeatMinutes: Int)
+
+    /** Vibration strengths on the wire, index + 1 (0 - unknown): names, so a reorder of upstream's enum keeps them. */
+    val STRENGTH_CODES = listOf("SOFT", "STEADY", "STRONG", "ESCALATING")
+
+    private const val ALERT_EXTRA_BYTES = 4
+
+    /** [byKind], for each: the kind and the strength, a byte each, and the pause between repeats, two. */
+    fun encodeAlertExtras(byKind: Map<Int, AlertExtra>): ByteArray {
+        val body = allocate(byKind.size * ALERT_EXTRA_BYTES)
+        for ((kind, extra) in byKind) {
+            body.put(kind.toByte()).put((STRENGTH_CODES.indexOf(extra.strength) + 1).toByte())
+                .putShort(extra.repeatMinutes.coerceIn(0, Short.MAX_VALUE.toInt()).toShort())
+        }
+        return body.array()
+    }
+
+    /** The extras by alert kind, a kind this code does not know skipped; `null` for a broken message. */
+    fun decodeAlertExtras(data: ByteArray?): Map<Int, AlertExtra>? {
+        val body = open(data, ALERT_EXTRA_BYTES) ?: return null
+        val byKind = LinkedHashMap<Int, AlertExtra>()
+        while (body.remaining() >= ALERT_EXTRA_BYTES) {
+            val kind = body.get().toInt() and 0xff
+            val strength = STRENGTH_CODES.getOrNull((body.get().toInt() and 0xff) - 1)
+            val repeatMinutes = body.getShort().toInt()
+            if (isStandardKind(kind) && repeatMinutes >= 0) byKind[kind] = AlertExtra(strength, repeatMinutes)
+        }
+        return byKind
     }
 
     /** [kind] is one of the standard alert kinds a snooze can name. */

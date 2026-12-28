@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tk.glucodata.mod.watch.ModWatchMessages
+import tk.glucodata.mod.watch.ModWatchMessages.AlertExtra
 import tk.glucodata.mod.watch.ModWatchMessages.PumpIob
 import tk.glucodata.mod.watch.ModWatchMessages.SnoozeDone
 import tk.glucodata.mod.watch.ModWatchMessages.SnoozeRequest
@@ -235,10 +236,29 @@ class ModWatchMessagesTest {
     }
 
     @Test
+    fun theExtrasOfTheAlertsAreFourBytesEach() {
+        val phone = linkedMapOf(0 to AlertExtra("ESCALATING", 0), 1 to AlertExtra("SOFT", 5), 14 to AlertExtra("STRONG", 300))
+        val bytes = ModWatchMessages.encodeAlertExtras(phone)
+        assertArrayEquals(byteArrayOf(1, 0, 4, 0, 0, 1, 1, 0, 5, 14, 3, 1, 44), bytes)
+        assertEquals(phone, ModWatchMessages.decodeAlertExtras(bytes))
+        // a strength this code does not know goes as unknown, the pause still does; a minus is no pause
+        val odd = ModWatchMessages.encodeAlertExtras(mapOf(0 to AlertExtra("NEW ONE", 3), 1 to AlertExtra(null, -2)))
+        assertEquals(mapOf(0 to AlertExtra(null, 3), 1 to AlertExtra(null, 0)), ModWatchMessages.decodeAlertExtras(odd))
+        // an unknown kind is skipped, bytes left over too
+        val read = ModWatchMessages.decodeAlertExtras(byteArrayOf(1, 99, 1, 0, 5, 1, 9, 0, 7, 4, 1))
+        assertEquals(mapOf(1 to AlertExtra(null, 7)), read)
+        for (broken in listOf(null, ByteArray(0), byteArrayOf(1), byteArrayOf(1, 0, 1, 0), byteArrayOf(2, 0, 1, 0, 5))) {
+            assertNull(ModWatchMessages.decodeAlertExtras(broken))
+        }
+        // contract: all of upstream's strengths have a code - a new one of his needs one here
+        assertEquals(tk.glucodata.alerts.HapticProfile.entries.map { it.name }.toSet(), ModWatchMessages.STRENGTH_CODES.toSet())
+    }
+
+    @Test
     fun allPathsAreUnderOurPrefixAndNotUpstreams() {
         val paths = listOf(
             ModWatchMessages.PATH_SNOOZE, ModWatchMessages.PATH_SNOOZE_DONE, ModWatchMessages.PATH_TICK,
-            ModWatchMessages.PATH_HEALTH_BATCH_PREFIX,
+            ModWatchMessages.PATH_HEALTH_BATCH_PREFIX, ModWatchMessages.PATH_FORECAST, ModWatchMessages.PATH_ALERT_EXTRAS,
         )
         for (path in paths) assertTrue(path, path.startsWith(ModWatchMessages.PATH_PREFIX))
         assertEquals(paths.size, paths.toSet().size)

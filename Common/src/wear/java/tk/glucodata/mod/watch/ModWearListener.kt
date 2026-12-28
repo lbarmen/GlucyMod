@@ -21,9 +21,9 @@ import tk.glucodata.mod.watch.alarm.PhoneLead
  * `/mod/forecast` (build 32): the phone's forecast line and active insulin with every reading, kept in memory
  * ([PhoneForecastStore], [PumpIobStore.putFromForecast]) - no write of the file, no hand-over, no hole check, no claims.
  *
- * `/mod/alerts` (parts 7b, 7d): the phone's alert settings, written into upstream's alert preferences and native
- * thresholds of the watch unless overtaken ([WatchAlertStore]) - their Notify and AlertRepository read them at the
- * next alarm.
+ * The phone's alert settings come by upstream's own path since build 52 (`/alertconfig`, their MessageReceiver); the
+ * `/mod/alerts` of an older phone app of ours is not read any more. Here only what theirs does not bring
+ * (`/mod/alert-extras`), and with every tick a look that the watch's own alarms stay vibration only ([WatchAlertGuard]).
  *
  * `/mod/alarm` (build 43): the phone's alarm begins or is over, or "no alarm" in answer to our question
  * ([PhoneAlarm]); the mark "the phone decides about the alarms" in a tick and a forecast goes to [PhoneLead].
@@ -92,6 +92,7 @@ class ModWearListener : WearableListenerService() {
                     if (cycle) HistoryGapFill.onTick(context, nowMs)
                     NoOngoingActivity.claim()
                     NoComplicationRefresh.claim()
+                    WatchAlertGuard.guard(context)
                     return true
                 }
                 ModWatchMessages.PATH_FORECAST -> {
@@ -121,7 +122,15 @@ class ModWearListener : WearableListenerService() {
                         " iob=${if (forecast.iob != null) 1 else 0}")
                     return true
                 }
-                ModWatchMessages.PATH_ALERTS -> return WatchAlertStore.onMessage(context, data)
+                ModWatchMessages.PATH_ALERT_EXTRAS -> {
+                    val extras = ModWatchMessages.decodeAlertExtras(data)
+                    if (extras == null) {
+                        ModWatchLog.w("watch listener: bad $path message")
+                        return false
+                    }
+                    WatchAlertGuard.take(context, extras)
+                    return true
+                }
                 ModWatchMessages.PATH_SNOOZE_DONE -> {
                     val done = ModWatchMessages.decodeSnoozeDone(data)
                     if (done == null) {
