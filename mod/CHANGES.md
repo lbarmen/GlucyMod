@@ -11,7 +11,33 @@ A new line goes into the "After …" section, in the same pull request (PR) as t
 Before a release the section gets the name of its tag and a short list for people on top, "In short".
 
 ## After mod-1.3.4-51 (in `main`, no tag yet)
-For the user: nothing yet.
+For the user:
+- 2026-12-28 — "Signal Loss" and "Missed Reading": once dismissed, on the phone or on the watch, the watch says nothing
+  more about them until a reading comes again, as long as the phone is in reach. Until now it could vibrate once more by
+  itself 10 to 18 minutes after the dismissal.
+- 2026-12-28 — the settings of the phone's built-in alerts reach the watch by the author's own transfer (his 1.3.4 has
+  one); ours, which did the same for a part of them, is removed. He sends an edit once and does not learn whether it
+  arrived, so we send his packet again: 10 seconds after the last edit, with the next 5-minute message when it did not get
+  through or the watch was away, and once an hour. The watch's own alarms still only vibrate. What his transfer does not
+  bring comes in a small message of ours: how strong they vibrate (he leaves that to each device, and the watch has no
+  screen for it) and the repeat "Constantly", which his watch app takes for "every 5 minutes". Update the watch and the
+  phone together: with an older app on one of them the watch may keep older alert settings.
+- 2026-12-28 — an alert tested on the phone shows its sample value on the watch too, not the current glucose.
+- 2026-12-28 — our block on the phone's lock screen: the forecast line takes the doses in as soon as the app has loaded
+  them; until now it was drawn without them for up to a minute after the app's start. On Samsung's dimmed always-on
+  display they may still show a minute later: it takes a new picture at most every 40 seconds.
+- 2026-12-28 — the phone app no longer asks for "Phone" and "Files": a library the author's app uses brought these
+  permissions in and nobody used them.
+- 2026-12-28 — the calibration reminder counts the points of the author's automatic calibration by a connected glucose
+  meter as well (it is off by default).
+
+Build and checks:
+- 2026-12-28 — our own check for holes in the watch's history stays next to the author's new one: after a full pass his
+  rests for 6 hours, and a hole could stay that long (`HistoryGapFill.kt` tells when ours can go).
+- 2026-12-28 — six more of the author's test scripts run in `mod-sync.yml` (Clarity, glucose meter records, LibreView and
+  Libre 3 history, Libre 3 lifetime); the merge report keeps the list of his releases when a nightly tag of his is gone.
+- 2026-12-28 — a language new to the author's watch app can no longer give his watch face and ours one name; the APK check
+  compares the names in every language and looks for the permissions the phone app must not ask for.
 
 ## mod-1.3.4-51 — 2026-12-28 (based on Glucy 1.3.4-Alpha; the first release under the name GlucyMod; candidate 51 from
 `main` 89cae922c, the same app code as build 49 on the owner's phone and watch since 2026-12-27; not installed on the
