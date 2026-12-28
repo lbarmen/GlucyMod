@@ -164,16 +164,24 @@ gradle.beforeProject { Project p ->
             variant.outputs.each { out -> out.versionCode.set(code) }
             String cap = variant.name.substring(0, 1).toUpperCase() + variant.name.substring(1)
 
-            // GlucyMod instead of Glucy: a generated resource folder of this variant only; it is the strongest layer,
-            // above upstream's folders and ours. The watch has no lettering of theirs, only the icon.
+            // GlucyMod instead of Glucy: a generated resource folder of this variant only, stronger than upstream's folders
+            // and our Common/src/mod/res; the variant's own folder (Common/src/wearMod/res, our texts of the watch) is
+            // stronger still. The watch has no lettering of theirs, only the icon.
             def brand = p.tasks.register("modBrandRes${cap}", ModBrandResTask) { ModBrandResTask t ->
                 t.theirName.set(MOD_THEIR_NAME)
                 t.ourName.set(MOD_OUR_NAME)
                 t.keepTexts.set(MOD_BRAND_KEEP)
                 t.ownSourceSets.set([MOD_TYPE, isWear ? 'wearMod' : 'mobileMod'])
                 t.templates.from(p.rootProject.fileTree(MOD_BRAND_DIR).matching { it.include(isWear ? 'ic_launcher_*.xml' : '*.xml') })
+                // the variant's own folder is not in this list: without it the task took upstream's name of his watch face
+                // for a text we say nothing about; where our folder is silent too (a language new to him) both would be "GlucyMod"
+                File variantRes = p.file("src/${isWear ? 'wearMod' : 'mobileMod'}/res")
                 def folders = variant.sources.res.getStatic()
-                t.resLayers.set(folders.map { layers -> layers.collect { layer -> layer.collect { it.asFile.absolutePath } } })
+                t.resLayers.set(folders.map { layers ->
+                    (variantRes.isDirectory() ? [[variantRes.absolutePath]] : []) +
+                        layers.collect { layer -> layer.collect { it.asFile.absolutePath } }
+                })
+                t.resFiles.from(p.fileTree(variantRes).matching { it.include('values*/*.xml', 'drawable*/*') })
                 t.resFiles.from(folders.map { layers ->
                     layers.collectMany { layer -> layer.collect { dir -> dir.asFileTree.matching { it.include('values*/*.xml', 'drawable*/*') } } }
                 })
@@ -239,7 +247,8 @@ gradle.beforeProject { Project p ->
 
 /**
  * GlucyMod on the screens without touching upstream's files (since their 1.3.4, "Glucy"): the resources this task writes
- * are the strongest layer of a `mod` variant.
+ * are stronger than upstream's folders and our Common/src/mod/res; only the variant's own folder (Common/src/wearMod/res)
+ * is stronger, and what it says is left alone.
  *
  * Texts: every text of theirs with the word [theirName] (about 30 per language) is written once more with [ourName], in
  * each of their languages, so a new text of theirs needs nothing from us. Left alone: [keepTexts], our own texts (the

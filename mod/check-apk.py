@@ -279,6 +279,18 @@ def check_watchface_name(apk):
     out = run([build_tool('aapt2'), 'dump', 'resources', apk])
     check_resource_string(out, 'watch_face_name', upstream_watchface_name(), "upstream's watch face name")
     check_resource_string(out, 'mod_watch_face_name', MOD_WATCHFACE_NAME, 'our watch face name')
+    # in every language: a new one of upstream's must not leave two faces of one name in the watch's list
+    own = {}
+    for f in glob.glob('Common/src/wearMod/res/values*/strings.xml'):
+        m = re.search(r'name="watch_face_name"[^>]*>([^<]*)<', open(f, encoding='utf-8').read())
+        if m:
+            own[os.path.basename(os.path.dirname(f)).partition('-')[2]] = m.group(1)
+    m = re.search(r'string/watch_face_name\b[^\n]*\n((?:\s+\(.*\n)+)', out)
+    names = dict(re.findall(r'\(([^)]*)\)\s*"([^"]*)"', m.group(1))) if m else {}
+    bad = {language or 'default': name for language, name in names.items()
+           if name != own.get(language, own.get(language.partition('-')[0], own.get('')))}
+    check(bool(names) and not bad, f"upstream's watch face is told from ours in all {len(names)} languages of the wear APK"
+          + (f' - {bad}' if bad else ''))
 
 
 def novalue_fill_colors(apk):
