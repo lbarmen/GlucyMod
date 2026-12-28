@@ -28,7 +28,9 @@ def git(*args, ok_codes=(0,), cwd=None):
 
 
 def rev(r):
-    return git('rev-parse', '--verify', '--quiet', f'{r}^{{commit}}').strip()
+    """The commit of [r]; '' for an unknown name (a nightly tag of theirs gone from GitHub): every caller asks."""
+    code, out = git('rev-parse', '--verify', '--quiet', f'{r}^{{commit}}', ok_codes=(0, 1))
+    return out.strip() if code == 0 else ''
 
 
 def show(r, path):
