@@ -56,13 +56,14 @@ internal object CalReminderInputs {
     }
 
     /**
-     * The sensor's enabled calibrations of the auto lane, in mmol/L. Journal-derived points count only while upstream's
-     * "calibrate from journal" is on (off by default).
+     * The sensor's enabled calibrations of the auto lane, in mmol/L. Journal-derived points count only while upstream
+     * calibrates by them: "calibrate from journal" or, since their 1.3.4, automatic calibration by a connected glucose
+     * meter (one excludes the other; both off by default).
      */
     fun points(serial: String): List<CalPoint> {
         // the list first: it loads upstream's calibration state, the switch is read after it (critic 06.12)
         val visible = CalibrationManager.getVisibleCalibrations(false, serial)
-        val fromJournal = CalibrationManager.calibrateFromJournal.value
+        val fromJournal = CalibrationManager.calibrateFromJournal.value || CalibrationManager.autoMeterCalibration.value
         return visible
             .filter { it.journalEntryId == null || fromJournal }
             .map {
