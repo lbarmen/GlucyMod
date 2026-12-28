@@ -46,6 +46,10 @@ MOD_WEAR_COMPONENTS = ['tk.glucodata.mod.watch.SnoozeButtonActivity', 'tk.glucod
                        'tk.glucodata.mod.health.hs.ModHealthStarter', 'tk.glucodata.mod.health.hs.ModHealthBootReceiver',
                        # our alarm screen and its starter (watch part 8)
                        'tk.glucodata.mod.watch.alarm.ModAlarmActivity', 'tk.glucodata.mod.watch.alarm.ModAlarmStarter']
+# Permissions the phone APK must not request: nobody asks for them, a library upstream's app uses implies them; our phone
+# manifest removes them.
+MOD_PHONE_NOT_ASKED = ['android.permission.READ_PHONE_STATE', 'android.permission.READ_EXTERNAL_STORAGE',
+                       'android.permission.WRITE_EXTERNAL_STORAGE']
 # Permissions the wear APK must request, exact names (watch part 4b; upstream's watch manifest has
 # 'BODY_SENSORS_BACKGROUND ' with a trailing space, which no system knows).
 MOD_WEAR_PERMISSIONS = ['android.permission.BODY_SENSORS', 'android.permission.BODY_SENSORS_BACKGROUND',
@@ -373,6 +377,15 @@ def component_blocks(xmltree):
         if name:
             blocks[name.group(1)] = m.group(0)
     return blocks
+
+
+def check_phone_permissions(apk):
+    """Permissions nobody asks for: the manifest merger adds them for a library with an old targetSdkVersion;
+    our Common/src/mobileMod/AndroidManifest.xml removes them."""
+    perms = set(re.findall(r"^uses-permission(?:-sdk-23)?: name='([^']*)'", run([build_tool('aapt2'), 'dump', 'permissions', apk]), re.M))
+    extra = sorted(p for p in MOD_PHONE_NOT_ASKED if p in perms)
+    check(bool(perms) and not extra, 'phone APK does not ask for the phone state and the files (implied by a library)'
+          + (f' - asks: {extra}' if extra else ''))
 
 
 def check_wear_health(apk, xmltree):
@@ -850,6 +863,7 @@ def main():
     check_brand(a.wear, 'wear')
     check_native()
     check_watchface_name(a.wear)
+    check_phone_permissions(a.phone)
     check_novalue(a.wear, a.phone)
     check_wear_components(a.wear)
     check_phone_components(a.phone)

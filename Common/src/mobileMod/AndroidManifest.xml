@@ -2,7 +2,8 @@
 <!-- JugglucoNGmod: components of the phone `mod` build only (source set mobile + build type mod). The classes live in
      Common/src/mobile/java/tk/glucodata/mod/ (compiled by every phone build, never by the watch); declared here they
      start only in MOD. No package attribute: the namespace comes from Common/build.gradle. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Pump over Bluetooth: OMRON connect's GATT server can hold the pump - the window and one notification say so
          while it is installed (package visibility of Android 11+). -->
     <queries>
@@ -14,6 +15,11 @@
          (ACTION_DELETE; without this permission Android 9+ closes that dialog at once). An install-time permission:
          it only lets the app ask, the person confirms every removal. Installing uses upstream's REQUEST_INSTALL_PACKAGES. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Nobody asks for these three: the manifest merger adds them for a library upstream uses (io.github.muntashirakon.adb,
+         its targetSdkVersion is below 4), and the phone would list "Phone" and "Files" among the app's permissions. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
     <application>
         <!-- Pump data starter (old name kept): on every process start, in the background, the one-time removal of what
              the CareLink cloud left on the phone and the pump launcher shortcut. Not exported: nobody queries it. -->
