@@ -472,12 +472,18 @@ jobs:
           t "Clone through TURN" python3 tools/test-clone-turn.py --streams
           t "TURN TLS and streams" python3 tools/test-turn-stream.py
           t "HTTPS token responses" python3 tools/test-context-https.py
+          t "Clarity: outbox and storage" python3 tools/test-clarity-native.py
+          t "Clarity: portable material" python3 tools/test-clarity-material.py
+          t "Clarity: provider" python3 tools/test-clarity-provider.py
           t "Rendezvous failover" python3 tools/test-rendezvous-failover.py
           t "Mirror calibration" python3 tools/test-mirror-calibration.py
           t "Mirror calibration: return" python3 tools/test-mirror-calibration-return.py
           t "Resolved glucose" python3 tools/test-resolved-glucose.py
+          t "Glucose meter records" python3 tools/test-meter-records.py
           t "Nightscout: sending does not block fresh readings" python3 tools/test-nightscout-backlog.py
           t "Nightscout: data selection through JNI" python3 tools/test-nightscout-export-mode.py
+          t "LibreView: Libre 3 history" python3 tools/test-libreview-libre3-history.py
+          t "Libre 3: lifetime" python3 tools/test-libre3-lifetime.py
           for f in Common/build/test-results/*/TEST-*.xml; do [ -f "$f" ] || continue
             python3 - "$f" >> out/junit.txt <<'PY'
           import sys, xml.etree.ElementTree as ET
