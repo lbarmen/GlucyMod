@@ -13,8 +13,9 @@ Before a release the section gets the name of its tag and a short list for peopl
 ## After mod-1.3.4-51 (in `main`, no tag yet)
 For the user: nothing yet.
 
-## mod-1.3.4-51 (based on Glucy 1.3.4-Alpha; the first release under the name GlucyMod; the same app code as build 49 on
-the owner's phone and watch since 2026-12-27; the day of the release is on its page)
+## mod-1.3.4-51 — 2026-12-28 (based on Glucy 1.3.4-Alpha; the first release under the name GlucyMod; candidate 51 from
+`main` 89cae922c, the same app code as build 49 on the owner's phone and watch since 2026-12-27; not installed on the
+phone, by the owner's word: its own files passed the phone and watch emulators)
 In short:
 - the app is called GlucyMod, was JugglucoNGmod; it installs over the old one, the data and the settings stay;
 - everything of the author's 1.3.4 underneath, the new calibration calculation included;
