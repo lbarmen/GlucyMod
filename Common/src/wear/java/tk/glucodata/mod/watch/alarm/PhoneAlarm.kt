@@ -289,6 +289,8 @@ object PhoneAlarm {
         .putExtra(EXTRA_ID, alarm.id)
         .putExtra(EXTRA_CUSTOM, alarm.custom)
         .putExtra(EXTRA_SNOOZE, alarm.snoozeMinutes)
+        // the phone's test: its sample number, not the live reading over it ([AlarmContent], as upstream's own screen)
+        .putExtra(Notify.EXTRA_ALARM_TEST, alarm.test)
         .also {
             // a test or a custom alert: upstream's code then neither takes an old acknowledgement of the kind for its
             // end nor, on their screen, acknowledges the real alert (a custom alert of an id nobody knows)

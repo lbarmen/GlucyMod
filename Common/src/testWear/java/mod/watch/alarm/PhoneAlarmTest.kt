@@ -25,8 +25,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.ConscryptMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowPowerManager
 import org.robolectric.shadows.ShadowVibrator
+import tk.glucodata.CurrentDisplaySource
 import tk.glucodata.Notify
 import tk.glucodata.R
 import tk.glucodata.WearAlertAcknowledgement
@@ -43,6 +46,7 @@ import tk.glucodata.mod.watch.AlarmRelayMessages.End
 import tk.glucodata.mod.watch.AlarmRelayMessages.Got
 import tk.glucodata.mod.watch.AlarmRelayMessages.None
 import tk.glucodata.mod.watch.SnoozeButton
+import tk.glucodata.mod.watch.alarm.AlarmContent
 import tk.glucodata.mod.watch.alarm.AlarmPattern
 import tk.glucodata.mod.watch.alarm.AlarmScreenLayout
 import tk.glucodata.mod.watch.alarm.AlarmScreens
@@ -52,6 +56,7 @@ import tk.glucodata.mod.watch.alarm.PhoneAlarm
 import tk.glucodata.mod.watch.alarm.PhoneAlarmReceiver
 import tk.glucodata.ui.AlarmActivity
 import tk.glucodata.ui.AlarmActivityAccess
+import tk.glucodata.ui.DisplayValues
 
 /**
  * JugglucoNGmod, alarms together (build 43): the phone's alarm on the watch ([PhoneAlarm]) - vibration, screen,
@@ -73,6 +78,21 @@ class PhoneAlarmTest {
 
     companion object {
         private val started = mutableListOf<Intent>()
+    }
+
+    /** Upstream's current reading of the watch: a live 6.2 going level. */
+    @Implements(value = CurrentDisplaySource::class, isInAndroidSdk = false)
+    class LiveReading {
+        companion object {
+            @JvmStatic
+            @Implementation
+            fun resolveCurrent(maxAgeMillis: Long, preferredSensorId: String?, historyWindowMs: Long): CurrentDisplaySource.Snapshot? =
+                CurrentDisplaySource.Snapshot(
+                    timeMillis = System.currentTimeMillis(), rate = 0f, sensorId = "S", sensorGen = 0, index = 1, viewMode = 0,
+                    source = "test", autoValue = 6.2f, rawValue = Float.NaN, sharedDisplayValue = 6.2f, sharedMgdl = 112,
+                    isMmol = true, displayValues = DisplayValues(primaryValue = 6.2f, primaryStr = "6.2", fullFormatted = "6.2"),
+                )
+        }
     }
 
     private lateinit var app: Context
@@ -641,6 +661,28 @@ class PhoneAlarmTest {
         assertTrue(WearAlertSync.isSuppressed(high))
         assertEquals(false, acknowledgements()["snoozed_$high"])
         assertTrue(acts.isEmpty())
+    }
+
+    /** Build 52: the phone's test shows its sample, as a test started on the watch - not the live reading beside "Low". */
+    @Test
+    @Config(shadows = [LiveReading::class])
+    fun aTestOfThePhoneShowsItsOwnNumberAndArrow() {
+        fromPhone(alarm(test = true))
+        val shown = AlarmContent.build(app, started.last()).ui
+        assertEquals("3,4", shown.value)
+        assertEquals(-2f, shown.rate, 0f)
+    }
+
+    /** An alarm that is no test keeps the live reading: it may be fresher than the phone's text (a custom alert too). */
+    @Test
+    @Config(shadows = [LiveReading::class])
+    fun anAlarmThatIsNoTestShowsTheLiveReading() {
+        fromPhone(alarm())
+        assertEquals("6.2", AlarmContent.build(app, started.last()).ui.value)
+        assertEquals(0f, AlarmContent.build(app, started.last()).ui.rate, 0f)
+        fromPhone(End(low, t0))
+        fromPhone(alarm(id = t0 + 500, custom = true))
+        assertEquals("6.2", AlarmContent.build(app, started.last()).ui.value)
     }
 
     @Test
