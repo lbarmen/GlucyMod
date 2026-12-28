@@ -32,6 +32,13 @@ import tk.glucodata.NotificationHistorySource
  * start the count again. Edges are not holes: before the first reading read (a new sensor, a fresh watch) and after
  * the newest one (upstream's routine request covers that).
  *
+ * Kept beside upstream's own repair of the watch's history (`WearHistoryRepair`, their 1.3.4; checked for build 52,
+ * 28.12): it asks only for what is missing, but after a full pass it rests for 6 hours (`NEXT_SWEEP_SEC`), and neither a
+ * new connection nor a restart ends the rest - an hour without the phone could stay a hole for up to 6 hours. Their
+ * routine request does not reach back at all: `WearSync2.requestSync` takes the last reading's time in milliseconds for
+ * seconds and asks from now on. The two do not get in each other's way: readings go into their own minutes. Once they
+ * look for holes right after a reconnection, this file can go.
+ *
  * Log (tag `ModWatch`): counts, lengths and ages in minutes and the request start in epoch seconds (it matches the
  * phone's "served N triples ... since S" line of WearSync2); never a glucose value.
  */
