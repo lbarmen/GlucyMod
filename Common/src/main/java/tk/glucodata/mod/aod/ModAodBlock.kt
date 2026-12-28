@@ -13,6 +13,7 @@ import tk.glucodata.DisplayDeltaSource
 import tk.glucodata.GlucoseDelta
 import tk.glucodata.GlucosePoint
 import tk.glucodata.GlucoseRangeColors
+import tk.glucodata.JournalSnapshotAccess
 import tk.glucodata.Log
 import tk.glucodata.Natives
 import tk.glucodata.NotificationChartDrawer
@@ -109,6 +110,7 @@ object ModAodBlock {
                 shown?.timeMillis ?: 0L, history.size, history.lastOrNull()?.timestamp ?: 0L,
                 history.lastOrNull()?.value ?: Float.NaN, deltaHistory.lastOrNull()?.timestamp ?: 0L,
                 UiRefreshBus.revision.value, nowMs / 60_000L, hour24, locale, zone, iob, pumpAlert, drop,
+                JournalSnapshotAccess.forecastJournalReady.value,
             )
             val onScreen = (chartView.drawable as? BitmapDrawable)?.bitmap
             if (sameDrawing(lastKey, key, onScreen != null && onScreen === lastBitmap?.get())) {
@@ -172,6 +174,8 @@ object ModAodBlock {
      * calibration) at once; anything else not in here (a journal entry moving the forecast) shows at the next minute.
      * [iob] is the pump's part of the small line as drawn: a new number, the 10-minute step and the 30-minute end
      * each change it. [pumpAlert] and [drop] are the marks ([ModAodMarks]): they come and go between readings too.
+     * [forecastJournal] grows when the journal the forecast was drawn without has been loaded: upstream asks for a redraw
+     * then, and without it here the line stood without the doses to the next minute (build 52).
      */
     internal data class DrawKey(
         val light: Boolean,
@@ -204,6 +208,7 @@ object ModAodBlock {
         val iob: String?,
         val pumpAlert: Boolean,
         val drop: Boolean,
+        val forecastJournal: Long,
     )
 
     /** The refresh would draw what upstream's view already shows: the same inputs and that view still holds our block. */

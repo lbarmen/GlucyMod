@@ -152,7 +152,7 @@ class ModAodBlockTest {
         deltaInterval = 5, viewMode = 0, hasCalibration = false, sensorId = "S", valueText = "6,0", rate = Float.NaN,
         stale = null, shownTime = shownTime, historySize = 36, historyLastTime = shownTime, historyLastValue = 6f,
         deltaLastTime = shownTime, dataRevision = 7L, minute = minute, hour24 = true, locale = Locale.US,
-        zone = ZoneId.of("UTC"), iob = "IOB 2.4", pumpAlert = false, drop = false,
+        zone = ZoneId.of("UTC"), iob = "IOB 2.4", pumpAlert = false, drop = false, forecastJournal = 3L,
     )
 
     @Test
@@ -171,7 +171,7 @@ class ModAodBlockTest {
             base.copy(minute = base.minute + 1), base.copy(hour24 = false), base.copy(locale = Locale.GERMANY),
             base.copy(zone = ZoneId.of("Europe/Moscow")), base.copy(iob = "IOB 2.5"),
             base.copy(iob = "IOB 2.4 (16:40)"), base.copy(iob = null),
-            base.copy(pumpAlert = true), base.copy(drop = true),
+            base.copy(pumpAlert = true), base.copy(drop = true), base.copy(forecastJournal = 4L),
         )
         for (next in changed) assertFalse(next.toString(), ModAodBlock.sameDrawing(base, next, true))
     }
