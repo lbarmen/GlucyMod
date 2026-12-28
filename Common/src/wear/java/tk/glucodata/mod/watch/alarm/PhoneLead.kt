@@ -6,6 +6,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import tk.glucodata.Natives
 import tk.glucodata.WearAlertSync
 import tk.glucodata.alerts.AlertRuntimeManager
 import tk.glucodata.alerts.AlertType
@@ -30,6 +31,13 @@ import tk.glucodata.mod.watch.WatchPhoneLink
  * **A dismissed one.** Held, an alarm opens no episode of upstream's here, so a "Dismiss" made on the phone lasts only
  * its few minutes - and a kind upstream offers every 15 s ([PhoneLeadRules.OFFERED_ON]) would be asked about again and,
  * the phone gone, alarm. Dismissed within the series of offers going on, it stays held until the series ends.
+ *
+ * **A dismissed loss of the signal** ([PhoneLeadRules.NO_READINGS], build 52). Without a fresh reading the phone does
+ * not answer "no alarm" (`AlarmRelay.answer`), and at a loss it never has one: 10-18 minutes after a "Dismiss" the
+ * watch vibrated once more by itself. Dismissed after the last reading this watch got, it is the same silence of the
+ * sensor, told and answered: held until a reading comes. A reading since (also one only the watch has) makes it
+ * another loss. "Snooze" asks to be told again, and the phone does not repeat a loss: after it the watch still does, once.
+ * As all of this only while the phone leads: left alone by it for [PhoneLeadRules.LEAD_MS], the watch tells a loss itself.
  *
  * The processor is kept awake for the wait: the watch sleeps between the phone's messages, and a phone out of reach
  * sends none.
@@ -78,6 +86,13 @@ internal object PhoneLead {
         }, delayMs, TimeUnit.MILLISECONDS)
     }
 
+    /**
+     * When the last reading this watch has was made, ms; 0 - there is none: upstream's native code leaves out a sensor
+     * without data for a day. Tests put their own time here.
+     */
+    @Volatile
+    internal var lastReadingAt: () -> Long = { Natives.lastglucosetime() }
+
     /** At process start, before upstream's alert code runs: the mark kept by the last process, and the gate. */
     fun start(context: Context) {
         val a = context.applicationContext ?: context
@@ -125,7 +140,9 @@ internal object PhoneLead {
             rules.offered(kind, now, elapsed)
             return false
         }
-        return when (val answer = rules.holds(kind, now, elapsed, PhoneAlarm.ringsHere(kind), dismissedAt(kind))) {
+        val dismissedAt = dismissedAt(kind)
+        val readingAt = if (dismissedAt > 0L) lastReadingFor(kind) else PhoneLeadRules.UNKNOWN
+        return when (val answer = rules.holds(kind, now, elapsed, PhoneAlarm.ringsHere(kind), dismissedAt, readingAt)) {
             PhoneLeadRules.Hold.No -> false
             PhoneLeadRules.Hold.Yes -> true
             is PhoneLeadRules.Hold.Ask -> {
@@ -137,7 +154,7 @@ internal object PhoneLead {
 
     /** When the alert of [kind] was dismissed last (either side); 0 - never, or the last action is another one. */
     private fun dismissedAt(kind: Int): Long {
-        if (kind !in PhoneLeadRules.OFFERED_ON) return 0L
+        if (kind !in PhoneLeadRules.OFFERED_ON && kind !in PhoneLeadRules.NO_READINGS) return 0L
         val a = app ?: return 0L
         return try {
             val acks = a.getSharedPreferences(ACK_PREFS, Context.MODE_PRIVATE)
@@ -146,6 +163,13 @@ internal object PhoneLead {
         } catch (_: Throwable) {
             0L
         }
+    }
+
+    /** [lastReadingAt] for an alert about the readings themselves; [PhoneLeadRules.UNKNOWN] for the others, or if it fails. */
+    private fun lastReadingFor(kind: Int): Long = try {
+        if (kind in PhoneLeadRules.NO_READINGS) lastReadingAt() else PhoneLeadRules.UNKNOWN
+    } catch (_: Throwable) {
+        PhoneLeadRules.UNKNOWN
     }
 
     private fun begin(kind: Int, id: Int) {
@@ -242,13 +266,16 @@ internal class PhoneLeadRules {
     /**
      * An alarm of [kind] is wanted at [nowMs] (wall clock, for the mark), [elapsedMs] (since boot, for the rest);
      * [ringsHere] - the phone's alarm of this kind vibrates here already; [dismissedAtMs] - when it was dismissed last
-     * (wall clock, 0 - never).
+     * (wall clock, 0 - never); [lastReadingAtMs] - the time of the last reading here (wall clock, 0 - none, or [UNKNOWN]).
      */
     @Synchronized
-    fun holds(kind: Int, nowMs: Long, elapsedMs: Long, ringsHere: Boolean, dismissedAtMs: Long = 0L): Hold {
+    fun holds(
+        kind: Int, nowMs: Long, elapsedMs: Long, ringsHere: Boolean, dismissedAtMs: Long = 0L, lastReadingAtMs: Long = UNKNOWN,
+    ): Hold {
         val since = offered(kind, nowMs, elapsedMs)
         if (!leads(nowMs)) return Hold.No
         if (kind in OFFERED_ON && dismissedAtMs > 0L && dismissedAtMs >= since) return Hold.Yes
+        if (kind in NO_READINGS && lastReadingAtMs in 1L..dismissedAtMs) return Hold.Yes
         released[kind]?.let { until ->
             if (elapsedMs < until) return Hold.No
             released.remove(kind)
@@ -329,6 +356,12 @@ internal class PhoneLeadRules {
          * expiry, falling fast, rising fast.
          */
         val OFFERED_ON = setOf(9, 10, 11, 12, 13)
+
+        /** Kinds that say no reading comes: signal loss, missed reading. Until one does, a dismissed one is told already. */
+        val NO_READINGS = setOf(4, 9)
+
+        /** The time of the last reading could not be asked: nothing is held for it. */
+        const val UNKNOWN = -1L
 
         /** Offers this far apart are two series. */
         const val SERIES_GAP_MS = 3 * 60_000L

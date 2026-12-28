@@ -65,6 +65,7 @@ class PhoneLeadTest {
     private lateinit var app: Context
     private lateinit var realAsk: (Context, Int) -> Unit
     private lateinit var realSchedule: (Long, () -> Unit) -> Unit
+    private lateinit var realLastReading: () -> Long
 
     /** The kinds the phone was asked about. */
     private val asked = mutableListOf<Int>()
@@ -85,6 +86,9 @@ class PhoneLeadTest {
         RuntimeSink.calls.clear()
         realAsk = PhoneLead.ask
         realSchedule = PhoneLead.schedule
+        realLastReading = PhoneLead.lastReadingAt
+        // the rule about a dismissed loss stays out of the tests that are not about it
+        PhoneLead.lastReadingAt = { PhoneLeadRules.UNKNOWN }
         PhoneLead.ask = { _, kind -> asked += kind }
         PhoneLead.schedule = { delay, task -> timers += delay to task }
         resetRules()
@@ -96,6 +100,7 @@ class PhoneLeadTest {
         PhoneLeads.register(null)
         PhoneLead.ask = realAsk
         PhoneLead.schedule = realSchedule
+        PhoneLead.lastReadingAt = realLastReading
         resetRules()
         PhoneAlarm.resetForTest()
         forgetCooldowns()
@@ -321,6 +326,44 @@ class PhoneLeadTest {
             AlertType.FALLING_FAST, AlertType.RISING_FAST).map { it.id }.toSet(), PhoneLeadRules.OFFERED_ON)
     }
 
+    /** Build 52: a loss dismissed after the last reading is the same silence of the sensor until a reading comes. */
+    @Test
+    fun aDismissedLossIsHeldUntilAReadingComes() {
+        assertEquals(setOf(AlertType.LOSS.id, AlertType.MISSED_READING.id), PhoneLeadRules.NO_READINGS)
+        val step = 6 * 60_000L // upstream looks at a loss again every ~6 minutes: each look is a series of its own
+        for (kind in PhoneLeadRules.NO_READINGS) {
+            val r = PhoneLeadRules()
+            val reading = t - 20 * 60_000L
+            fun look(n: Int, dismissedAt: Long, readingAt: Long): Hold {
+                r.onSign(true, t + n * step)
+                return r.holds(kind, t + n * step, n * step, false, dismissedAt, readingAt)
+            }
+            // not dismissed yet: asked; no answer - let go
+            val id = ask(look(0, 0L, reading))
+            assertTrue(r.onTimeout(kind, id, PhoneLeadRules.ANSWER_MS))
+            // dismissed since that reading: held for hours, let go before or not, and nobody is asked
+            for (n in 1..40) assertEquals("$kind $n", Hold.Yes, look(n, t + 60_000L, reading))
+            assertFalse(r.waitsForAny())
+            // dismissed at the very time of the reading - after it
+            assertEquals(Hold.Yes, look(41, t + 60_000L, t + 60_000L))
+            // a reading since, whoever read it: another loss, asked about
+            ask(look(42, t + 60_000L, t + 60_001L))
+            // the time of the last reading unknown: as before
+            assertTrue(look(44, t + 60_000L, PhoneLeadRules.UNKNOWN) !is Hold.No)
+            ask(look(46, t + 60_000L, PhoneLeadRules.UNKNOWN))
+            // a day without data: their code knows no reading any more - the same silence still. Never dismissed: asked
+            for (n in 260..264) assertEquals("$kind $n", Hold.Yes, look(n, t + 60_000L, 0L))
+            ask(look(266, 0L, 0L))
+        }
+        // an alert about the glucose itself is asked about whatever was dismissed: the phone may not see what the watch sees
+        for (type in AlertType.settingsEntries.filter { it.id !in PhoneLeadRules.NO_READINGS && it.id !in PhoneLeadRules.OFFERED_ON }) {
+            val r = PhoneLeadRules().apply { onSign(true, t) }
+            assertTrue(type.name, r.holds(type.id, t, 0L, false, t - 1, t - 2) is Hold.Ask)
+        }
+        // the phone does not lead: the watch alarms by itself
+        assertEquals(Hold.No, PhoneLeadRules().holds(AlertType.LOSS.id, t, 0L, false, t - 1, t - 2))
+    }
+
     @Test
     fun withoutTheMarkADismissalHoldsNothing() {
         rules.holds(AlertType.MISSED_READING.id, t, 0L, false)
@@ -492,6 +535,47 @@ class PhoneLeadTest {
         resetQuestions()
         assertTrue(WearAlertSync.isSuppressed(kind.id))
         assertEquals("asked again", 4, timers.size)
+    }
+
+    /** Build 52, behind upstream's own question (`Notify.lossofsignalalarm` asks `isSuppressed`): the owner's case. */
+    @Test
+    fun aLossDismissedOnThePhoneDoesNotComeBackFromTheWatch() {
+        val loss = AlertType.LOSS.id
+        val lastReading = now() - 20 * 60_000L
+        PhoneLead.lastReadingAt = { lastReading }
+        phoneLeads()
+        val acks = app.getSharedPreferences("wear_alert_ack", 0)
+        fun acknowledged(snoozed: Boolean) {
+            val at = now() - 1_000L
+            // its five minutes (or the snooze) are over
+            assertTrue(acks.edit().putLong("at_$loss", at).putLong("until_$loss", at + 1)
+                .putBoolean("snoozed_$loss", snoozed).commit())
+        }
+        acknowledged(snoozed = false)
+        assertTrue(WearAlertSync.isSuppressed(loss))
+        assertTrue("the phone is not asked: it would not answer without a fresh reading", timers.isEmpty())
+        // the sensor came back and is lost again: the phone is asked, and without an answer the watch alarms
+        PhoneLead.lastReadingAt = { now() }
+        assertTrue(WearAlertSync.isSuppressed(loss))
+        assertEquals(4, timers.size)
+        run(PhoneLeadRules.ANSWER_MS)
+        assertFalse(WearAlertSync.isSuppressed(loss))
+        // a snooze asks to be told again: as before, the watch does it when the phone says nothing
+        resetQuestions()
+        timers.clear()
+        PhoneLead.lastReadingAt = { lastReading }
+        acknowledged(snoozed = true)
+        assertTrue(WearAlertSync.isSuppressed(loss))
+        assertEquals(4, timers.size)
+        run(PhoneLeadRules.ANSWER_MS)
+        assertFalse(WearAlertSync.isSuppressed(loss))
+        // our reading of the time fails: as before
+        resetQuestions()
+        timers.clear()
+        PhoneLead.lastReadingAt = { throw IllegalStateException("made-up") }
+        acknowledged(snoozed = false)
+        assertTrue(WearAlertSync.isSuppressed(loss))
+        assertEquals(4, timers.size)
     }
 
     @Test

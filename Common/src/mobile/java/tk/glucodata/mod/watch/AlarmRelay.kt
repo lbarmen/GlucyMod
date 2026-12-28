@@ -500,7 +500,9 @@ object AlarmRelay {
     /**
      * "My calculation wants an alarm": the alarm going on here, or "no alarm" - but only while this phone has a fresh
      * reading ([answersNoAlarm]). Without one the phone cannot know (a sensor read by the watch, readings not reaching
-     * the phone while messages do): no answer, and the watch lets its own alarm go when its wait of 30 s ends.
+     * the phone while messages do): no answer, and the watch lets its own alarm go when its wait of 30 s ends. At a loss
+     * of the signal the reading is never fresh, dismissed here or not: that the user has answered it the watch knows
+     * itself, by the time of its own last reading (`PhoneLeadRules.NO_READINGS`), and does not ask.
      */
     private fun answer(ask: AlarmRelayMessages.Ask, nodeId: String) {
         val a = app ?: return
